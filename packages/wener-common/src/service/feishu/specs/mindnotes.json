@@ -1,0 +1,78 @@
+{
+	"domain": "mindnotes",
+	"className": "FeishuMindnotesApi",
+	"clientProperty": "mindnotes",
+	"description": "Mindnote v1 nodes: list and create nodes in a mindnote.",
+	"userScopes": [
+		{ "scope": "mindnote:node:read", "reason": "List nodes in a mindnote (mindnotes.nodes.list)." },
+		{ "scope": "mindnote:node:create", "reason": "Create nodes in a mindnote (mindnotes.nodes.create)." }
+	],
+	"outputs": {
+		"FeishuMindnoteNodesOutputSchema": { "fields": { "nodes": "unknown" } },
+		"FeishuMindnoteCreateNodesOutputSchema": { "fields": { "client_token": "string", "ids": "unknown" } }
+	},
+	"operations": [
+		{
+			"name": "listMindnoteNodes",
+			"description": "List all nodes in a mindnote.",
+			"catalog": "mindnotes.nodes.list",
+			"request": {
+				"path": { "mindnote_id": "mindnoteId" },
+				"query": { "user_id_type": { "from": "userIdType", "default": "open_id" } },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"mindnoteId": { "ref": "pathId", "required": true },
+					"userIdType": { "ref": "userIdType" }
+				}
+			},
+			"output": "FeishuMindnoteNodesOutputSchema",
+			"cli": {
+				"group": "mindnotes node",
+				"name": "list",
+				"argument": "mindnote-id",
+				"description": "List nodes in a mindnote",
+				"examples": [{ "command": "woctl feishu mindnotes node list mn_123" }],
+				"userIdType": true,
+				"args": [{ "field": "mindnoteId", "label": "Mindnote ID" }]
+			}
+		},
+		{
+			"name": "createMindnoteNodes",
+			"description": "Create nodes in a mindnote.",
+			"catalog": "mindnotes.nodes.create",
+			"request": {
+				"path": { "mindnote_id": "mindnoteId" },
+				"query": { "user_id_type": { "from": "userIdType", "default": "open_id" } },
+				"body": {
+					"nodes": { "from": "nodes", "transform": "parseJson" },
+					"client_token": "clientToken"
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"mindnoteId": { "ref": "pathId", "required": true },
+					"nodes": { "ref": "jsonArrayString", "required": true },
+					"clientToken": { "ref": "clientToken" },
+					"userIdType": { "ref": "userIdType" }
+				}
+			},
+			"output": "FeishuMindnoteCreateNodesOutputSchema",
+			"cli": {
+				"group": "mindnotes node",
+				"name": "create",
+				"argument": "mindnote-id",
+				"description": "Create nodes in a mindnote",
+				"examples": [{ "command": "woctl feishu mindnotes node create mn_123 --nodes @nodes.json --yes" }],
+				"userIdType": true,
+				"args": [{ "field": "mindnoteId", "label": "Mindnote ID" }],
+				"options": [
+					{ "name": "nodes", "field": "nodes", "description": "Mindnote nodes JSON array, @file or -", "parser": "textOrFile", "maxBytes": 262144, "required": true },
+					{ "name": "idempotency-key", "field": "clientToken", "description": "Client token for idempotent creation" }
+				]
+			}
+		}
+	]
+}

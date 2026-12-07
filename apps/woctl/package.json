@@ -18,6 +18,8 @@
 	},
 	"files": [
 		"dist/cli.js",
+		"dist/keychain.swift",
+		"dist/telegram-mtproto-worker.js",
 		"README.md",
 		"README.zh-Hans.md",
 		"THIRD_PARTY_NOTICES.md"
@@ -57,11 +59,14 @@
 		"@hyzyla/pdfium": "2.1.13",
 		"canvaskit-wasm": "0.42.0",
 		"excelize-wasm": "0.1.3",
-		"pdfjs-dist": "6.4.299"
+		"pdfjs-dist": "6.4.299",
+		"qrcode": "^1.5.4",
+		"teleproto": "1.234.0"
 	},
 	"devDependencies": {
 		"@types/node": "^24.13.5",
 		"@types/pg": "^8.23.1",
+		"@types/qrcode": "^1.5.6",
 		"@wener/client": "workspace:^",
 		"@wener/common": "workspace:^",
 		"ajv": "^8.20.0",

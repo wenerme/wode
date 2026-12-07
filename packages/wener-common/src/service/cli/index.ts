@@ -1,6 +1,7 @@
 export {
 	createServiceCliCommand,
 	type ServiceCliExecutionHost,
+	type ServiceCliPrepareScope,
 	ServiceCliRedactOption,
 } from './createServiceCliCommand';
 export {
@@ -17,12 +18,34 @@ export {
 } from './ServiceCliBinding';
 export {
 	type ServiceCliAdHocConnection,
+	type ServiceCliByteSource,
+	type ServiceCliByteSourceState,
+	type ServiceCliHostPort,
+	type ServiceCliHostRequirement,
+	type ServiceCliListFilesOptions,
+	type ServiceCliOpenBytesOptions,
+	type ServiceCliPaths,
+	type ServiceCliRenameOptions,
+	type ServiceCliRenameResult,
+	type ServiceCliWriteOptions,
+	type ServiceCliWritePolicy,
+	type ServiceCliXlsx,
+	type ServiceCliXlsxCell,
+	type ServiceCliXlsxReadOptions,
+	type ServiceCliXlsxSheet,
+	type ServiceCliXlsxSheetInput,
+	type ServiceCliXlsxWorkbook,
 	type ServiceCliAdHocDefinition,
 	type ServiceCliDefinition,
+	type ServiceCliIdentityDeclaration,
 	type ServiceCliInputContext,
 	type ServiceCliOperation,
 	type ServiceCliOption,
 	type ServiceCliOptions,
+	assertServiceCliExposedConfig,
+	SERVICE_CLI_EXIT_MORE_RESULTS,
+	parseServiceCliIdentity,
+	serviceCliMissing,
 	serviceCliString,
 	serviceCliStrings,
 } from './ServiceCliDefinition';

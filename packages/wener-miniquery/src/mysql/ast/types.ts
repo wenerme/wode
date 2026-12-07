@@ -14,10 +14,13 @@ import type {
 	CompareOperator,
 	CompareQuantifier,
 	CreateQueryModifier,
+	DatabaseOptionKind,
 	ExprType,
+	IndexAlgorithm,
 	IndexHintKind,
 	IndexHintScope,
 	IndexKind,
+	IndexLock,
 	InsertPriority,
 	IntoKind,
 	JoinType,
@@ -280,9 +283,11 @@ export type Statement =
 	| ExplainStatement
 	| DescribeStatement
 	| DropStatement
+	| DropIndexStatement
 	| TruncateStatement
 	| CreateStatement
 	| CreateIndexStatement
+	| AlterSchemaStatement
 	| AlterTableStatement
 	| LoadDataStatement
 	| RenameStatement
@@ -483,8 +488,12 @@ export type UseStatement = { type: typeof StatementType.Use; loc?: Loc; catalog?
 export type SetStatement = {
 	type: typeof StatementType.Set;
 	loc?: Loc;
-	assignments: Array<{ target: VarExpr; value: Expr }>;
+	assignments: SetAssignment[];
 };
+/** SET NAMES can appear alongside ordinary assignments in a single SET statement. */
+export type SetAssignment =
+	| { target: VarExpr; value: Expr }
+	| { names: { default: true } | { charset: string; collation?: string } };
 export type ExplainStatement = {
 	type: typeof StatementType.Explain;
 	loc?: Loc;
@@ -501,6 +510,14 @@ export type DropStatement = {
 	/** for DATABASE only `catalog` / `name` are used */
 	names: QualifiedName[];
 	force?: boolean;
+};
+export type DropIndexStatement = {
+	type: typeof StatementType.DropIndex;
+	loc?: Loc;
+	index: string;
+	table: TableName;
+	algorithm?: IndexAlgorithm;
+	lock?: IndexLock;
 };
 export type TruncateStatement = { type: typeof StatementType.Truncate; loc?: Loc; table: TableName };
 
@@ -532,6 +549,25 @@ export type CreateIndexStatement = {
 	prefix?: string;
 	options?: string;
 };
+
+export type DatabaseOption =
+	| { kind: typeof DatabaseOptionKind.Charset | typeof DatabaseOptionKind.Collation; value: string }
+	| { kind: typeof DatabaseOptionKind.Encryption; value: boolean }
+	| { kind: typeof DatabaseOptionKind.ReadOnly; value: 0 | 1 | 'DEFAULT' };
+
+/** Native ALTER DATABASE or ALTER VIEW. Table mutations use AlterTableStatement. */
+export type AlterSchemaStatement = { type: typeof StatementType.Alter; loc?: Loc } & (
+	| { object: typeof SchemaObject.Database; name?: string; options: DatabaseOption[] }
+	| {
+			object: typeof SchemaObject.View;
+			name: QualifiedName;
+			columns?: string[];
+			/** View ALGORITHM, DEFINER and SQL SECURITY prefixes. */
+			options?: string;
+			query: QueryStatement;
+			withCheckOption?: string;
+	  }
+);
 export type AlterTableStatement = {
 	type: typeof StatementType.AlterTable;
 	loc?: Loc;

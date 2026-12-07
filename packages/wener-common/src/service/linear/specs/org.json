@@ -1,0 +1,51 @@
+{
+	"domain": "org",
+	"description": "Linear organization metadata and API rate limit status.",
+	"operations": [
+		{
+			"name": "getOrganization",
+			"description": "Get details about the authenticated Linear organization.",
+			"risk": "read",
+			"adapterOptionsOnly": true,
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearOrganization",
+				"rootField": "organization",
+				"selection": "...organization",
+				"unwrap": { "path": "organization" },
+				"variablesBuilder": "empty"
+			},
+			"input": { "ref": "empty", "defaultEmpty": true },
+			"output": "LinearOrganizationSchema",
+			"cli": {
+				"group": "org",
+				"name": "get",
+				"description": "Get current organization details",
+				"examples": [{ "command": "woctl linear org get", "description": "Inspect the current Linear workspace." }],
+				"table": "organization"
+			}
+		},
+		{
+			"name": "getRateLimitStatus",
+			"description": "Inspect current Linear API rate limit quota and remaining budget.",
+			"risk": "read",
+			"adapterOptionsOnly": true,
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearRateLimitStatus",
+				"rootField": "rateLimitStatus",
+				"selection": "...rateLimitStatus",
+				"unwrap": { "path": "rateLimitStatus" },
+				"variablesBuilder": "empty"
+			},
+			"input": { "ref": "empty", "defaultEmpty": true },
+			"output": "LinearRateLimitStatusSchema",
+			"cli": {
+				"name": "rate-limit",
+				"description": "Show current API rate limit status",
+				"examples": [{ "command": "woctl linear rate-limit", "description": "Inspect API quota and rate limits." }],
+				"table": "rateLimit"
+			}
+		}
+	]
+}

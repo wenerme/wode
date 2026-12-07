@@ -138,7 +138,7 @@ describe('wocli AI commands', () => {
 			{ name: 'edge-tts' },
 			{ name: 'openai-tts' },
 			{ name: 'grafana' },
-			{ name: 'telegram' },
+			{ name: 'telegram-bot' },
 			{ name: 'feishu' },
 			{ name: 'cls' },
 			{ name: 's3' },

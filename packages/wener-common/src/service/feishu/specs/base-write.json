@@ -1,0 +1,1190 @@
+{
+	"domain": "base-write",
+	"className": "FeishuBaseWriteApi",
+	"clientProperty": "baseWrite",
+	"description": "Base (bitable v1) write operations, view listing and batch record reads: apps, tables, fields, views and records.",
+	"userScopes": [
+		{
+			"scope": "bitable:app",
+			"reason": "Create, copy, update and delete Base apps, tables, fields, views and records (bitable v1)."
+		}
+	],
+	"outputs": {
+		"FeishuBaseWriteAppSchema": {
+			"fields": {
+				"app_token": "string",
+				"name": "string",
+				"revision": "count",
+				"folder_token": "string",
+				"url": "string",
+				"default_table_id": "string",
+				"is_advanced": "boolean",
+				"time_zone": "string"
+			}
+		},
+		"FeishuBaseWriteAppOutputSchema": {
+			"fields": {
+				"app": { "ref": "FeishuBaseWriteAppSchema" }
+			}
+		},
+		"FeishuBaseCreateTableOutputSchema": {
+			"fields": {
+				"table_id": "string",
+				"default_view_id": "string",
+				"field_id_list": "unknown"
+			}
+		},
+		"FeishuBaseRenameTableOutputSchema": {
+			"fields": {
+				"name": "string"
+			}
+		},
+		"FeishuBaseDeleteTableOutputSchema": {
+			"fields": {}
+		},
+		"FeishuBaseWriteFieldSchema": {
+			"fields": {
+				"field_id": "string",
+				"field_name": "string",
+				"type": "count",
+				"ui_type": "string",
+				"is_primary": "boolean",
+				"property": "unknown",
+				"description": "unknown"
+			}
+		},
+		"FeishuBaseWriteFieldOutputSchema": {
+			"fields": {
+				"field": { "ref": "FeishuBaseWriteFieldSchema" }
+			}
+		},
+		"FeishuBaseDeleteFieldOutputSchema": {
+			"fields": {
+				"field_id": "string",
+				"deleted": "boolean"
+			}
+		},
+		"FeishuBaseViewSchema": {
+			"fields": {
+				"view_id": "string",
+				"view_name": "string",
+				"view_type": "string",
+				"property": "unknown"
+			}
+		},
+		"FeishuBaseViewOutputSchema": {
+			"fields": {
+				"view": { "ref": "FeishuBaseViewSchema" }
+			}
+		},
+		"FeishuBaseViewPageOutputSchema": {
+			"pageOf": "FeishuBaseViewSchema"
+		},
+		"FeishuBaseDeleteViewOutputSchema": {
+			"fields": {}
+		},
+		"FeishuBaseWriteRecordSchema": {
+			"fields": {
+				"record_id": "string",
+				"fields": "unknown",
+				"shared_url": "string",
+				"record_url": "string"
+			}
+		},
+		"FeishuBaseWriteRecordOutputSchema": {
+			"fields": {
+				"record": { "ref": "FeishuBaseWriteRecordSchema" }
+			}
+		},
+		"FeishuBaseRecordsOutputSchema": {
+			"fields": {
+				"records": "unknown",
+				"forbidden_record_ids": "unknown",
+				"absent_record_ids": "unknown"
+			}
+		},
+		"FeishuBaseDeleteRecordOutputSchema": {
+			"fields": {
+				"deleted": "boolean",
+				"record_id": "string"
+			}
+		},
+		"FeishuBaseBatchDeleteRecordsOutputSchema": {
+			"fields": {
+				"records": "unknown"
+			}
+		}
+	},
+	"operations": [
+		{
+			"name": "createBaseApp",
+			"description": "Create a Base (bitable v1) app, optionally in a folder and with a name and time zone.",
+			"endpoint": {
+				"method": "POST",
+				"path": "bitable/v1/apps",
+				"risk": "write",
+				"identities": ["tenant", "user"],
+				"scopes": [["bitable:app"]]
+			},
+			"request": {
+				"body": {
+					"name": "name",
+					"folder_token": "folderToken",
+					"time_zone": "timeZone"
+				},
+				"response": { "kind": "record", "key": "app" }
+			},
+			"input": {
+				"defaultEmpty": true,
+				"fields": {
+					"name": { "type": "string", "trim": true, "min": 1, "max": 255 },
+					"folderToken": { "ref": "cloudToken" },
+					"timeZone": { "type": "string", "trim": true, "min": 1, "max": 64 }
+				}
+			},
+			"output": "FeishuBaseWriteAppOutputSchema",
+			"cli": {
+				"group": "base",
+				"name": "create",
+				"description": "Create a Base (bitable v1) app",
+				"examples": [
+					{ "command": "woctl feishu base create --name \"Project Tracker\" --yes --json" },
+					{ "command": "woctl feishu base create --name \"Q4\" --folder fldcnXXXX --time-zone Asia/Shanghai --yes" }
+				],
+				"table": "baseApp",
+				"maxArgs": { "max": 0, "message": "base create takes options, not positional arguments" },
+				"options": [
+					{ "name": "name", "field": "name", "description": "Base app name" },
+					{
+						"name": "folder",
+						"field": "folderToken",
+						"description": "Destination Drive folder token or link (default: caller's root folder)",
+						"parser": "folderRef"
+					},
+					{ "name": "time-zone", "field": "timeZone", "description": "IANA time zone, such as Asia/Shanghai" }
+				]
+			}
+		},
+		{
+			"name": "copyBaseApp",
+			"description": "Copy a Base (bitable v1) app into a folder, optionally without record content.",
+			"endpoint": {
+				"method": "POST",
+				"path": "bitable/v1/apps/{app_token}/copy",
+				"risk": "write",
+				"identities": ["tenant", "user"],
+				"scopes": [["bitable:app"]]
+			},
+			"request": {
+				"path": { "app_token": "appToken" },
+				"body": {
+					"name": "name",
+					"folder_token": "folderToken",
+					"without_content": "withoutContent",
+					"time_zone": "timeZone"
+				},
+				"response": { "kind": "record", "key": "app" }
+			},
+			"input": {
+				"fields": {
+					"appToken": { "ref": "cloudToken", "required": true },
+					"name": { "type": "string", "trim": true, "min": 1, "max": 255 },
+					"folderToken": { "ref": "cloudToken" },
+					"withoutContent": { "type": "boolean" },
+					"timeZone": { "type": "string", "trim": true, "min": 1, "max": 64 }
+				}
+			},
+			"output": "FeishuBaseWriteAppOutputSchema",
+			"cli": {
+				"group": "base",
+				"name": "copy",
+				"argument": "app-token-or-link",
+				"description": "Copy a Base (bitable v1) app",
+				"examples": [
+					{ "command": "woctl feishu base copy bascnXXXX --name \"Copy\" --yes --json" },
+					{ "command": "woctl feishu base copy bascnXXXX --without-content --folder fldcnXXXX --yes" }
+				],
+				"table": "baseApp",
+				"maxArgs": { "max": 1, "message": "Give one app token or Base link" },
+				"args": [{ "field": "appToken", "label": "App token", "parser": "baseRef" }],
+				"options": [
+					{ "name": "name", "field": "name", "description": "New Base app name" },
+					{
+						"name": "folder",
+						"field": "folderToken",
+						"description": "Destination Drive folder token or link",
+						"parser": "folderRef"
+					},
+					{
+						"name": "without-content",
+						"field": "withoutContent",
+						"type": "boolean",
+						"description": "Copy structure only, without records"
+					},
+					{ "name": "time-zone", "field": "timeZone", "description": "IANA time zone, such as Asia/Shanghai" }
+				]
+			}
+		},
+		{
+			"name": "updateBaseApp",
+			"description": "Update a Base (bitable v1) app's name or advanced permission flag; a high-risk write because disabling advanced permissions relaxes access controls.",
+			"endpoint": {
+				"method": "PUT",
+				"path": "bitable/v1/apps/{app_token}",
+				"risk": "high-risk-write",
+				"identities": ["tenant", "user"],
+				"scopes": [["bitable:app"]]
+			},
+			"request": {
+				"path": { "app_token": "appToken" },
+				"body": {
+					"name": "name",
+					"is_advanced": "isAdvanced"
+				},
+				"response": { "kind": "record", "key": "app" }
+			},
+			"input": {
+				"fields": {
+					"appToken": { "ref": "cloudToken", "required": true },
+					"name": { "type": "string", "trim": true, "min": 1, "max": 255 },
+					"isAdvanced": { "type": "boolean" }
+				},
+				"checks": [
+					{
+						"ref": "requireAny",
+						"fields": ["name", "isAdvanced"],
+						"message": "Provide name or isAdvanced to update"
+					}
+				]
+			},
+			"output": "FeishuBaseWriteAppOutputSchema",
+			"cli": {
+				"group": "base",
+				"name": "update",
+				"argument": "app-token-or-link",
+				"description": "Update a Base (bitable v1) app name or advanced permissions",
+				"examples": [
+					{ "command": "woctl feishu base update bascnXXXX --name \"Renamed\" --yes --confirm-high-risk --json" }
+				],
+				"table": "baseApp",
+				"maxArgs": { "max": 1, "message": "Give one app token or Base link" },
+				"args": [{ "field": "appToken", "label": "App token", "parser": "baseRef" }],
+				"options": [
+					{ "name": "name", "field": "name", "description": "New Base app name" },
+					{
+						"name": "advanced",
+						"field": "isAdvanced",
+						"description": "Enable (true) or disable (false) advanced permissions",
+						"parser": "boolChoice"
+					}
+				],
+				"checks": [
+					{
+						"ref": "requireAny",
+						"options": ["name", "advanced"],
+						"message": "Provide --name or --advanced"
+					}
+				]
+			}
+		},
+		{
+			"name": "createBaseTable",
+			"description": "Create a table in a Base (bitable v1) app, optionally with a default view name and initial fields.",
+			"endpoint": {
+				"method": "POST",
+				"path": "bitable/v1/apps/{app_token}/tables",
+				"risk": "write",
+				"identities": ["tenant", "user"],
+				"scopes": [["bitable:app"]]
+			},
+			"request": {
+				"path": { "app_token": "appToken" },
+				"body": {
+					"table": {
+						"object": {
+							"name": "name",
+							"default_view_name": "defaultViewName",
+							"fields": "fields"
+						}
+					}
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"appToken": { "ref": "cloudToken", "required": true },
+					"name": { "type": "string", "trim": true, "min": 1, "max": 100, "required": true },
+					"defaultViewName": { "type": "string", "trim": true, "min": 1, "max": 100 },
+					"fields": { "ref": "baseTableFields" }
+				}
+			},
+			"output": "FeishuBaseCreateTableOutputSchema",
+			"cli": {
+				"group": "base table",
+				"name": "create",
+				"argument": "app-token-or-link",
+				"description": "Create a table in a Base app",
+				"examples": [
+					{ "command": "woctl feishu base table create bascnXXXX --name \"Items\" --yes --json" },
+					{
+						"command": "woctl feishu base table create bascnXXXX --name \"Items\" --fields '[{\"field_name\":\"Title\",\"type\":1}]' --yes"
+					}
+				],
+				"maxArgs": { "max": 1, "message": "Give one app token or Base link" },
+				"args": [{ "field": "appToken", "label": "App token", "parser": "baseRef" }],
+				"options": [
+					{ "name": "name", "field": "name", "description": "Table name", "required": true },
+					{
+						"name": "default-view-name",
+						"field": "defaultViewName",
+						"description": "Name of the default grid view"
+					},
+					{
+						"name": "fields",
+						"field": "fields",
+						"description": "Initial fields as JSON array, @file or - for stdin",
+						"parser": "jsonArray",
+						"maxBytes": 262144
+					}
+				]
+			}
+		},
+		{
+			"name": "renameBaseTable",
+			"description": "Rename a Base (bitable v1) table.",
+			"endpoint": {
+				"method": "PATCH",
+				"path": "bitable/v1/apps/{app_token}/tables/{table_id}",
+				"risk": "write",
+				"identities": ["tenant", "user"],
+				"scopes": [["bitable:app"]]
+			},
+			"request": {
+				"path": { "app_token": "appToken", "table_id": "tableId" },
+				"body": { "name": "name" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"appToken": { "ref": "cloudToken", "required": true },
+					"tableId": { "ref": "cloudToken", "required": true },
+					"name": { "type": "string", "trim": true, "min": 1, "max": 100, "required": true }
+				}
+			},
+			"output": "FeishuBaseRenameTableOutputSchema",
+			"cli": {
+				"group": "base table",
+				"name": "rename",
+				"arguments": "<app-token-or-link> <table-id>",
+				"description": "Rename a Base table",
+				"examples": [{ "command": "woctl feishu base table rename bascnXXXX tblXXXX --name \"Orders\" --yes --json" }],
+				"maxArgs": { "max": 2, "message": "Give an app token or Base link and a table ID" },
+				"args": [
+					{ "field": "appToken", "label": "App token", "parser": "baseRef" },
+					{ "field": "tableId", "label": "Table ID" }
+				],
+				"options": [{ "name": "name", "field": "name", "description": "New table name", "required": true }]
+			}
+		},
+		{
+			"name": "deleteBaseTable",
+			"description": "Delete a table and all its records from a Base (bitable v1) app; a high-risk write.",
+			"endpoint": {
+				"method": "DELETE",
+				"path": "bitable/v1/apps/{app_token}/tables/{table_id}",
+				"risk": "high-risk-write",
+				"identities": ["tenant", "user"],
+				"scopes": [["bitable:app"]]
+			},
+			"request": {
+				"path": { "app_token": "appToken", "table_id": "tableId" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"appToken": { "ref": "cloudToken", "required": true },
+					"tableId": { "ref": "cloudToken", "required": true }
+				}
+			},
+			"output": "FeishuBaseDeleteTableOutputSchema",
+			"cli": {
+				"group": "base table",
+				"name": "delete",
+				"arguments": "<app-token-or-link> <table-id>",
+				"description": "Delete a Base table",
+				"examples": [{ "command": "woctl feishu base table delete bascnXXXX tblXXXX --yes --confirm-high-risk" }],
+				"maxArgs": { "max": 2, "message": "Give an app token or Base link and a table ID" },
+				"args": [
+					{ "field": "appToken", "label": "App token", "parser": "baseRef" },
+					{ "field": "tableId", "label": "Table ID" }
+				]
+			}
+		},
+		{
+			"name": "createBaseField",
+			"description": "Create a field in a Base (bitable v1) table.",
+			"endpoint": {
+				"method": "POST",
+				"path": "bitable/v1/apps/{app_token}/tables/{table_id}/fields",
+				"risk": "write",
+				"identities": ["tenant", "user"],
+				"scopes": [["bitable:app"]]
+			},
+			"request": {
+				"path": { "app_token": "appToken", "table_id": "tableId" },
+				"query": { "client_token": "clientToken" },
+				"body": {
+					"field_name": "fieldName",
+					"type": "type",
+					"ui_type": "uiType",
+					"property": "property",
+					"description": "description"
+				},
+				"response": { "kind": "record", "key": "field" }
+			},
+			"input": {
+				"fields": {
+					"appToken": { "ref": "cloudToken", "required": true },
+					"tableId": { "ref": "cloudToken", "required": true },
+					"fieldName": { "type": "string", "trim": true, "min": 1, "max": 1000, "required": true },
+					"type": { "type": "integer", "min": 1, "max": 10000, "required": true },
+					"uiType": { "type": "string", "trim": true, "min": 1, "max": 64 },
+					"property": { "ref": "jsonObject" },
+					"description": { "ref": "jsonObject" },
+					"clientToken": { "ref": "clientToken" }
+				}
+			},
+			"output": "FeishuBaseWriteFieldOutputSchema",
+			"cli": {
+				"group": "base field",
+				"name": "create",
+				"arguments": "<app-token-or-link> <table-id>",
+				"description": "Create a field in a Base table",
+				"examples": [
+					{ "command": "woctl feishu base field create bascnXXXX tblXXXX --name \"Score\" --type 2 --yes --json" },
+					{
+						"command": "woctl feishu base field create bascnXXXX tblXXXX --name \"Status\" --type 3 --property '{\"options\":[{\"name\":\"Open\"}]}' --yes"
+					}
+				],
+				"table": "baseField",
+				"maxArgs": { "max": 2, "message": "Give an app token or Base link and a table ID" },
+				"args": [
+					{ "field": "appToken", "label": "App token", "parser": "baseRef" },
+					{ "field": "tableId", "label": "Table ID" }
+				],
+				"options": [
+					{ "name": "name", "field": "fieldName", "description": "Field name", "required": true },
+					{
+						"name": "type",
+						"field": "type",
+						"description": "Numeric bitable field type (e.g. 1 text, 2 number, 3 single-select, 5 date, 7 checkbox)",
+						"parser": "integer",
+						"min": 1,
+						"max": 10000,
+						"required": true
+					},
+					{ "name": "ui-type", "field": "uiType", "description": "Optional UI display type (e.g. Text, Number, Currency)" },
+					{
+						"name": "property",
+						"field": "property",
+						"description": "Field property JSON object, @file or - for stdin",
+						"parser": "jsonObject",
+						"maxBytes": 262144
+					},
+					{
+						"name": "description",
+						"field": "description",
+						"description": "Field description JSON object (e.g. {\"text\":\"...\"}), @file or - for stdin",
+						"parser": "jsonObject",
+						"maxBytes": 65536
+					},
+					{
+						"name": "idempotency-key",
+						"field": "clientToken",
+						"description": "Client token for idempotent creation"
+					}
+				]
+			}
+		},
+		{
+			"name": "updateBaseField",
+			"description": "Replace a field definition in a Base (bitable v1) table (full PUT semantics; high-risk write because type or property changes can alter existing cell values).",
+			"endpoint": {
+				"method": "PUT",
+				"path": "bitable/v1/apps/{app_token}/tables/{table_id}/fields/{field_id}",
+				"risk": "high-risk-write",
+				"identities": ["tenant", "user"],
+				"scopes": [["bitable:app"]]
+			},
+			"request": {
+				"path": { "app_token": "appToken", "table_id": "tableId", "field_id": "fieldId" },
+				"body": {
+					"field_name": "fieldName",
+					"type": "type",
+					"ui_type": "uiType",
+					"property": "property",
+					"description": "description"
+				},
+				"response": { "kind": "record", "key": "field" }
+			},
+			"input": {
+				"fields": {
+					"appToken": { "ref": "cloudToken", "required": true },
+					"tableId": { "ref": "cloudToken", "required": true },
+					"fieldId": { "ref": "cloudToken", "required": true },
+					"fieldName": { "type": "string", "trim": true, "min": 1, "max": 1000, "required": true },
+					"type": { "type": "integer", "min": 1, "max": 10000, "required": true },
+					"uiType": { "type": "string", "trim": true, "min": 1, "max": 64 },
+					"property": { "ref": "jsonObject" },
+					"description": { "ref": "jsonObject" }
+				}
+			},
+			"output": "FeishuBaseWriteFieldOutputSchema",
+			"cli": {
+				"group": "base field",
+				"name": "update",
+				"arguments": "<app-token-or-link> <table-id> <field-id>",
+				"description": "Update a Base table field definition (full PUT)",
+				"examples": [
+					{
+						"command": "woctl feishu base field update bascnXXXX tblXXXX fldXXXX --name \"Total\" --type 2 --yes --confirm-high-risk --json"
+					}
+				],
+				"table": "baseField",
+				"maxArgs": { "max": 3, "message": "Give an app token or Base link, a table ID and a field ID" },
+				"args": [
+					{ "field": "appToken", "label": "App token", "parser": "baseRef" },
+					{ "field": "tableId", "label": "Table ID" },
+					{ "field": "fieldId", "label": "Field ID" }
+				],
+				"options": [
+					{ "name": "name", "field": "fieldName", "description": "Field name", "required": true },
+					{
+						"name": "type",
+						"field": "type",
+						"description": "Numeric bitable field type",
+						"parser": "integer",
+						"min": 1,
+						"max": 10000,
+						"required": true
+					},
+					{ "name": "ui-type", "field": "uiType", "description": "Optional UI display type" },
+					{
+						"name": "property",
+						"field": "property",
+						"description": "Field property JSON object, @file or - for stdin",
+						"parser": "jsonObject",
+						"maxBytes": 262144
+					},
+					{
+						"name": "description",
+						"field": "description",
+						"description": "Field description JSON object, @file or - for stdin",
+						"parser": "jsonObject",
+						"maxBytes": 65536
+					}
+				]
+			}
+		},
+		{
+			"name": "deleteBaseField",
+			"description": "Delete a field and its column data from a Base (bitable v1) table; a high-risk write.",
+			"endpoint": {
+				"method": "DELETE",
+				"path": "bitable/v1/apps/{app_token}/tables/{table_id}/fields/{field_id}",
+				"risk": "high-risk-write",
+				"identities": ["tenant", "user"],
+				"scopes": [["bitable:app"]]
+			},
+			"request": {
+				"path": { "app_token": "appToken", "table_id": "tableId", "field_id": "fieldId" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"appToken": { "ref": "cloudToken", "required": true },
+					"tableId": { "ref": "cloudToken", "required": true },
+					"fieldId": { "ref": "cloudToken", "required": true }
+				}
+			},
+			"output": "FeishuBaseDeleteFieldOutputSchema",
+			"cli": {
+				"group": "base field",
+				"name": "delete",
+				"arguments": "<app-token-or-link> <table-id> <field-id>",
+				"description": "Delete a Base table field",
+				"examples": [
+					{ "command": "woctl feishu base field delete bascnXXXX tblXXXX fldXXXX --yes --confirm-high-risk" }
+				],
+				"maxArgs": { "max": 3, "message": "Give an app token or Base link, a table ID and a field ID" },
+				"args": [
+					{ "field": "appToken", "label": "App token", "parser": "baseRef" },
+					{ "field": "tableId", "label": "Table ID" },
+					{ "field": "fieldId", "label": "Field ID" }
+				]
+			}
+		},
+		{
+			"name": "listBaseViews",
+			"description": "List the views of a Base (bitable v1) table, paginated with pageToken.",
+			"endpoint": {
+				"method": "GET",
+				"path": "bitable/v1/apps/{app_token}/tables/{table_id}/views",
+				"risk": "read",
+				"identities": ["tenant", "user"],
+				"scopes": [["bitable:app:readonly", "bitable:app"]]
+			},
+			"request": {
+				"path": { "app_token": "appToken", "table_id": "tableId" },
+				"query": {
+					"page_size": "pageSize",
+					"page_token": "pageToken",
+					"user_id_type": "userIdType"
+				},
+				"response": { "kind": "page", "key": "items" }
+			},
+			"input": {
+				"fields": {
+					"appToken": { "ref": "cloudToken", "required": true },
+					"tableId": { "ref": "cloudToken", "required": true },
+					"pageSize": { "type": "pageSize", "max": 100 },
+					"pageToken": { "ref": "pageToken" },
+					"userIdType": { "ref": "userIdType" }
+				}
+			},
+			"output": "FeishuBaseViewPageOutputSchema",
+			"cli": {
+				"group": "base view",
+				"name": "list",
+				"arguments": "<app-token-or-link> <table-id>",
+				"description": "List the views of a Base table",
+				"examples": [{ "command": "woctl feishu base view list bascnXXXX tblXXXX --page-all --json" }],
+				"table": "baseViews",
+				"userIdType": true,
+				"pagination": { "maxPageSize": 100 },
+				"maxArgs": { "max": 2, "message": "Give an app token or Base link and a table ID" },
+				"args": [
+					{ "field": "appToken", "label": "App token", "parser": "baseRef" },
+					{ "field": "tableId", "label": "Table ID" }
+				]
+			}
+		},
+		{
+			"name": "createBaseView",
+			"description": "Create a view in a Base (bitable v1) table.",
+			"endpoint": {
+				"method": "POST",
+				"path": "bitable/v1/apps/{app_token}/tables/{table_id}/views",
+				"risk": "write",
+				"identities": ["tenant", "user"],
+				"scopes": [["bitable:app"]]
+			},
+			"request": {
+				"path": { "app_token": "appToken", "table_id": "tableId" },
+				"body": {
+					"view_name": "viewName",
+					"view_type": "viewType"
+				},
+				"response": { "kind": "record", "key": "view" }
+			},
+			"input": {
+				"fields": {
+					"appToken": { "ref": "cloudToken", "required": true },
+					"tableId": { "ref": "cloudToken", "required": true },
+					"viewName": { "type": "string", "trim": true, "min": 1, "max": 100, "required": true },
+					"viewType": { "type": "enum", "values": ["grid", "kanban", "gallery", "gantt", "form"] }
+				}
+			},
+			"output": "FeishuBaseViewOutputSchema",
+			"cli": {
+				"group": "base view",
+				"name": "create",
+				"arguments": "<app-token-or-link> <table-id>",
+				"description": "Create a view in a Base table",
+				"examples": [
+					{ "command": "woctl feishu base view create bascnXXXX tblXXXX --name \"Kanban\" --type kanban --yes --json" }
+				],
+				"table": "baseView",
+				"maxArgs": { "max": 2, "message": "Give an app token or Base link and a table ID" },
+				"args": [
+					{ "field": "appToken", "label": "App token", "parser": "baseRef" },
+					{ "field": "tableId", "label": "Table ID" }
+				],
+				"options": [
+					{ "name": "name", "field": "viewName", "description": "View name", "required": true },
+					{
+						"name": "type",
+						"field": "viewType",
+						"description": "View type: grid (default), kanban, gallery, gantt or form",
+						"parser": "enum",
+						"values": ["grid", "kanban", "gallery", "gantt", "form"]
+					}
+				]
+			}
+		},
+		{
+			"name": "deleteBaseView",
+			"description": "Delete a view from a Base (bitable v1) table; a high-risk write.",
+			"endpoint": {
+				"method": "DELETE",
+				"path": "bitable/v1/apps/{app_token}/tables/{table_id}/views/{view_id}",
+				"risk": "high-risk-write",
+				"identities": ["tenant", "user"],
+				"scopes": [["bitable:app"]]
+			},
+			"request": {
+				"path": { "app_token": "appToken", "table_id": "tableId", "view_id": "viewId" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"appToken": { "ref": "cloudToken", "required": true },
+					"tableId": { "ref": "cloudToken", "required": true },
+					"viewId": { "ref": "cloudToken", "required": true }
+				}
+			},
+			"output": "FeishuBaseDeleteViewOutputSchema",
+			"cli": {
+				"group": "base view",
+				"name": "delete",
+				"arguments": "<app-token-or-link> <table-id> <view-id>",
+				"description": "Delete a Base table view",
+				"examples": [
+					{ "command": "woctl feishu base view delete bascnXXXX tblXXXX vewXXXX --yes --confirm-high-risk" }
+				],
+				"maxArgs": { "max": 3, "message": "Give an app token or Base link, a table ID and a view ID" },
+				"args": [
+					{ "field": "appToken", "label": "App token", "parser": "baseRef" },
+					{ "field": "tableId", "label": "Table ID" },
+					{ "field": "viewId", "label": "View ID" }
+				]
+			}
+		},
+		{
+			"name": "batchGetBaseRecords",
+			"description": "Batch get Base (bitable v1) records by record ID (up to 100); a read despite the POST.",
+			"endpoint": {
+				"method": "POST",
+				"path": "bitable/v1/apps/{app_token}/tables/{table_id}/records/batch_get",
+				"risk": "read",
+				"identities": ["tenant", "user"],
+				"scopes": [["bitable:app:readonly", "bitable:app", "base:record:retrieve"]]
+			},
+			"request": {
+				"path": { "app_token": "appToken", "table_id": "tableId" },
+				"idempotent": true,
+				"body": {
+					"record_ids": "recordIds",
+					"user_id_type": "userIdType",
+					"with_shared_url": "withSharedUrl",
+					"automatic_fields": "automaticFields"
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"appToken": { "ref": "cloudToken", "required": true },
+					"tableId": { "ref": "cloudToken", "required": true },
+					"recordIds": { "type": "stringArray", "itemRef": "cloudToken", "min": 1, "max": 100, "required": true },
+					"userIdType": { "ref": "userIdType" },
+					"withSharedUrl": { "type": "boolean" },
+					"automaticFields": { "type": "boolean" }
+				}
+			},
+			"output": "FeishuBaseRecordsOutputSchema",
+			"cli": {
+				"group": "base record",
+				"name": "get",
+				"arguments": "<app-token-or-link> <table-id>",
+				"description": "Batch get Base records by record ID (up to 100)",
+				"examples": [
+					{ "command": "woctl feishu base record get bascnXXXX tblXXXX --record-id recXXXX --json" }
+				],
+				"userIdType": true,
+				"maxArgs": { "max": 2, "message": "Give an app token or Base link and a table ID" },
+				"args": [
+					{ "field": "appToken", "label": "App token", "parser": "baseRef" },
+					{ "field": "tableId", "label": "Table ID" }
+				],
+				"options": [
+					{
+						"name": "record-id",
+						"field": "recordIds",
+						"description": "Record ID to fetch; repeat for up to 100 records",
+						"repeatable": true,
+						"required": true
+					},
+					{
+						"name": "with-shared-url",
+						"field": "withSharedUrl",
+						"type": "boolean",
+						"description": "Include each record's share link"
+					},
+					{
+						"name": "automatic-fields",
+						"field": "automaticFields",
+						"type": "boolean",
+						"description": "Also return created and modified time and user"
+					}
+				]
+			}
+		},
+		{
+			"name": "createBaseRecord",
+			"description": "Create one record in a Base (bitable v1) table.",
+			"endpoint": {
+				"method": "POST",
+				"path": "bitable/v1/apps/{app_token}/tables/{table_id}/records",
+				"risk": "write",
+				"identities": ["tenant", "user"],
+				"scopes": [["bitable:app"]]
+			},
+			"request": {
+				"path": { "app_token": "appToken", "table_id": "tableId" },
+				"query": {
+					"user_id_type": "userIdType",
+					"client_token": "clientToken",
+					"ignore_consistency_check": "ignoreConsistencyCheck"
+				},
+				"body": { "fields": "fields" },
+				"response": { "kind": "record", "key": "record" }
+			},
+			"input": {
+				"fields": {
+					"appToken": { "ref": "cloudToken", "required": true },
+					"tableId": { "ref": "cloudToken", "required": true },
+					"fields": { "ref": "jsonObject", "required": true },
+					"userIdType": { "ref": "userIdType" },
+					"clientToken": { "ref": "clientToken" },
+					"ignoreConsistencyCheck": { "type": "boolean" }
+				}
+			},
+			"output": "FeishuBaseWriteRecordOutputSchema",
+			"cli": {
+				"group": "base record",
+				"name": "create",
+				"arguments": "<app-token-or-link> <table-id>",
+				"description": "Create one record in a Base table",
+				"examples": [
+					{
+						"command": "woctl feishu base record create bascnXXXX tblXXXX --fields '{\"Title\":\"Alpha\"}' --yes --json"
+					}
+				],
+				"table": "baseRecord",
+				"userIdType": true,
+				"maxArgs": { "max": 2, "message": "Give an app token or Base link and a table ID" },
+				"args": [
+					{ "field": "appToken", "label": "App token", "parser": "baseRef" },
+					{ "field": "tableId", "label": "Table ID" }
+				],
+				"options": [
+					{
+						"name": "fields",
+						"field": "fields",
+						"description": "Field values as a JSON object, @file or - for stdin",
+						"parser": "jsonObject",
+						"required": true,
+						"maxBytes": 1048576
+					},
+					{
+						"name": "idempotency-key",
+						"field": "clientToken",
+						"description": "Client token for idempotent creation"
+					},
+					{
+						"name": "ignore-consistency-check",
+						"field": "ignoreConsistencyCheck",
+						"type": "boolean",
+						"description": "Skip read/write consistency checks"
+					}
+				]
+			}
+		},
+		{
+			"name": "updateBaseRecord",
+			"description": "Update one record in a Base (bitable v1) table.",
+			"endpoint": {
+				"method": "PUT",
+				"path": "bitable/v1/apps/{app_token}/tables/{table_id}/records/{record_id}",
+				"risk": "write",
+				"identities": ["tenant", "user"],
+				"scopes": [["bitable:app"]]
+			},
+			"request": {
+				"path": { "app_token": "appToken", "table_id": "tableId", "record_id": "recordId" },
+				"query": {
+					"user_id_type": "userIdType",
+					"ignore_consistency_check": "ignoreConsistencyCheck"
+				},
+				"body": { "fields": "fields" },
+				"response": { "kind": "record", "key": "record" }
+			},
+			"input": {
+				"fields": {
+					"appToken": { "ref": "cloudToken", "required": true },
+					"tableId": { "ref": "cloudToken", "required": true },
+					"recordId": { "ref": "cloudToken", "required": true },
+					"fields": { "ref": "jsonObject", "required": true },
+					"userIdType": { "ref": "userIdType" },
+					"ignoreConsistencyCheck": { "type": "boolean" }
+				}
+			},
+			"output": "FeishuBaseWriteRecordOutputSchema",
+			"cli": {
+				"group": "base record",
+				"name": "update",
+				"arguments": "<app-token-or-link> <table-id> <record-id>",
+				"description": "Update one record in a Base table",
+				"examples": [
+					{
+						"command": "woctl feishu base record update bascnXXXX tblXXXX recXXXX --fields '{\"Title\":\"Beta\"}' --yes --json"
+					}
+				],
+				"table": "baseRecord",
+				"userIdType": true,
+				"maxArgs": { "max": 3, "message": "Give an app token or Base link, a table ID and a record ID" },
+				"args": [
+					{ "field": "appToken", "label": "App token", "parser": "baseRef" },
+					{ "field": "tableId", "label": "Table ID" },
+					{ "field": "recordId", "label": "Record ID" }
+				],
+				"options": [
+					{
+						"name": "fields",
+						"field": "fields",
+						"description": "Field values as a JSON object, @file or - for stdin",
+						"parser": "jsonObject",
+						"required": true,
+						"maxBytes": 1048576
+					},
+					{
+						"name": "ignore-consistency-check",
+						"field": "ignoreConsistencyCheck",
+						"type": "boolean",
+						"description": "Skip read/write consistency checks"
+					}
+				]
+			}
+		},
+		{
+			"name": "deleteBaseRecord",
+			"description": "Delete one record from a Base (bitable v1) table; a high-risk write.",
+			"endpoint": {
+				"method": "DELETE",
+				"path": "bitable/v1/apps/{app_token}/tables/{table_id}/records/{record_id}",
+				"risk": "high-risk-write",
+				"identities": ["tenant", "user"],
+				"scopes": [["bitable:app"]]
+			},
+			"request": {
+				"path": { "app_token": "appToken", "table_id": "tableId", "record_id": "recordId" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"appToken": { "ref": "cloudToken", "required": true },
+					"tableId": { "ref": "cloudToken", "required": true },
+					"recordId": { "ref": "cloudToken", "required": true }
+				}
+			},
+			"output": "FeishuBaseDeleteRecordOutputSchema",
+			"cli": {
+				"group": "base record",
+				"name": "delete",
+				"arguments": "<app-token-or-link> <table-id> <record-id>",
+				"description": "Delete one record from a Base table",
+				"examples": [
+					{ "command": "woctl feishu base record delete bascnXXXX tblXXXX recXXXX --yes --confirm-high-risk" }
+				],
+				"maxArgs": { "max": 3, "message": "Give an app token or Base link, a table ID and a record ID" },
+				"args": [
+					{ "field": "appToken", "label": "App token", "parser": "baseRef" },
+					{ "field": "tableId", "label": "Table ID" },
+					{ "field": "recordId", "label": "Record ID" }
+				]
+			}
+		},
+		{
+			"name": "batchCreateBaseRecords",
+			"description": "Batch create up to 500 records in a Base (bitable v1) table.",
+			"endpoint": {
+				"method": "POST",
+				"path": "bitable/v1/apps/{app_token}/tables/{table_id}/records/batch_create",
+				"risk": "write",
+				"identities": ["tenant", "user"],
+				"scopes": [["bitable:app"]]
+			},
+			"request": {
+				"path": { "app_token": "appToken", "table_id": "tableId" },
+				"query": {
+					"user_id_type": "userIdType",
+					"client_token": "clientToken",
+					"ignore_consistency_check": "ignoreConsistencyCheck"
+				},
+				"body": { "records": "records" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"appToken": { "ref": "cloudToken", "required": true },
+					"tableId": { "ref": "cloudToken", "required": true },
+					"records": { "ref": "baseBatchCreateRecords", "required": true },
+					"userIdType": { "ref": "userIdType" },
+					"clientToken": { "ref": "clientToken" },
+					"ignoreConsistencyCheck": { "type": "boolean" }
+				}
+			},
+			"output": "FeishuBaseRecordsOutputSchema",
+			"cli": {
+				"group": "base record",
+				"name": "batch-create",
+				"arguments": "<app-token-or-link> <table-id>",
+				"description": "Batch create up to 500 records in a Base table",
+				"examples": [
+					{
+						"command": "woctl feishu base record batch-create bascnXXXX tblXXXX --records '[{\"fields\":{\"Title\":\"One\"}}]' --yes --json"
+					}
+				],
+				"userIdType": true,
+				"maxArgs": { "max": 2, "message": "Give an app token or Base link and a table ID" },
+				"args": [
+					{ "field": "appToken", "label": "App token", "parser": "baseRef" },
+					{ "field": "tableId", "label": "Table ID" }
+				],
+				"options": [
+					{
+						"name": "records",
+						"field": "records",
+						"description": "Up to 500 records as a JSON array of {\"fields\":{...}}, @file or - for stdin",
+						"parser": "jsonArray",
+						"required": true,
+						"maxBytes": 4194304
+					},
+					{
+						"name": "idempotency-key",
+						"field": "clientToken",
+						"description": "Client token for idempotent creation"
+					},
+					{
+						"name": "ignore-consistency-check",
+						"field": "ignoreConsistencyCheck",
+						"type": "boolean",
+						"description": "Skip read/write consistency checks"
+					}
+				]
+			}
+		},
+		{
+			"name": "batchUpdateBaseRecords",
+			"description": "Batch update up to 500 records in a Base (bitable v1) table.",
+			"endpoint": {
+				"method": "POST",
+				"path": "bitable/v1/apps/{app_token}/tables/{table_id}/records/batch_update",
+				"risk": "write",
+				"identities": ["tenant", "user"],
+				"scopes": [["bitable:app"]]
+			},
+			"request": {
+				"path": { "app_token": "appToken", "table_id": "tableId" },
+				"query": {
+					"user_id_type": "userIdType",
+					"ignore_consistency_check": "ignoreConsistencyCheck"
+				},
+				"body": { "records": "records" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"appToken": { "ref": "cloudToken", "required": true },
+					"tableId": { "ref": "cloudToken", "required": true },
+					"records": { "ref": "baseBatchUpdateRecords", "required": true },
+					"userIdType": { "ref": "userIdType" },
+					"ignoreConsistencyCheck": { "type": "boolean" }
+				}
+			},
+			"output": "FeishuBaseRecordsOutputSchema",
+			"cli": {
+				"group": "base record",
+				"name": "batch-update",
+				"arguments": "<app-token-or-link> <table-id>",
+				"description": "Batch update up to 500 records in a Base table",
+				"examples": [
+					{
+						"command": "woctl feishu base record batch-update bascnXXXX tblXXXX --records '[{\"record_id\":\"recXXXX\",\"fields\":{\"Title\":\"Two\"}}]' --yes --json"
+					}
+				],
+				"userIdType": true,
+				"maxArgs": { "max": 2, "message": "Give an app token or Base link and a table ID" },
+				"args": [
+					{ "field": "appToken", "label": "App token", "parser": "baseRef" },
+					{ "field": "tableId", "label": "Table ID" }
+				],
+				"options": [
+					{
+						"name": "records",
+						"field": "records",
+						"description": "Up to 500 records as a JSON array of {\"record_id\":\"...\",\"fields\":{...}}, @file or - for stdin",
+						"parser": "jsonArray",
+						"required": true,
+						"maxBytes": 4194304
+					},
+					{
+						"name": "ignore-consistency-check",
+						"field": "ignoreConsistencyCheck",
+						"type": "boolean",
+						"description": "Skip read/write consistency checks"
+					}
+				]
+			}
+		},
+		{
+			"name": "batchDeleteBaseRecords",
+			"description": "Batch delete up to 500 records from a Base (bitable v1) table; a high-risk write.",
+			"endpoint": {
+				"method": "POST",
+				"path": "bitable/v1/apps/{app_token}/tables/{table_id}/records/batch_delete",
+				"risk": "high-risk-write",
+				"identities": ["tenant", "user"],
+				"scopes": [["bitable:app"]]
+			},
+			"request": {
+				"path": { "app_token": "appToken", "table_id": "tableId" },
+				"body": { "records": "records" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"appToken": { "ref": "cloudToken", "required": true },
+					"tableId": { "ref": "cloudToken", "required": true },
+					"records": { "type": "stringArray", "itemRef": "cloudToken", "min": 1, "max": 500, "required": true }
+				}
+			},
+			"output": "FeishuBaseBatchDeleteRecordsOutputSchema",
+			"cli": {
+				"group": "base record",
+				"name": "batch-delete",
+				"arguments": "<app-token-or-link> <table-id>",
+				"description": "Batch delete up to 500 records from a Base table",
+				"examples": [
+					{
+						"command": "woctl feishu base record batch-delete bascnXXXX tblXXXX --record-id rec1 --record-id rec2 --yes --confirm-high-risk"
+					}
+				],
+				"maxArgs": { "max": 2, "message": "Give an app token or Base link and a table ID" },
+				"args": [
+					{ "field": "appToken", "label": "App token", "parser": "baseRef" },
+					{ "field": "tableId", "label": "Table ID" }
+				],
+				"options": [
+					{
+						"name": "record-id",
+						"field": "records",
+						"description": "Record ID to delete; repeat for up to 500 records",
+						"repeatable": true,
+						"required": true
+					}
+				]
+			}
+		}
+	]
+}

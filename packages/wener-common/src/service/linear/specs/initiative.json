@@ -1,0 +1,394 @@
+{
+	"domain": "initiative",
+	"description": "Linear initiatives, project links, and initiative status updates.",
+	"operations": [
+		{
+			"name": "listInitiatives",
+			"description": "List initiatives with cursor pagination, status/owner filters, name search, and GraphQL filters.",
+			"risk": "read",
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearInitiatives",
+				"rootField": "initiatives",
+				"variables": {
+					"first": "Int!",
+					"after": "String",
+					"includeArchived": "Boolean!",
+					"filter": "InitiativeFilter"
+				},
+				"args": {
+					"first": "$first",
+					"after": "$after",
+					"includeArchived": "$includeArchived",
+					"filter": "$filter"
+				},
+				"extraArgs": {
+					"orderBy": "updatedAt"
+				},
+				"selection": "nodes { ...initiative } pageInfo { hasNextPage endCursor }",
+				"unwrap": { "path": "initiatives" },
+				"variablesBuilder": "initiativeList"
+			},
+			"input": { "ref": "listInitiatives", "defaultPage": true },
+			"output": "LinearInitiativeConnectionSchema",
+			"cli": {
+				"group": "initiative",
+				"name": "list",
+				"aliases": ["ls"],
+				"description": "List initiatives",
+				"examples": [
+					{ "command": "woctl linear initiative list --status Active", "description": "List active initiatives." }
+				],
+				"table": "initiatives",
+				"pagination": true,
+				"includeArchived": true,
+				"options": [
+					{ "name": "status", "field": "status", "description": "Status filter: Planned, Active, or Completed" },
+					{ "name": "owner", "field": "ownerId", "description": "Owner user ID" },
+					{ "name": "query", "field": "query", "description": "Filter by initiative name" },
+					{
+						"name": "filter",
+						"field": "filter",
+						"description": "Linear InitiativeFilter JSON or @file",
+						"parser": "jsonObject",
+						"label": "Linear initiative filter"
+					}
+				]
+			}
+		},
+		{
+			"name": "getInitiative",
+			"description": "Get a single initiative by ID.",
+			"risk": "read",
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearInitiative",
+				"rootField": "initiative",
+				"variables": { "id": "String!" },
+				"args": { "id": "$id" },
+				"selection": "...initiative",
+				"unwrap": { "path": "initiative" },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "getInitiative" },
+			"output": "LinearInitiativeSchema",
+			"cli": {
+				"group": "initiative",
+				"name": "get",
+				"aliases": ["view"],
+				"description": "Get one initiative",
+				"argument": "id",
+				"table": "initiative",
+				"args": [{ "field": "id", "label": "Initiative ID", "required": true }]
+			}
+		},
+		{
+			"name": "createInitiative",
+			"description": "Create an initiative; requires a writable service.",
+			"risk": "write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearInitiativeCreate",
+				"rootField": "initiativeCreate",
+				"variables": { "input": "InitiativeCreateInput!" },
+				"args": { "input": "$input" },
+				"selection": "success initiative { ...initiative }",
+				"unwrap": { "path": "initiativeCreate.initiative", "requireSuccess": true },
+				"variablesBuilder": "mutationInput"
+			},
+			"input": { "ref": "createInitiative" },
+			"output": "LinearInitiativeSchema",
+			"cli": {
+				"group": "initiative",
+				"name": "create",
+				"description": "Create an initiative",
+				"argument": "name",
+				"table": "initiative",
+				"args": [{ "field": "name", "label": "Initiative name", "required": true }],
+				"options": [
+					{
+						"name": "description",
+						"field": "description",
+						"description": "Short description or @file",
+						"parser": "textOrFile",
+						"label": "Linear initiative description"
+					},
+					{
+						"name": "content",
+						"field": "content",
+						"description": "Markdown content or @file",
+						"parser": "textOrFile",
+						"label": "Linear initiative content"
+					},
+					{ "name": "owner", "field": "ownerId", "description": "Owner user ID" },
+					{ "name": "status", "field": "status", "description": "Status: Planned, Active, or Completed" },
+					{ "name": "target-date", "field": "targetDate", "description": "Target date YYYY-MM-DD" },
+					{ "name": "color", "field": "color", "description": "Hex color" },
+					{ "name": "icon", "field": "icon", "description": "Icon name" }
+				]
+			}
+		},
+		{
+			"name": "updateInitiative",
+			"description": "Update initiative fields; requires a writable service and at least one change.",
+			"risk": "write",
+			"destructiveHint": true,
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearInitiativeUpdate",
+				"rootField": "initiativeUpdate",
+				"variables": { "id": "String!", "input": "InitiativeUpdateInput!" },
+				"args": { "id": "$id", "input": "$input" },
+				"selection": "success initiative { ...initiative }",
+				"unwrap": { "path": "initiativeUpdate.initiative", "requireSuccess": true },
+				"variablesBuilder": "updateById"
+			},
+			"input": { "ref": "updateInitiative", "requireChangeExcluding": ["id", "dryRun"] },
+			"output": "LinearInitiativeSchema",
+			"cli": {
+				"group": "initiative",
+				"name": "update",
+				"description": "Update an initiative",
+				"argument": "id",
+				"table": "initiative",
+				"args": [{ "field": "id", "label": "Initiative ID", "required": true }],
+				"options": [
+					{ "name": "name", "field": "name", "description": "Initiative name" },
+					{
+						"name": "description",
+						"field": "description",
+						"description": "Short description or @file",
+						"parser": "textOrFile",
+						"label": "Linear initiative description"
+					},
+					{
+						"name": "content",
+						"field": "content",
+						"description": "Markdown content or @file",
+						"parser": "textOrFile",
+						"label": "Linear initiative content"
+					},
+					{
+						"name": "owner",
+						"field": "ownerId",
+						"description": "Owner user ID",
+						"clearOption": "clear-owner",
+						"clearDescription": "Clear owner"
+					},
+					{ "name": "status", "field": "status", "description": "Status: Planned, Active, or Completed" },
+					{
+						"name": "target-date",
+						"field": "targetDate",
+						"description": "Target date YYYY-MM-DD",
+						"clearOption": "clear-target-date",
+						"clearDescription": "Clear target date"
+					},
+					{ "name": "color", "field": "color", "description": "Hex color" },
+					{ "name": "icon", "field": "icon", "description": "Icon name" }
+				]
+			}
+		},
+		{
+			"name": "archiveInitiative",
+			"description": "Archive an initiative; high-risk write requiring confirmation.",
+			"risk": "high-risk-write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearInitiativeArchive",
+				"rootField": "initiativeArchive",
+				"variables": { "id": "String!" },
+				"args": { "id": "$id" },
+				"selection": "success entity { ...initiative }",
+				"unwrap": { "path": "initiativeArchive", "requireSuccess": true },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "archiveInitiative" },
+			"output": "LinearInitiativeArchiveResultSchema",
+			"cli": {
+				"group": "initiative",
+				"name": "archive",
+				"description": "Archive an initiative",
+				"argument": "id",
+				"table": "archiveResult",
+				"args": [{ "field": "id", "label": "Initiative ID", "required": true }]
+			}
+		},
+		{
+			"name": "unarchiveInitiative",
+			"description": "Unarchive an initiative; high-risk write requiring confirmation.",
+			"risk": "high-risk-write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearInitiativeUnarchive",
+				"rootField": "initiativeUnarchive",
+				"variables": { "id": "String!" },
+				"args": { "id": "$id" },
+				"selection": "success entity { ...initiative }",
+				"unwrap": { "path": "initiativeUnarchive", "requireSuccess": true },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "unarchiveInitiative" },
+			"output": "LinearInitiativeArchiveResultSchema",
+			"cli": {
+				"group": "initiative",
+				"name": "unarchive",
+				"description": "Unarchive an initiative",
+				"argument": "id",
+				"table": "archiveResult",
+				"args": [{ "field": "id", "label": "Initiative ID", "required": true }]
+			}
+		},
+		{
+			"name": "deleteInitiative",
+			"description": "Delete an initiative; high-risk write requiring confirmation.",
+			"risk": "high-risk-write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearInitiativeDelete",
+				"rootField": "initiativeDelete",
+				"variables": { "id": "String!" },
+				"args": { "id": "$id" },
+				"selection": "success entityId",
+				"unwrap": { "path": "initiativeDelete", "requireSuccess": true },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "deleteInitiative" },
+			"output": "LinearDeleteResultSchema",
+			"cli": {
+				"group": "initiative",
+				"name": "delete",
+				"description": "Delete an initiative",
+				"argument": "id",
+				"table": "deleteResult",
+				"args": [{ "field": "id", "label": "Initiative ID", "required": true }]
+			}
+		},
+		{
+			"name": "addInitiativeProject",
+			"description": "Link a project to an initiative; requires a writable service.",
+			"risk": "write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearInitiativeToProjectCreate",
+				"rootField": "initiativeToProjectCreate",
+				"variables": { "input": "InitiativeToProjectCreateInput!" },
+				"args": { "input": "$input" },
+				"selection": "success initiativeToProject { ...initiativeToProject }",
+				"unwrap": { "path": "initiativeToProjectCreate.initiativeToProject", "requireSuccess": true },
+				"variablesBuilder": "mutationInput"
+			},
+			"input": { "ref": "addInitiativeProject" },
+			"output": "LinearInitiativeToProjectSchema",
+			"cli": {
+				"group": "initiative",
+				"name": "add-project",
+				"description": "Link a project to an initiative",
+				"arguments": "<initiative> <project>",
+				"table": "initiativeProject",
+				"args": [
+					{ "field": "initiativeId", "label": "Initiative ID", "required": true },
+					{ "field": "projectId", "label": "Project ID", "required": true }
+				]
+			}
+		},
+		{
+			"name": "removeInitiativeProject",
+			"description": "Remove a project link from an initiative by link ID; high-risk write requiring confirmation.",
+			"risk": "high-risk-write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearInitiativeToProjectDelete",
+				"rootField": "initiativeToProjectDelete",
+				"variables": { "id": "String!" },
+				"args": { "id": "$id" },
+				"selection": "success entityId",
+				"unwrap": { "path": "initiativeToProjectDelete", "requireSuccess": true },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "removeInitiativeProject" },
+			"output": "LinearDeleteResultSchema",
+			"cli": {
+				"group": "initiative",
+				"name": "remove-project",
+				"description": "Remove an initiative-to-project link by link ID",
+				"argument": "id",
+				"table": "deleteResult",
+				"args": [{ "field": "id", "label": "Initiative-to-project link ID", "required": true }]
+			}
+		},
+		{
+			"name": "listInitiativeUpdates",
+			"description": "List status updates posted for an initiative with cursor pagination.",
+			"risk": "read",
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearInitiativeUpdates",
+				"rootField": "initiative",
+				"variables": {
+					"initiativeId": "String!",
+					"first": "Int!",
+					"after": "String",
+					"includeArchived": "Boolean!"
+				},
+				"args": { "id": "$initiativeId" },
+				"selection": "initiativeUpdates(first: $first, after: $after, includeArchived: $includeArchived) { nodes { ...initiativeUpdate } pageInfo { hasNextPage endCursor } }",
+				"unwrap": { "path": "initiative.initiativeUpdates" },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "listInitiativeUpdates" },
+			"output": "LinearInitiativeUpdateConnectionSchema",
+			"cli": {
+				"group": "initiative-update",
+				"name": "list",
+				"aliases": ["ls"],
+				"description": "List status updates for an initiative",
+				"argument": "initiative",
+				"table": "initiativeUpdates",
+				"pagination": true,
+				"includeArchived": true,
+				"args": [{ "field": "initiativeId", "label": "Initiative ID", "required": true }]
+			}
+		},
+		{
+			"name": "createInitiativeUpdate",
+			"description": "Post a status update for an initiative; requires a writable service.",
+			"risk": "write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearInitiativeUpdateCreate",
+				"rootField": "initiativeUpdateCreate",
+				"variables": { "input": "InitiativeUpdateCreateInput!" },
+				"args": { "input": "$input" },
+				"selection": "success initiativeUpdate { ...initiativeUpdate }",
+				"unwrap": { "path": "initiativeUpdateCreate.initiativeUpdate", "requireSuccess": true },
+				"variablesBuilder": "mutationInput"
+			},
+			"input": { "ref": "createInitiativeUpdate" },
+			"output": "LinearInitiativeUpdateSchema",
+			"cli": {
+				"group": "initiative-update",
+				"name": "create",
+				"description": "Create an initiative status update",
+				"argument": "initiative",
+				"table": "initiativeUpdate",
+				"args": [{ "field": "initiativeId", "label": "Initiative ID", "required": true }],
+				"options": [
+					{
+						"name": "body",
+						"field": "body",
+						"description": "Update markdown body or @file",
+						"parser": "textOrFile",
+						"label": "Linear initiative update body"
+					},
+					{ "name": "health", "field": "health", "description": "Health: onTrack, atRisk, or offTrack" },
+					{
+						"name": "hide-diff",
+						"field": "isDiffHidden",
+						"description": "Hide automatic diff summary",
+						"type": "boolean"
+					}
+				]
+			}
+		}
+	]
+}

@@ -1,0 +1,91 @@
+{
+	"domain": "note",
+	"className": "FeishuNoteApi",
+	"clientProperty": "note",
+	"description": "VC meeting notes metadata and unified note transcript.",
+	"userScopes": [
+		{ "scope": "vc:note:read", "reason": "Read VC meeting note metadata and unified transcripts (lark-cli note +detail|+transcript)." }
+	],
+	"outputs": {
+		"FeishuNoteOutputSchema": {
+			"fields": { "note": "object", "note_display_type": "string", "verbatim_doc_token": "string" }
+		},
+		"FeishuNoteTranscriptOutputSchema": {
+			"fields": { "content": "string", "has_more": "boolean", "cursor_id": "string" }
+		}
+	},
+	"operations": [
+		{
+			"name": "getNote",
+			"description": "Get meeting note metadata, display type and document tokens by note ID.",
+			"endpoint": {
+				"method": "GET",
+				"path": "vc/v1/notes/{note_id}",
+				"risk": "read",
+				"identities": ["tenant", "user"],
+				"scopes": [["vc:note:read"]]
+			},
+			"request": {
+				"path": { "note_id": "noteId" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": { "noteId": { "ref": "pathId", "required": true } }
+			},
+			"output": "FeishuNoteOutputSchema",
+			"cli": {
+				"group": "note",
+				"name": "get",
+				"argument": "note-id",
+				"description": "Get meeting note metadata and document tokens",
+				"examples": [{ "command": "woctl feishu note get note_123" }],
+				"args": [{ "field": "noteId", "label": "Note ID" }]
+			}
+		},
+		{
+			"name": "getNoteTranscript",
+			"description": "Fetch a page of the unified meeting note transcript (requires user identity).",
+			"endpoint": {
+				"method": "GET",
+				"path": "vc/v1/notes/{note_id}/unified_note_transcript",
+				"risk": "read",
+				"identities": ["user"],
+				"scopes": [["vc:note:read"]]
+			},
+			"request": {
+				"path": { "note_id": "noteId" },
+				"query": {
+					"format": { "from": "transcriptFormat", "default": "markdown" },
+					"locale": "locale",
+					"page_size": "pageSize",
+					"cursor_id": "cursorId"
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"noteId": { "ref": "pathId", "required": true },
+					"transcriptFormat": { "type": "enum", "values": ["markdown", "plain_text"] },
+					"locale": { "type": "string", "trim": true, "min": 2, "max": 16 },
+					"pageSize": { "type": "pageSize", "max": 200 },
+					"cursorId": { "ref": "pageToken" }
+				}
+			},
+			"output": "FeishuNoteTranscriptOutputSchema",
+			"cli": {
+				"group": "note",
+				"name": "transcript",
+				"argument": "note-id",
+				"description": "Fetch a page of the unified meeting note transcript (requires --as user)",
+				"examples": [{ "command": "woctl feishu --as user note transcript note_123 --transcript-format markdown" }],
+				"args": [{ "field": "noteId", "label": "Note ID" }],
+				"options": [
+					{ "name": "transcript-format", "field": "transcriptFormat", "description": "Transcript format: markdown (default) or plain_text", "parser": "enum", "values": ["markdown", "plain_text"] },
+					{ "name": "locale", "field": "locale", "description": "Transcript locale, e.g. zh_cn, en_us, ja_jp" },
+					{ "name": "page-size", "field": "pageSize", "description": "Page size, 1..200", "parser": "integer", "min": 1, "max": 200 },
+					{ "name": "cursor-id", "field": "cursorId", "description": "Cursor ID from a previous page" }
+				]
+			}
+		}
+	]
+}

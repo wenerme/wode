@@ -1,6 +1,7 @@
 import { FeishuApiIndex, FeishuApiServiceLoaders } from './generated/index.gen';
 import type { FeishuApiDefinition, FeishuApiSchemas, FeishuApiSummary } from './types';
 
+import { isSafeFeishuPathSegment } from '../server/path';
 export { FeishuApiIndex, FeishuApiServices, FeishuApiSourceCommit } from './generated/index.gen';
 export type * from './types';
 
@@ -48,7 +49,7 @@ export interface FeishuApiRequest {
 /**
  * Build a request description from a definition (no network, no validation of query/body;
  * use the definition schemas for that). Path params are required, encoded and must not be
- * empty, `.`, `..` or contain `/`.
+ * empty, `.`, `..` or contain `/`, also after percent-decoding.
  */
 export function buildFeishuApiRequest(
 	definition: Pick<FeishuApiSummary, 'httpMethod' | 'path'>,
@@ -60,7 +61,7 @@ export function buildFeishuApiRequest(
 		if (raw === undefined || raw === null) throw new Error(`Missing path parameter: ${name}`);
 		if (typeof raw !== 'string' && typeof raw !== 'number') throw new Error(`Invalid path parameter: ${name}`);
 		const value = String(raw);
-		if (!value || value === '.' || value === '..' || value.includes('/') || value.includes('\\')) {
+		if (!isSafeFeishuPathSegment(value)) {
 			throw new Error(`Invalid path parameter: ${name}`);
 		}
 		return encodeURIComponent(value);

@@ -41,7 +41,8 @@
 		"./linear": "./src/linear/index.ts",
 		"./tts": "./src/tts/index.ts",
 		"./tts/node": "./src/tts/node.ts",
-		"./telegram": "./src/telegram/index.ts",
+		"./telegram/bot": "./src/telegram/bot/index.ts",
+		"./telegram/mtproto": "./src/telegram/mtproto/index.ts",
 		"./openobserve": "./src/openobserve/index.ts",
 		"./prometheus": "./src/prometheus/index.ts",
 		"./openai": "./src/openai/index.ts",
@@ -64,9 +65,15 @@
 		"./xunfei/spark": "./src/xunfei/spark/index.ts",
 		"./yzf": "./src/yzf/index.ts",
 		"./feishu/docs": "./src/feishu/docs/index.ts",
+		"./feishu/document": "./src/feishu/document/index.ts",
+		"./feishu/mail": "./src/feishu/mail/index.ts",
+		"./feishu/resolve": "./src/feishu/resolve/index.ts",
+		"./feishu/ws": "./src/feishu/ws/index.ts",
+		"./feishu/ws/node": "./src/feishu/ws/node.ts",
 		"./feishu/docs/markdown": "./src/feishu/docs/markdown/index.ts",
 		"./feishu/server": "./src/feishu/server/index.ts",
 		"./feishu/openapi": "./src/feishu/openapi/index.ts",
+		"./feishu/openapi/bodies/*": "./src/feishu/openapi/generated/bodies/*.gen.ts",
 		"./package.json": "./package.json"
 	},
 	"files": [
@@ -91,6 +98,7 @@
 		"@noble/hashes": "^2.4.0",
 		"@wener/utils": "workspace:^",
 		"eventsource-parser": "^4.1.3",
+		"teleproto": "1.234.0",
 		"zod": "^4.6.7"
 	},
 	"peerDependencies": {
@@ -236,9 +244,13 @@
 				"types": "./src/webdav/index.ts",
 				"default": "./lib/webdav/index.js"
 			},
-			"./telegram": {
-				"types": "./src/telegram/index.ts",
-				"default": "./lib/telegram/index.js"
+			"./telegram/bot": {
+				"types": "./src/telegram/bot/index.ts",
+				"default": "./lib/telegram/bot/index.js"
+			},
+			"./telegram/mtproto": {
+				"types": "./src/telegram/mtproto/index.ts",
+				"default": "./lib/telegram/mtproto/index.js"
 			},
 			"./duckduckgo": {
 				"types": "./src/duckduckgo/index.ts",
@@ -344,6 +356,26 @@
 				"types": "./src/feishu/docs/index.ts",
 				"default": "./lib/feishu/docs/index.js"
 			},
+			"./feishu/document": {
+				"types": "./src/feishu/document/index.ts",
+				"default": "./lib/feishu/document/index.js"
+			},
+			"./feishu/mail": {
+				"types": "./src/feishu/mail/index.ts",
+				"default": "./lib/feishu/mail/index.js"
+			},
+			"./feishu/resolve": {
+				"types": "./src/feishu/resolve/index.ts",
+				"default": "./lib/feishu/resolve/index.js"
+			},
+			"./feishu/ws": {
+				"types": "./src/feishu/ws/index.ts",
+				"default": "./lib/feishu/ws/index.js"
+			},
+			"./feishu/ws/node": {
+				"types": "./src/feishu/ws/node.ts",
+				"default": "./lib/feishu/ws/node.js"
+			},
 			"./feishu/docs/markdown": {
 				"types": "./src/feishu/docs/markdown/index.ts",
 				"default": "./lib/feishu/docs/markdown/index.js"
@@ -355,6 +387,10 @@
 			"./feishu/openapi": {
 				"types": "./src/feishu/openapi/index.ts",
 				"default": "./lib/feishu/openapi/index.js"
+			},
+			"./feishu/openapi/bodies/*": {
+				"types": "./src/feishu/openapi/generated/bodies/*.gen.ts",
+				"default": "./lib/feishu/openapi/generated/bodies/*.gen.js"
 			},
 			"./package.json": "./package.json"
 		}

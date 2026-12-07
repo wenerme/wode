@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ApiHttpMethod, getApiEndpointDefs, parseApiEndpoint, parseApiTypeFromEndpoint } from './ApiEndpointDef';
-import { ApiType, getLegacyApiTypeAliases, normalizeApiType } from './ApiType';
+import { ApiType } from './ApiType';
 import { ApiFamily, ApiTypeDefs, getApiTypeDef, ModelCapability } from './ApiTypeDef';
 
 const mappings = [
@@ -19,7 +19,7 @@ const mappings = [
 	['openai-audio-transcriptions', 'openai', 'audio-transcription'],
 	['sdapi-txt2img', 'sdapi', 'image-generation'],
 	['sdapi-img2img', 'sdapi', 'image-editing'],
-	['rerank', 'rerank', 'reranking'],
+	['jina-rerank', 'jina', 'reranking'],
 	['anthropic-messages', 'anthropic', 'message-generation'],
 	['anthropic-messages-count-tokens', 'anthropic', 'token-counting'],
 	['anthropic-messages-batches', 'anthropic', null],
@@ -27,6 +27,7 @@ const mappings = [
 	['bedrock-converse', 'bedrock', 'message-generation'],
 	['bedrock-invoke', 'bedrock', 'message-generation'],
 	['google-generative-ai', 'google', 'message-generation'],
+	['google-generative-ai-live', 'google', 'realtime-conversation'],
 	['google-generative-ai-embeddings', 'google', 'embedding'],
 	['google-generative-ai-count-tokens', 'google', 'token-counting'],
 	['google-generative-ai-cached-contents', 'google', null],
@@ -37,9 +38,8 @@ const mappings = [
 ] as const;
 
 describe('ApiTypeDef', () => {
-	it('完整覆盖 30 个规范类型且不包含别名', () => {
+	it('完整覆盖规范类型且不包含别名', () => {
 		const canonical = Object.values(ApiType).filter((value): value is ApiType => value !== null);
-		expect(canonical).toHaveLength(30);
 		expect(Object.keys(ApiTypeDefs).sort()).toEqual([...canonical].sort());
 		expect(mappings.map(([type]) => type).sort()).toEqual([...canonical].sort());
 		for (const type of canonical) {
@@ -48,18 +48,17 @@ describe('ApiTypeDef', () => {
 		}
 	});
 
-	// google-generative-ai-count-tokens 与 systemone-* 先于 Go 侧定义，Go schemas 需要同步补充。
-	it.each(mappings)('%s 的家族与能力遵循 Go 定义', (type, family, capability) => {
+	it.each(mappings)('%s 的家族与能力匹配定义', (type, family, capability) => {
 		expect(getApiTypeDef(type)).toMatchObject({ type, family, capability });
 	});
 
-	it('家族与能力枚举值遵循 Go 定义', () => {
+	it('家族与能力枚举值保持稳定', () => {
 		expect(Object.values(ApiFamily)).toEqual([
 			'openai',
 			'anthropic',
 			'bedrock',
 			'google',
-			'rerank',
+			'jina',
 			'systemone',
 			'sdapi',
 		]);
@@ -74,6 +73,7 @@ describe('ApiTypeDef', () => {
 			'decision',
 			'audio-generation',
 			'audio-transcription',
+			'realtime-conversation',
 		]);
 	});
 
@@ -82,12 +82,16 @@ describe('ApiTypeDef', () => {
 		' ',
 		'unknown',
 		'jev-decision',
+		'rerank',
+		'responses',
 		'openai',
+		'openai-chat',
 		'OpenAIChatCompletions',
 		'OPENAI-CHAT-COMPLETIONS',
 		' openai-chat-completions',
 		'openai-chat-completions ',
 		'openai-chat-completions\n',
+		'bedrock-converse-stream',
 		'bedrock-invoke-stream',
 		'BedrockConverseStream',
 		'BEDROCK-CONVERSE-STREAM',
@@ -95,34 +99,17 @@ describe('ApiTypeDef', () => {
 		'constructor',
 		'toString',
 		'__proto__',
-	])('拒绝非精确输入 %j', (value) => {
+	])('拒绝非精确输入与历史别名 %j', (value) => {
 		expect(getApiTypeDef(value)).toBeUndefined();
-	});
-
-	it.each([['bedrock-converse-stream', ApiType.BedrockConverse]] as const)(
-		'旧值 %s 归一化为 %s',
-		(legacy, canonical) => {
-			expect(getApiTypeDef(legacy)).toBe(ApiTypeDefs[canonical]);
-			expect(normalizeApiType(legacy)).toBe(canonical);
-			expect(getLegacyApiTypeAliases(canonical)).toContain(legacy);
-			expect(Object.hasOwn(ApiTypeDefs, legacy)).toBe(false);
-		},
-	);
-
-	it('normalizeApiType 不改写规范值与未知值', () => {
-		for (const value of [ApiType.OpenAIChatCompletions, 'unknown', '__proto__', 'constructor']) {
-			expect(normalizeApiType(value)).toBe(value);
-		}
-		expect(getLegacyApiTypeAliases(ApiType.OpenAIChatCompletions)).toEqual([]);
 	});
 
 	it('冻结枚举、注册表及所有定义', () => {
 		for (const value of [ApiFamily, ModelCapability, ApiTypeDefs, ...Object.values(ApiTypeDefs)]) {
 			expect(Object.isFrozen(value)).toBe(true);
 		}
-		expect(Reflect.set(ApiTypeDefs, ApiType.Rerank, null)).toBe(false);
-		expect(Reflect.set(ApiTypeDefs[ApiType.Rerank], 'title', 'Changed')).toBe(false);
-		expect(ApiTypeDefs[ApiType.Rerank].title).toBe('Rerank');
+		expect(Reflect.set(ApiTypeDefs, ApiType.JinaRerank, null)).toBe(false);
+		expect(Reflect.set(ApiTypeDefs[ApiType.JinaRerank], 'title', 'Changed')).toBe(false);
+		expect(ApiTypeDefs[ApiType.JinaRerank].title).toBe('Jina Rerank');
 	});
 
 	it('为协议类型登记规范 endpoint path', () => {
@@ -190,6 +177,10 @@ describe('ApiTypeDef', () => {
 			'https://sd.example.test/sdapi/v1/txt2img?model=local/flux',
 			{ type: ApiType.SDAPITxt2Img, version: 'v1', prefix: 'sdapi', operation: 'txt2img', model: '' },
 		],
+		[
+			'https://api.jina.ai/v1/rerank',
+			{ type: ApiType.JinaRerank, version: 'v1', prefix: '', operation: 'rerank', model: '' },
+		],
 	] as const)('解析 endpoint %s', (input, expected) => {
 		expect(parseApiEndpoint(input)).toMatchObject(expected);
 		expect(parseApiTypeFromEndpoint(input)).toBe(expected.type);
@@ -204,6 +195,28 @@ describe('ApiTypeDef', () => {
 			type: ApiType.OpenAIBatches,
 			operation: 'batches/list',
 		});
+	});
+
+	it('识别 Gemini Live 的 WebSocket 握手而非普通生成请求', () => {
+		const service = 'google.ai.generativelanguage.v1beta.GenerativeService';
+		const path = `/gateway/ws/${service}.BidiGenerateContent`;
+		const url = `wss://generativelanguage.googleapis.com${path}?key=example`;
+		expect(parseApiEndpoint(url, ApiHttpMethod.GET)).toEqual({
+			raw: path,
+			type: ApiType.GoogleGenerativeAILive,
+			version: 'v1beta',
+			prefix: 'gateway',
+			model: '',
+			operation: 'BidiGenerateContent',
+			transport: 'websocket',
+		});
+		expect(
+			parseApiEndpoint('/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained'),
+		).toMatchObject({ version: 'v1alpha', operation: 'BidiGenerateContentConstrained', transport: 'websocket' });
+		expect(getApiEndpointDefs(ApiType.GoogleGenerativeAILive)).toHaveLength(2);
+		expect(parseApiEndpoint(url, ApiHttpMethod.POST)).toBeUndefined();
+		expect(parseApiEndpoint(`${path}Extra`, ApiHttpMethod.GET)).toBeUndefined();
+		expect(parseApiEndpoint(`/${service}.BidiGenerateContent`, ApiHttpMethod.GET)).toBeUndefined();
 	});
 
 	it('拒绝未登记或 method 不匹配的 endpoint', () => {

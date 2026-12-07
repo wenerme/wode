@@ -1,0 +1,392 @@
+{
+	"domain": "read-ext",
+	"description": "Extended Linear read operations: full-text search, assigned issues, labels, relations, attachments, children, and single-entity lookups.",
+	"operations": [
+		{
+			"name": "searchIssues",
+			"description": "Search issues with full-text relevance, optional team boost, comment search, and GraphQL filters.",
+			"risk": "read",
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearSearchIssues",
+				"rootField": "searchIssues",
+				"variables": {
+					"term": "String!",
+					"first": "Int!",
+					"after": "String",
+					"includeArchived": "Boolean!",
+					"includeComments": "Boolean",
+					"teamId": "String",
+					"filter": "IssueFilter"
+				},
+				"args": {
+					"term": "$term",
+					"first": "$first",
+					"after": "$after",
+					"includeArchived": "$includeArchived",
+					"includeComments": "$includeComments",
+					"teamId": "$teamId",
+					"filter": "$filter"
+				},
+				"selection": "nodes { ...issue } pageInfo { hasNextPage endCursor } totalCount",
+				"unwrap": { "path": "searchIssues" },
+				"variablesBuilder": "searchIssues"
+			},
+			"input": { "ref": "searchIssues" },
+			"output": "LinearIssueConnectionSchema",
+			"cli": {
+				"group": "issue",
+				"name": "search",
+				"description": "Search issues across teams by text",
+				"argument": "query",
+				"examples": [
+					{ "command": "woctl linear issue search \"oauth timeout\" --limit 20", "description": "Search issues by full text." }
+				],
+				"table": "issues",
+				"pagination": true,
+				"includeArchived": true,
+				"args": [{ "field": "term", "label": "Search query", "required": true }],
+				"options": [
+					{ "name": "team", "field": "teamId", "description": "Team ID to boost results" },
+					{
+						"name": "include-comments",
+						"field": "includeComments",
+						"description": "Search inside issue comments",
+						"type": "boolean"
+					},
+					{
+						"name": "filter",
+						"field": "filter",
+						"description": "Linear IssueFilter JSON or @file",
+						"parser": "jsonObject",
+						"label": "Linear issue filter"
+					}
+				]
+			}
+		},
+		{
+			"name": "listMyIssues",
+			"description": "List issues assigned to the authenticated user with cursor pagination.",
+			"risk": "read",
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearMyIssues",
+				"rootField": "issues",
+				"variables": {
+					"first": "Int!",
+					"after": "String",
+					"includeArchived": "Boolean!",
+					"filter": "IssueFilter"
+				},
+				"args": {
+					"first": "$first",
+					"after": "$after",
+					"includeArchived": "$includeArchived",
+					"filter": "$filter"
+				},
+				"extraArgs": {
+					"orderBy": "updatedAt"
+				},
+				"selection": "nodes { ...issue } pageInfo { hasNextPage endCursor }",
+				"unwrap": { "path": "issues" },
+				"variablesBuilder": "myIssues"
+			},
+			"input": { "ref": "listMyIssues", "defaultPage": true },
+			"output": "LinearIssueConnectionSchema",
+			"cli": {
+				"group": "issue",
+				"name": "mine",
+				"description": "List issues assigned to the authenticated viewer",
+				"examples": [
+					{ "command": "woctl linear issue mine --limit 20", "description": "List open issues assigned to you." }
+				],
+				"table": "issues",
+				"pagination": true,
+				"includeArchived": true,
+				"options": [
+					{ "name": "team", "field": "teamId", "description": "Team ID" },
+					{ "name": "state", "field": "stateId", "description": "Workflow state ID" },
+					{ "name": "project", "field": "projectId", "description": "Project ID" },
+					{ "name": "label", "field": "labelId", "description": "Label ID" },
+					{ "name": "cycle", "field": "cycleId", "description": "Cycle ID" },
+					{ "name": "priority", "field": "priority", "description": "Priority 0..4", "parser": "integer", "min": 0, "max": 4 },
+					{
+						"name": "all-states",
+						"field": "includeCompleted",
+						"description": "Include completed and canceled issues",
+						"type": "boolean"
+					},
+					{
+						"name": "filter",
+						"field": "filter",
+						"description": "Linear IssueFilter JSON or @file",
+						"parser": "jsonObject",
+						"label": "Linear issue filter"
+					}
+				]
+			}
+		},
+		{
+			"name": "getTeam",
+			"description": "Get a single team by ID or key.",
+			"risk": "read",
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearTeam",
+				"rootField": "team",
+				"variables": { "id": "String!" },
+				"args": { "id": "$id" },
+				"selection": "...team",
+				"unwrap": { "path": "team" },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "getTeam" },
+			"output": "LinearTeamSchema",
+			"cli": {
+				"group": "team",
+				"name": "get",
+				"description": "Get one team",
+				"argument": "id",
+				"table": "team",
+				"args": [{ "field": "id", "label": "Team ID", "required": true }]
+			}
+		},
+		{
+			"name": "listTeamMembers",
+			"description": "List members belonging to a team with cursor pagination.",
+			"risk": "read",
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearTeamMembers",
+				"rootField": "team",
+				"variables": {
+					"teamId": "String!",
+					"first": "Int!",
+					"after": "String",
+					"includeArchived": "Boolean!",
+					"filter": "UserFilter"
+				},
+				"args": { "id": "$teamId" },
+				"selection": "members(first: $first, after: $after, includeArchived: $includeArchived, filter: $filter) { nodes { ...user } pageInfo { hasNextPage endCursor } }",
+				"unwrap": { "path": "team.members" },
+				"variablesBuilder": "teamMembers"
+			},
+			"input": { "ref": "listTeamMembers" },
+			"output": "LinearUserConnectionSchema",
+			"cli": {
+				"group": "team",
+				"name": "members",
+				"description": "List members of a team",
+				"argument": "team",
+				"table": "users",
+				"pagination": true,
+				"includeArchived": true,
+				"args": [{ "field": "teamId", "label": "Team ID", "required": true }],
+				"options": [{ "name": "query", "field": "query", "description": "Filter by name or email" }]
+			}
+		},
+		{
+			"name": "getUser",
+			"description": "Get a single user by ID.",
+			"risk": "read",
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearUser",
+				"rootField": "user",
+				"variables": { "id": "String!" },
+				"args": { "id": "$id" },
+				"selection": "...user",
+				"unwrap": { "path": "user" },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "getUser" },
+			"output": "LinearUserSchema",
+			"cli": {
+				"group": "user",
+				"name": "get",
+				"description": "Get one user",
+				"argument": "id",
+				"table": "user",
+				"args": [{ "field": "id", "label": "User ID", "required": true }]
+			}
+		},
+		{
+			"name": "getProject",
+			"description": "Get a single project by ID.",
+			"risk": "read",
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearProject",
+				"rootField": "project",
+				"variables": { "id": "String!" },
+				"args": { "id": "$id" },
+				"selection": "...project",
+				"unwrap": { "path": "project" },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "getProject" },
+			"output": "LinearProjectSchema",
+			"cli": {
+				"group": "project",
+				"name": "get",
+				"aliases": ["view"],
+				"description": "Get one project",
+				"argument": "id",
+				"table": "project",
+				"args": [{ "field": "id", "label": "Project ID", "required": true }]
+			}
+		},
+		{
+			"name": "listLabels",
+			"description": "List issue labels across the workspace or for a specific team.",
+			"risk": "read",
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearLabels",
+				"rootField": "issueLabels",
+				"variables": {
+					"first": "Int!",
+					"after": "String",
+					"includeArchived": "Boolean!",
+					"filter": "IssueLabelFilter"
+				},
+				"args": {
+					"first": "$first",
+					"after": "$after",
+					"includeArchived": "$includeArchived",
+					"filter": "$filter"
+				},
+				"selection": "nodes { ...label } pageInfo { hasNextPage endCursor }",
+				"unwrap": { "path": "issueLabels" },
+				"variablesBuilder": "labelList"
+			},
+			"input": { "ref": "listLabels", "defaultPage": true },
+			"output": "LinearLabelConnectionSchema",
+			"cli": {
+				"group": "label",
+				"name": "list",
+				"aliases": ["ls"],
+				"description": "List issue labels",
+				"table": "labels",
+				"pagination": true,
+				"includeArchived": true,
+				"options": [
+					{ "name": "team", "field": "teamId", "description": "Team ID" },
+					{ "name": "query", "field": "query", "description": "Filter by label name" }
+				]
+			}
+		},
+		{
+			"name": "listWorkflowStates",
+			"description": "List workflow states across all teams or filtered by team ID or team key.",
+			"risk": "read",
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearWorkflowStates",
+				"rootField": "workflowStates",
+				"variables": {
+					"first": "Int!",
+					"after": "String",
+					"includeArchived": "Boolean!",
+					"filter": "WorkflowStateFilter"
+				},
+				"args": {
+					"first": "$first",
+					"after": "$after",
+					"includeArchived": "$includeArchived",
+					"filter": "$filter"
+				},
+				"selection": "nodes { ...stateWithTeam } pageInfo { hasNextPage endCursor }",
+				"unwrap": { "path": "workflowStates" },
+				"variablesBuilder": "workflowStateList"
+			},
+			"input": { "ref": "listWorkflowStates", "defaultPage": true },
+			"output": "LinearIssueStateConnectionSchema"
+		},
+		{
+			"name": "listIssueRelations",
+			"description": "List outgoing and inverse relations for an issue.",
+			"risk": "read",
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearIssueRelations",
+				"rootField": "issue",
+				"variables": { "issueId": "String!", "first": "Int!", "after": "String" },
+				"args": { "id": "$issueId" },
+				"selection": "id identifier relations(first: $first, after: $after) { nodes { ...relation } pageInfo { hasNextPage endCursor } } inverseRelations(first: $first, after: $after) { nodes { ...relation } pageInfo { hasNextPage endCursor } }",
+				"unwrap": { "path": "issue" },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "listIssueRelations" },
+			"output": "LinearIssueRelationsOutputSchema",
+			"cli": {
+				"group": "issue relation",
+				"name": "list",
+				"aliases": ["ls"],
+				"description": "List issue relations",
+				"argument": "id",
+				"table": "relations",
+				"args": [{ "field": "issueId", "label": "Issue ID", "required": true }],
+				"options": [
+					{ "name": "limit", "field": "first", "description": "Result limit, max 100", "parser": "integer", "min": 1, "max": 100 },
+					{ "name": "after", "field": "after", "description": "Relay cursor" }
+				]
+			}
+		},
+		{
+			"name": "listIssueAttachments",
+			"description": "List attachments linked to an issue with cursor pagination.",
+			"risk": "read",
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearIssueAttachments",
+				"rootField": "issue",
+				"variables": { "issueId": "String!", "first": "Int!", "after": "String" },
+				"args": { "id": "$issueId" },
+				"selection": "attachments(first: $first, after: $after) { nodes { ...attachment } pageInfo { hasNextPage endCursor } }",
+				"unwrap": { "path": "issue.attachments" },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "listIssueAttachments" },
+			"output": "LinearAttachmentConnectionSchema",
+			"cli": {
+				"group": "attachment",
+				"name": "list",
+				"aliases": ["ls"],
+				"description": "List issue attachments",
+				"argument": "issue",
+				"table": "attachments",
+				"pagination": true,
+				"includeArchived": false,
+				"args": [{ "field": "issueId", "label": "Issue ID", "required": true }]
+			}
+		},
+		{
+			"name": "listIssueChildren",
+			"description": "List sub-issues (children) of a parent issue with cursor pagination.",
+			"risk": "read",
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearIssueChildren",
+				"rootField": "issue",
+				"variables": { "issueId": "String!", "first": "Int!", "after": "String", "includeArchived": "Boolean!" },
+				"args": { "id": "$issueId" },
+				"selection": "children(first: $first, after: $after, includeArchived: $includeArchived) { nodes { ...issue } pageInfo { hasNextPage endCursor } }",
+				"unwrap": { "path": "issue.children" },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "listIssueChildren" },
+			"output": "LinearIssueConnectionSchema",
+			"cli": {
+				"group": "issue",
+				"name": "children",
+				"description": "List sub-issues of an issue",
+				"argument": "id",
+				"table": "issues",
+				"pagination": true,
+				"includeArchived": true,
+				"args": [{ "field": "issueId", "label": "Issue ID", "required": true }]
+			}
+		}
+	]
+}

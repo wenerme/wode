@@ -1,5 +1,5 @@
 import { type ApiEndpointDef, getApiEndpointDefs } from './ApiEndpointDef';
-import { ApiType, normalizeApiType } from './ApiType';
+import { ApiType } from './ApiType';
 import type { EnumValues } from './types';
 
 export const ApiFamily = Object.freeze({
@@ -8,7 +8,7 @@ export const ApiFamily = Object.freeze({
 	Anthropic: 'anthropic',
 	Bedrock: 'bedrock',
 	Google: 'google',
-	Rerank: 'rerank',
+	Jina: 'jina',
 	SystemOne: 'systemone',
 	SDAPI: 'sdapi',
 } as const);
@@ -26,6 +26,7 @@ export const ModelCapability = Object.freeze({
 	Decision: 'decision',
 	AudioGeneration: 'audio-generation',
 	AudioTranscription: 'audio-transcription',
+	RealtimeConversation: 'realtime-conversation',
 } as const);
 export type ModelCapability = EnumValues<typeof ModelCapability>;
 
@@ -112,7 +113,7 @@ export const ApiTypeDefs: Readonly<Record<ApiType, ApiTypeDef>> = Object.freeze(
 		ApiFamily.SDAPI,
 		ModelCapability.ImageEditing,
 	),
-	[ApiType.Rerank]: define(ApiType.Rerank, 'Rerank', ApiFamily.Rerank, ModelCapability.Reranking),
+	[ApiType.JinaRerank]: define(ApiType.JinaRerank, 'Jina Rerank', ApiFamily.Jina, ModelCapability.Reranking),
 	[ApiType.AnthropicMessages]: define(
 		ApiType.AnthropicMessages,
 		'Anthropic Messages',
@@ -154,6 +155,12 @@ export const ApiTypeDefs: Readonly<Record<ApiType, ApiTypeDef>> = Object.freeze(
 		'Google Generative AI',
 		ApiFamily.Google,
 		ModelCapability.MessageGeneration,
+	),
+	[ApiType.GoogleGenerativeAILive]: define(
+		ApiType.GoogleGenerativeAILive,
+		'Google Gemini Live',
+		ApiFamily.Google,
+		ModelCapability.RealtimeConversation,
 	),
 	[ApiType.GoogleGenerativeAIEmbeddings]: define(
 		ApiType.GoogleGenerativeAIEmbeddings,
@@ -200,7 +207,5 @@ export const ApiTypeDefs: Readonly<Record<ApiType, ApiTypeDef>> = Object.freeze(
 });
 
 export function getApiTypeDef(value: string): ApiTypeDef | undefined {
-	// 只接受显式登记的 Go 旧别名，不宽化规范字符串解析。
-	const type = normalizeApiType(value);
-	return Object.hasOwn(ApiTypeDefs, type) ? ApiTypeDefs[type as ApiType] : undefined;
+	return Object.hasOwn(ApiTypeDefs, value) ? ApiTypeDefs[value as ApiType] : undefined;
 }

@@ -156,6 +156,7 @@ const commands: Operation[] = [
 	write('zone', 'create', 'Create a zone with PowerDNS-specific fields; requires --yes unless --dry-run is set', {
 		argument: 'zone',
 		supportsDryRun: true,
+		dryRunTools: ['createPowerDnsZone'],
 		options: [
 			{ name: 'kind', description: 'Native, Master, Slave, Producer or Consumer (default Native)' },
 			{ name: 'master', description: 'Primary server address for Slave/Consumer zones; repeatable', repeatable: true },

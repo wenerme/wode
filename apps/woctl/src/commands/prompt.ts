@@ -1,5 +1,4 @@
 import {
-	type MessageGenerationOptions,
 	type MessageGenerationRequest,
 	type MessageGenerationResult,
 	prepareMessageGenerationRequest,
@@ -259,32 +258,27 @@ export function createPromptCommand(): CliCommand<CliExecution> {
 				service: new MessageGenerationModelService({
 					model: target.model,
 					target: target.target,
+					fetch: context.host.fetch,
 					generate: generate ? (request, options = {}) => generate(request, options) : undefined,
 				}),
 			});
 			const model = registry.require({ model: target.name, capability: streamCapability });
 			const { target: _target, model: _model, stream: _stream, ...input } = request;
-			const executionOptions: MessageGenerationOptions = {
-				fetch: context.host.fetch,
-				signal: context.signal,
-				onText:
-					request.stream && format === 'text' && context.write
-						? (text) => {
-								context.signal.throwIfAborted();
-								wrote = true;
-								context.write?.(text);
-							}
-						: undefined,
-			};
+			const executionOptions = { signal: context.signal };
 			let result: MessageGenerationResult;
 			if (request.stream) {
 				let completed: MessageGenerationResult | undefined;
-				for await (const part of model.service.streamContent(input, executionOptions)) {
+				for await (const part of model.service.streamMessage(input, executionOptions)) {
 					if (part.type === 'finish') completed = part.result;
+					else if (format === 'text' && context.write) {
+						context.signal.throwIfAborted();
+						wrote = true;
+						context.write(part.delta);
+					}
 				}
 				if (!completed) throw new Error('Prompt stream ended before completion');
 				result = completed;
-			} else result = await model.service.generateContent(input, executionOptions);
+			} else result = await model.service.generateMessage(input, executionOptions);
 			context.signal.throwIfAborted();
 			if (format === 'json') context.stdout(JSON.stringify(result, null, 2));
 			else if (format === 'jsonl')

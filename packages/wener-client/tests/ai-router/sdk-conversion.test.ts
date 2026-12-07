@@ -282,11 +282,8 @@ describe('native wire fixture controls (real SDK, without conversion)', () => {
 				if (part.type === 'text-delta') text += part.text;
 			}
 			expect(text).toBe(textParts[0]);
-			if (protocol.name === 'gemini') expect(errors).toEqual([]);
-			else {
-				expect(errors).toHaveLength(1);
-				expect(errors[0] instanceof Error ? errors[0].message : JSON.stringify(errors[0])).toContain(errorMessage);
-			}
+			expect(errors).toHaveLength(1);
+			expect(errors[0] instanceof Error ? errors[0].message : JSON.stringify(errors[0])).toContain(errorMessage);
 		});
 	}
 });
@@ -431,14 +428,10 @@ for (const source of protocols) {
 				expect(h.upstream).toHaveLength(1);
 				assertRequest(h.upstream[0], target.name, true);
 				const wire = await h.wireResponses[0];
-				if (source.name === 'gemini') {
-					// Google's SDK ignores error data, so the router must also fail the Fetch body.
-					expect(h.wireFailures).toHaveLength(1);
-				} else {
-					expect(wire).toContain(errorMessage);
-					if (source.name !== 'chat') assertSseEnvelope(source.name, wire);
-					expect(observedErrors).toHaveLength(1);
-				}
+				expect(wire).toContain(errorMessage);
+				expect(h.wireFailures).toHaveLength(0);
+				if (source.name !== 'chat') assertSseEnvelope(source.name, wire);
+				expect(observedErrors).toHaveLength(1);
 				expect(errors).toHaveLength(1);
 				const error = errors[0];
 				expect(error instanceof Error ? `${error.message} ${error.cause ?? ''}` : JSON.stringify(error)).toContain(
@@ -515,7 +508,7 @@ describe('Responses failed status reaches every SDK as an error', () => {
 			}
 			expect(text).toBe(textParts[0]);
 			expect(errors).toHaveLength(1);
-			if (source.name !== 'gemini') expect(observedErrors).toHaveLength(1);
+			expect(observedErrors).toHaveLength(1);
 			expect(await Promise.resolve(result.finishReason).catch(() => 'error')).not.toBe('stop');
 		});
 	}

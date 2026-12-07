@@ -136,11 +136,7 @@ export class Cli<C extends CliContext = CliContext> {
 		// 先沿 argv 定位命令路径，只用已经匹配的祖先声明跳过选项值。
 		// 兄弟分支的同名选项、别名和类型不会参与当前命令的解析。
 		while (commands.length && cursor < argv.length) {
-			cursor = findRootCommandIndex(
-				argv,
-				mergeOptions([...this.#globals, ...path.flatMap((entry) => entry.options ?? [])]),
-				cursor,
-			);
+			cursor = findRootCommandIndex(argv, mergeOptions([...this.#globals, ...pathOptions(path)]), cursor);
 			if (cursor < 0 || cursor >= argv.length) break;
 			const name = argv[cursor];
 			const command = commands.find((command) => command.name === name || command.aliases?.includes(name));
@@ -150,7 +146,7 @@ export class Cli<C extends CliContext = CliContext> {
 			commands = command.commands ?? [];
 		}
 		const command = path.at(-1);
-		const definitions = mergeOptions([...this.#globals, ...path.flatMap((entry) => entry.options ?? [])]);
+		const definitions = mergeOptions([...this.#globals, ...pathOptions(path)]);
 		const parsed = parseCliArgs(
 			definitions.some((option) => option.variadic) ? expandCliVariadicOptions(argv, definitions) : argv,
 			definitions,
@@ -194,6 +190,13 @@ export class Cli<C extends CliContext = CliContext> {
 		context.signal.throwIfAborted();
 		return (await command.run(input, context)) ?? undefined;
 	}
+}
+
+/** The options a command path parses: every ancestor's (except one that keeps its own) and the last command's. */
+function pathOptions<C>(path: readonly CliCommand<C>[]): CliOption[] {
+	return path.flatMap((entry, index) =>
+		index === path.length - 1 || !entry.ownOptions ? (entry.options ?? []) : [],
+	);
 }
 
 function mergeOptions(options: readonly CliOption[]): CliOption[] {
@@ -258,6 +261,7 @@ function mergeCommand<C>(base: CliCommand<C>, incoming: CliCommand<C>): CliComma
 		raw: base.raw ?? incoming.raw,
 		run: base.run ?? incoming.run,
 		runRaw: base.runRaw ?? incoming.runRaw,
+		ownOptions: base.ownOptions ?? incoming.ownOptions,
 	});
 }
 

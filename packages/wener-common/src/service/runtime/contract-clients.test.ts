@@ -3,7 +3,7 @@ import { createTencentClsServiceToolClient } from '../cls/client';
 import { createGrafanaServiceToolClient } from '../grafana/client';
 import { createPrometheusServiceToolClient } from '../prometheus/client';
 import { createRedisServiceToolClient } from '../redis/client';
-import { createTelegramServiceToolClient } from '../telegram/client';
+import { createTelegramBotServiceToolClient } from '../telegram-bot/client';
 import type { ServiceRuntimeClient } from './types';
 
 function lifecycle(client: AsyncDisposable & { close(): Promise<void> }, request: () => Promise<unknown>) {
@@ -44,9 +44,9 @@ const cases = [
 		},
 	},
 	{
-		name: 'Telegram', toolName: 'getMe', output: { ok: true, result: {} },
+		name: 'Telegram Bot', toolName: 'getMe', output: { ok: true, result: {} },
 		create: async (runtime: ServiceRuntimeClient) => {
-			const client = await createTelegramServiceToolClient(runtime, 'fixture');
+			const client = await createTelegramBotServiceToolClient(runtime, 'fixture');
 			return lifecycle(client, () => client.getMe());
 		},
 	},

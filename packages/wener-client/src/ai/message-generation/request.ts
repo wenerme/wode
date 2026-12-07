@@ -1,10 +1,10 @@
+import type { GenerateMessageCodec } from '../../api/generate-message/adapter/codec';
 import {
 	createGenerateMessageAdapterContext,
 	type GenerateMessageAdapterContext,
-	type GenerateMessageCodec,
-	type GenerateMessageRequest,
-	getGenerateMessageCodec,
-} from '../../api/generate-message';
+} from '../../api/generate-message/adapter/context';
+import { getGenerateMessageCodec } from '../../api/generate-message/adapter/registry';
+import type { GenerateMessageRequest } from '../../api/generate-message/adapter/types';
 
 import type { MessageGenerationRequest, PreparedMessageGenerationRequest } from './types';
 

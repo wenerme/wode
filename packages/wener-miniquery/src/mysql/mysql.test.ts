@@ -191,7 +191,7 @@ describe('mysql', () => {
 
 	test('executable comments', () => {
 		expect(parseMysql('/*!40101 SET NAMES utf8 */; select /*! sleep(1), */ 1 /* x */')).toMatchObject([
-			{ type: 'Unknown', keyword: 'SET' },
+			{ type: 'Set', assignments: [{ names: { charset: 'utf8' } }] },
 			{ type: 'Select', columns: [{ expr: { type: 'Func', name: 'sleep' } }, { expr: { type: 'Literal', value: 1 } }] },
 		]);
 		expect(parseMysql("select '/*!x */'", { executableComments: true })).toMatchObject([
@@ -200,6 +200,16 @@ describe('mysql', () => {
 		expect(parseMysql('select /*! sleep(1), */ 1', { executableComments: false })[0]).toMatchObject({
 			columns: [{ expr: { value: 1 } }],
 		});
+	});
+
+	test('resolves an unqualified multi-table DELETE target by alias', () => {
+		const [result] = analyzeMysql(
+			'DELETE dst FROM db.t AS dst JOIN db.other AS src ON dst.id = src.id WHERE src.id = 1',
+		);
+		expect(result.tables).toEqual([
+			{ db: 'db', name: 't', access: 'write' },
+			{ db: 'db', name: 'other', access: 'read' },
+		]);
 	});
 
 	test('analyze', () => {

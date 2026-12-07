@@ -1,4 +1,5 @@
 export { LinearServiceCliBinding } from './binding';
+export * from './command';
 export { LinearCliDefinition } from './commands';
 export { linearRequireMutation } from './input';
 export {

@@ -64,9 +64,11 @@ export const StatementType = {
 	Explain: 'Explain',
 	Describe: 'Describe',
 	Drop: 'Drop',
+	DropIndex: 'DropIndex',
 	Truncate: 'Truncate',
 	Create: 'Create',
 	CreateIndex: 'CreateIndex',
+	Alter: 'Alter',
 	AlterTable: 'AlterTable',
 	LoadData: 'LoadData',
 	Rename: 'Rename',
@@ -331,6 +333,30 @@ export const SchemaObject = {
 	Database: 'DATABASE',
 } as const;
 export type SchemaObject = ValueOf<typeof SchemaObject>;
+
+export const IndexAlgorithm = {
+	Default: 'DEFAULT',
+	Inplace: 'INPLACE',
+	Instant: 'INSTANT',
+	Copy: 'COPY',
+} as const;
+export type IndexAlgorithm = ValueOf<typeof IndexAlgorithm>;
+
+export const IndexLock = {
+	Default: 'DEFAULT',
+	None: 'NONE',
+	Shared: 'SHARED',
+	Exclusive: 'EXCLUSIVE',
+} as const;
+export type IndexLock = ValueOf<typeof IndexLock>;
+
+export const DatabaseOptionKind = {
+	Charset: 'charset',
+	Collation: 'collation',
+	Encryption: 'encryption',
+	ReadOnly: 'readOnly',
+} as const;
+export type DatabaseOptionKind = ValueOf<typeof DatabaseOptionKind>;
 
 export const IndexKind = {
 	Index: 'INDEX',

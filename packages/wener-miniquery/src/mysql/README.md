@@ -12,6 +12,17 @@ produce `Unknown` nodes. Do not use parse success alone as an authorization chec
 The default lexical behavior follows MySQL without `ANSI_QUOTES` or
 `NO_BACKSLASH_ESCAPES`; SQL mode configuration is not currently modeled.
 
+The default MySQL entry models `DROP INDEX` (`DropIndex`) and `ALTER VIEW` /
+`ALTER DATABASE` (`Alter`) alongside the existing `CREATE`, `ALTER TABLE` and
+other schema statements. `analyzeMysql` records the affected table/index owner
+or view as a write and walks the replacement view query for reads. These new
+forms are MySQL-specific; the Doris mode does not enable them.
+
+`SET NAMES` is parsed as `Set` with a `{ names: { charset, collation? } }` or
+`{ names: { default: true } }` item in `assignments`, in source order. Consumers
+that inspect `assignments` should distinguish these items from `{ target, value }`.
+Parsing does not apply a character-set change or validate the installed collations.
+
 All AST `type` discriminants are PascalCase string literals, such as `Select`,
 `AlterTable`, `CreateIndex`, `SetOp`, `TableFunc`, and `Column`. They form TypeScript
 discriminated unions; `analyzeMysql(...)[i].type` uses the same statement names.
@@ -33,6 +44,34 @@ The formatter is split by concern: `formatExpr.ts`, `formatTable.ts`,
 `formatQuery.ts`, `formatStatement.ts` and `quote.ts`, with `formatMysql.ts` as
 the entry point. The generated Peggy parser cannot import TypeScript, so the
 grammar still writes these values as string literals.
+
+## AST-only entry
+
+Import `QueryStatement`, `Statement`, the node constants, or `visitMysql` from
+`@wener/miniquery/mysql/ast` to inspect or build ASTs without loading any
+parser, formatter, or audit code. The full and single-query entries use the
+same types and visitor. A type-only import adds no runtime code.
+
+## Single-query entry
+
+```ts
+import { formatMysqlQuery, parseMysqlQuery, visitMysql } from '@wener/miniquery/mysql/query';
+
+const query = parseMysqlQuery('SELECT id FROM orders WHERE status = ?', { locations: true });
+visitMysql(query, (node) => {
+	if (node.type === 'Param') console.log(node.index);
+});
+const sql = formatMysqlQuery(query);
+```
+
+`parseMysqlQuery` accepts exactly one query with an optional trailing semicolon
+and surrounding comments. It rejects `INTO` destinations, locking clauses and
+`:=` variable assignments at every query depth. The entry shares `QueryStatement`, parse options and formatter
+behavior with `@wener/miniquery/mysql`. Executable comments are expanded with the
+same version rules before parsing. Use the full entry for scripts, comment ASTs,
+and auditing. Apply authorization separately.
+
+Generate the independent Peggy parser with `make -C src/mysql/query gen`.
 
 ## Query structure
 

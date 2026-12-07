@@ -3,6 +3,7 @@ import { getCliOutputOptions } from '@wener/common/cli/getCliOutputOptions';
 import type { CliConfig } from 'common/context';
 import type { CliExecution } from './createCli';
 import type { CliTable } from '@wener/common/cli';
+import type { ServiceCliByteSource } from '@wener/common/service/cli';
 
 export function setConfigEntry<T>(record: Record<string, T>, key: string, value: T): void {
 	Object.defineProperty(record, key, { value, enumerable: true, configurable: true, writable: true });
@@ -88,6 +89,32 @@ export async function readCommandBytes(
 	context.signal.throwIfAborted();
 	if (result.byteLength > maxBytes) throw new CliUsageError('Input exceeds size limit');
 	return result;
+}
+/**
+ * Ranged `@file` input: the host opens the file without reading it, and every read stops with the command as well as
+ * with its own signal. Stdin cannot be read in slices. `noFollow` refuses a link at the path instead of following it.
+ */
+export async function openCommandBytes(
+	value: string,
+	context: CliExecution,
+	options: { noFollow?: boolean } = {},
+): Promise<ServiceCliByteSource> {
+	context.signal.throwIfAborted();
+	if (!value.startsWith('@')) throw new CliUsageError('Ranged binary input must be @file');
+	if (!context.host.openBytes) throw new CliUsageError('Host does not support ranged file input');
+	const source = await context.host.openBytes(value, {
+		signal: context.signal,
+		...(options.noFollow ? { noFollow: true } : {}),
+	});
+	const signal = (options?: { signal?: AbortSignal }) =>
+		options?.signal ? AbortSignal.any([context.signal, options.signal]) : context.signal;
+	return {
+		size: source.size,
+		...(source.version === undefined ? {} : { version: source.version }),
+		read: (offset, length, options) => source.read(offset, length, { signal: signal(options) }),
+		stat: (options) => source.stat({ signal: signal(options) }),
+		close: () => source.close(),
+	};
 }
 export async function loadCommandContext(context: CliExecution, options: CliOptions) {
 	context.signal.throwIfAborted();

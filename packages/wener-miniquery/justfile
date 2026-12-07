@@ -5,7 +5,7 @@ mod package '../../just/package.just'
 generate:
     #!/usr/bin/env bash
     set -euo pipefail
-    for module in ast search mikro-orm mysql/ast; do
+    for module in ast search mikro-orm mysql/ast mysql/query postgres; do
         make -C "{{ justfile_directory() }}/src/$module" gen
     done
 
@@ -26,6 +26,11 @@ generate-check:
     generate_one search
     generate_one mikro-orm
     generate_one mysql/ast --allowed-start-rules Main,Expression,Comments
+    make -C "$root/src/mysql/query" gen OUTPUT="$tmp/mysql-query.js"
+    cmp "$tmp/mysql-query.js" "$root/src/mysql/query/parser.js"
+    make -C "$root/src/postgres" gen OUTPUT_DIR="$tmp/postgres"
+    cmp "$tmp/postgres/parser.js" "$root/src/postgres/parser.js"
+    cmp "$tmp/postgres/query/parser.js" "$root/src/postgres/query/parser.js"
 
 build: (package::swc-build "lib" "true" "none" "true")
 

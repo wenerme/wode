@@ -1,10 +1,9 @@
 import type { CliExample, CliOption } from '../../cli/CliCommand';
-import type { ServiceRuntimeClient } from '../runtime/types';
-import type { ServiceCliDefinition, ServiceCliOperation } from './ServiceCliDefinition';
+import type { ServiceCallOptions, ServiceRuntimeClient } from '../runtime/types';
+import type { ServiceCliDefinition, ServiceCliIdentityDeclaration, ServiceCliOperation } from './ServiceCliDefinition';
 
-export interface ServiceCliClientOptions {
+export interface ServiceCliClientOptions extends ServiceCallOptions {
 	readOnly: boolean;
-	signal?: AbortSignal;
 }
 
 export type ServiceCliClientFactory<S> = (
@@ -20,8 +19,11 @@ export interface ServiceCliProviderMetadata {
 	provides: readonly string[];
 }
 
-export type ServiceCliOperationMetadata = Omit<ServiceCliOperation<never>, 'prepare' | 'table'>;
-export type ServiceCliDefinitionMetadata = Omit<ServiceCliDefinition<never>, 'commands' | 'adHoc'> & {
+export type ServiceCliOperationMetadata = Omit<
+	ServiceCliOperation<never>,
+	'prepare' | 'table' | 'exitCode' | 'moreResults'
+>;
+export type ServiceCliDefinitionMetadata = Omit<ServiceCliDefinition<never>, 'commands' | 'adHoc' | 'preflight'> & {
 	commands: readonly ServiceCliOperationMetadata[];
 };
 
@@ -61,15 +63,26 @@ export function defineServiceCliBinding<S>(input: {
 	const description = describeDefinition(input.definition);
 	const definition: ServiceCliDefinition<S> = Object.freeze({
 		...description,
-		...(input.definition.adHoc ? { adHoc: Object.freeze({
-			options: Object.freeze([...input.definition.adHoc.options]),
-			create: input.definition.adHoc.create,
-		}) } : {}),
-		commands: Object.freeze(input.definition.commands.map((operation, index) => Object.freeze({
-			...description.commands[index]!,
-			prepare: operation.prepare,
-			...(operation.table ? { table: operation.table } : {}),
-		}))),
+		...(input.definition.preflight ? { preflight: Object.freeze({ ...input.definition.preflight }) } : {}),
+		...(input.definition.adHoc
+			? {
+					adHoc: Object.freeze({
+						options: Object.freeze([...input.definition.adHoc.options]),
+						create: input.definition.adHoc.create,
+					}),
+				}
+			: {}),
+		commands: Object.freeze(
+			input.definition.commands.map((operation, index) =>
+				Object.freeze({
+					...description.commands[index]!,
+					prepare: operation.prepare,
+					...(operation.table ? { table: operation.table } : {}),
+					...(operation.exitCode ? { exitCode: operation.exitCode } : {}),
+					...(operation.moreResults ? { moreResults: operation.moreResults } : {}),
+				}),
+			),
+		),
 	});
 	const provider = Object.freeze({
 		name: input.provider.name,
@@ -95,24 +108,82 @@ function describeDefinition<S>(definition: ServiceCliDefinition<S>): ServiceCliD
 		...(definition.aliases ? { aliases: Object.freeze([...definition.aliases]) } : {}),
 		...(definition.examples ? { examples: snapshotExamples(definition.examples) } : {}),
 		...(definition.options ? { options: snapshotOptions(definition.options) } : {}),
+		...(definition.identity ? { identity: snapshotIdentity(definition.identity) } : {}),
 		...(definition.helpText !== undefined ? { helpText: definition.helpText } : {}),
-		commands: Object.freeze(
-			definition.commands.map((operation) =>
+		...(definition.exposedConfig ? { exposedConfig: Object.freeze([...definition.exposedConfig]) } : {}),
+		commands: Object.freeze(definition.commands.map(snapshotOperation)),
+	});
+}
+
+type OperationField<K extends keyof ServiceCliOperationMetadata> = (
+	value: NonNullable<ServiceCliOperationMetadata[K]>,
+) => ServiceCliOperationMetadata[K];
+const same = <T>(value: T) => value;
+const frozenList = <T>(value: readonly T[]) => Object.freeze([...value]);
+
+type OperationFields = { [K in keyof Required<ServiceCliOperationMetadata>]: OperationField<K> };
+
+/**
+ * How each metadata field is copied into the snapshot. Every key of `ServiceCliOperationMetadata` must be listed,
+ * so a new host-facing declaration fails to compile until it is registered here instead of being silently lost.
+ */
+const OPERATION_FIELDS: OperationFields = {
+	name: same,
+	description: same,
+	group: same,
+	variadic: same,
+	mutating: same,
+	supportsDryRun: same,
+	dryRunTools: frozenList,
+	localOptions: frozenList,
+	optionTools: (value) =>
+		Object.freeze(Object.fromEntries(Object.entries(value).map(([name, tools]) => [name, frozenList(tools)]))),
+	listItems: same,
+	requires: (value) =>
+		frozenList(
+			value.map((entry) =>
 				Object.freeze({
-					name: operation.name,
-					description: operation.description,
-					...(operation.group !== undefined ? { group: operation.group } : {}),
-					...(operation.variadic !== undefined ? { variadic: operation.variadic } : {}),
-					...(operation.mutating !== undefined ? { mutating: operation.mutating } : {}),
-					...(operation.supportsDryRun !== undefined ? { supportsDryRun: operation.supportsDryRun } : {}),
-					...(operation.aliases ? { aliases: Object.freeze([...operation.aliases]) } : {}),
-					...(operation.examples ? { examples: snapshotExamples(operation.examples) } : {}),
-					...(operation.argument !== undefined ? { argument: operation.argument } : {}),
-					...(operation.arguments !== undefined ? { arguments: operation.arguments } : {}),
-					...(operation.options ? { options: snapshotOptions(operation.options) } : {}),
+					...(entry.when ? { when: frozenList(entry.when) } : {}),
+					...(entry.ports ? { ports: frozenList(entry.ports) } : {}),
+					...(entry.writePolicies ? { writePolicies: frozenList(entry.writePolicies) } : {}),
 				}),
 			),
 		),
+	aliases: frozenList,
+	examples: (value) => snapshotExamples(value),
+	argument: same,
+	arguments: same,
+	options: (value) => snapshotOptions(value),
+};
+
+/** Copy one field when present; the correlated key keeps the value and its copier in step. */
+function copyField<K extends keyof ServiceCliOperationMetadata>(
+	target: Partial<ServiceCliOperationMetadata>,
+	source: ServiceCliOperationMetadata,
+	key: K,
+): void {
+	const value = source[key];
+	if (value !== undefined && value !== null) target[key] = OPERATION_FIELDS[key](value);
+}
+
+/** The static metadata of one operation: registered fields only, without `prepare`, `table` or extras. */
+export function snapshotOperation(operation: ServiceCliOperationMetadata): ServiceCliOperationMetadata {
+	const snapshot: ServiceCliOperationMetadata = { name: operation.name, description: operation.description };
+	for (const key of Object.keys(OPERATION_FIELDS) as (keyof ServiceCliOperationMetadata)[])
+		copyField(snapshot, operation, key);
+	return Object.freeze(snapshot);
+}
+
+/** The registered metadata field names, for tests that compare a snapshot with the full metadata. */
+export const SERVICE_CLI_OPERATION_FIELDS = Object.freeze(Object.keys(OPERATION_FIELDS));
+
+function snapshotIdentity(identity: ServiceCliIdentityDeclaration): ServiceCliIdentityDeclaration {
+	return Object.freeze({
+		option: identity.option,
+		description: identity.description,
+		values: Object.freeze([...identity.values]),
+		...(identity.aliases ? { aliases: Object.freeze({ ...identity.aliases }) } : {}),
+		...(identity.omitted !== undefined ? { omitted: identity.omitted } : {}),
 	});
 }
 

@@ -1,0 +1,1448 @@
+{
+	"domain": "okr",
+	"className": "FeishuOkrApi",
+	"clientProperty": "okr",
+	"description": "OKR v2 cycles, categories, objectives, key results, alignments, indicators, progresses and comments.",
+	"userScopes": [
+		{ "scope": "okr:okr.setting:read", "reason": "List OKR categories (okr.categories.list)." },
+		{ "scope": "okr:okr.period:readonly", "reason": "List user OKR cycles (okr.cycles.list)." },
+		{ "scope": "okr:okr.content:writeonly", "reason": "Create, update, reorder, weight and delete OKR objectives, key results, alignments and indicators." },
+		{ "scope": "okr:okr.progress:readonly", "reason": "List and read OKR progress records (lark-cli okr +progress-list|+progress-get)." },
+		{ "scope": "okr:okr.progress:writeonly", "reason": "Create and update OKR progress records (lark-cli okr +progress-create|+progress-update)." },
+		{ "scope": "okr:okr.progress:delete", "reason": "Delete OKR progress records (lark-cli okr +progress-delete)." },
+		{ "scope": "okr:okr.comment.readonly", "reason": "List and read OKR comments (lark-cli okr +comment-list|+comment-get)." },
+		{ "scope": "okr:okr.comment.writeonly", "reason": "Create, update, solve and reopen OKR comments (lark-cli okr +comment-create|+comment-patch|+comment-solve|+comment-reopen)." },
+		{ "scope": "okr:okr.comment.delete", "reason": "Delete OKR comments (lark-cli okr +comment-delete)." }
+	],
+	"outputs": {
+		"FeishuOkrCategorySchema": {
+			"fields": { "id": "string", "category_type": "string", "enabled": "boolean", "color": "string", "name": "object" }
+		},
+		"FeishuOkrCategoryPageOutputSchema": { "pageOf": "FeishuOkrCategorySchema" },
+		"FeishuOkrCycleSchema": {
+			"fields": { "id": "string", "tenant_cycle_id": "string", "cycle_status": "integer", "score": "number", "start_time": "timestamp", "end_time": "timestamp" }
+		},
+		"FeishuOkrCyclePageOutputSchema": { "pageOf": "FeishuOkrCycleSchema" },
+		"FeishuOkrObjectiveSchema": {
+			"fields": { "id": "string", "cycle_id": "string", "position": "integer", "weight": "number", "score": "number", "deadline": "timestamp" }
+		},
+		"FeishuOkrObjectiveOutputSchema": { "fields": { "objective": { "ref": "FeishuOkrObjectiveSchema" } } },
+		"FeishuOkrObjectivePageOutputSchema": { "pageOf": "FeishuOkrObjectiveSchema" },
+		"FeishuOkrObjectiveItemsOutputSchema": { "fields": { "items": "unknown" } },
+		"FeishuOkrObjectiveIdOutputSchema": { "fields": { "objective_id": "string" } },
+		"FeishuOkrKeyResultSchema": {
+			"fields": { "id": "string", "objective_id": "string", "position": "integer", "weight": "number", "score": "number", "deadline": "timestamp" }
+		},
+		"FeishuOkrKeyResultOutputSchema": { "fields": { "key_result": { "ref": "FeishuOkrKeyResultSchema" } } },
+		"FeishuOkrKeyResultPageOutputSchema": { "pageOf": "FeishuOkrKeyResultSchema" },
+		"FeishuOkrKeyResultItemsOutputSchema": { "fields": { "items": "unknown" } },
+		"FeishuOkrKeyResultIdOutputSchema": { "fields": { "key_result_id": "string" } },
+		"FeishuOkrAlignmentSchema": {
+			"fields": { "id": "string", "from_entity_id": "string", "to_entity_id": "string", "create_time": "timestamp" }
+		},
+		"FeishuOkrAlignmentOutputSchema": { "fields": { "alignment": { "ref": "FeishuOkrAlignmentSchema" } } },
+		"FeishuOkrAlignmentPageOutputSchema": { "pageOf": "FeishuOkrAlignmentSchema" },
+		"FeishuOkrAlignmentIdOutputSchema": { "fields": { "alignment_id": "string" } },
+		"FeishuOkrIndicatorSchema": {
+			"fields": { "id": "string", "current_value": "number", "target_value": "number", "indicator_status": "integer" }
+		},
+		"FeishuOkrIndicatorOutputSchema": { "fields": { "indicator": { "ref": "FeishuOkrIndicatorSchema" } } },
+		"FeishuOkrIndicatorListOutputSchema": { "fields": { "indicator": "unknown" } },
+		"FeishuOkrProgressSchema": {
+			"fields": { "id": "string", "modify_time": "timestamp", "content": "unknown", "progress_rate": "object" }
+		},
+		"FeishuOkrProgressPageOutputSchema": { "pageOf": "FeishuOkrProgressSchema" },
+		"FeishuOkrProgressRecordOutputSchema": {
+			"fields": { "progress_id": "string", "modify_time": "timestamp", "content": "unknown" }
+		},
+		"FeishuOkrCommentSchema": {
+			"fields": { "id": "string", "user_id": "string", "created_at": "timestamp", "solved": "boolean" }
+		},
+		"FeishuOkrCommentOutputSchema": { "fields": { "comment": { "ref": "FeishuOkrCommentSchema" } } },
+		"FeishuOkrCommentPageOutputSchema": { "pageOf": "FeishuOkrCommentSchema" },
+		"FeishuOkrCreateCommentOutputSchema": { "fields": { "comment_id": "string", "selection_id": "string" } },
+		"FeishuOkrAffectedCommentsOutputSchema": { "fields": { "affected_comments": "unknown" } },
+		"FeishuOkrEmptyOutputSchema": { "fields": {} }
+	},
+	"operations": [
+		{
+			"name": "listOkrCategories",
+			"description": "List OKR categories.",
+			"catalog": "okr.categories.list",
+			"request": {
+				"query": { "owner_type": "ownerType", "page_size": "pageSize", "page_token": "pageToken" },
+				"response": { "kind": "page" }
+			},
+			"input": {
+				"defaultEmpty": true,
+				"fields": {
+					"ownerType": { "type": "enum", "values": ["user", "department"] },
+					"pageSize": { "type": "pageSize", "max": 100 },
+					"pageToken": { "ref": "pageToken" }
+				}
+			},
+			"output": "FeishuOkrCategoryPageOutputSchema",
+			"cli": {
+				"group": "okr category",
+				"name": "list",
+				"description": "List OKR categories",
+				"examples": [{ "command": "woctl feishu okr category list --owner-type user" }],
+				"table": "okrCategories",
+				"pagination": { "maxPageSize": 100 },
+				"options": [
+					{ "name": "owner-type", "field": "ownerType", "description": "Category owner type: user or department", "parser": "enum", "values": ["user", "department"] }
+				]
+			}
+		},
+		{
+			"name": "listOkrCycles",
+			"description": "List OKR cycles for a user.",
+			"catalog": "okr.cycles.list",
+			"request": {
+				"query": {
+					"user_id": "userId",
+					"user_id_type": { "from": "userIdType", "default": "open_id" },
+					"page_size": "pageSize",
+					"page_token": "pageToken"
+				},
+				"response": { "kind": "page" }
+			},
+			"input": {
+				"fields": {
+					"userId": { "ref": "id", "required": true },
+					"userIdType": { "ref": "userIdType" },
+					"pageSize": { "type": "pageSize", "max": 100 },
+					"pageToken": { "ref": "pageToken" }
+				}
+			},
+			"output": "FeishuOkrCyclePageOutputSchema",
+			"cli": {
+				"group": "okr period",
+				"name": "list",
+				"description": "List OKR cycles for a user",
+				"examples": [{ "command": "woctl feishu okr period list --user ou_xxx" }],
+				"table": "okrCycles",
+				"userIdType": true,
+				"pagination": { "maxPageSize": 100 },
+				"options": [
+					{ "name": "user", "field": "userId", "description": "User ID in --user-id-type", "required": true }
+				]
+			}
+		},
+		{
+			"name": "listOkrObjectives",
+			"description": "List objectives in an OKR cycle.",
+			"catalog": "okr.cycle.objectives.list",
+			"request": {
+				"path": { "cycle_id": "cycleId" },
+				"query": {
+					"page_size": "pageSize",
+					"page_token": "pageToken",
+					"user_id_type": { "from": "userIdType", "default": "open_id" },
+					"department_id_type": "departmentIdType"
+				},
+				"response": { "kind": "page" }
+			},
+			"input": {
+				"fields": {
+					"cycleId": { "ref": "positiveIntId", "required": true },
+					"pageSize": { "type": "pageSize", "max": 100 },
+					"pageToken": { "ref": "pageToken" },
+					"userIdType": { "ref": "userIdType" },
+					"departmentIdType": { "type": "enum", "values": ["department_id", "open_department_id"] }
+				}
+			},
+			"output": "FeishuOkrObjectivePageOutputSchema",
+			"cli": {
+				"group": "okr objective",
+				"name": "list",
+				"argument": "cycle-id",
+				"description": "List objectives in an OKR cycle",
+				"examples": [{ "command": "woctl feishu okr objective list 7342342398472398471" }],
+				"table": "okrObjectives",
+				"userIdType": true,
+				"pagination": { "maxPageSize": 100 },
+				"args": [{ "field": "cycleId", "label": "Cycle ID" }],
+				"options": [
+					{ "name": "department-id-type", "field": "departmentIdType", "description": "Department ID type: department_id or open_department_id", "parser": "enum", "values": ["department_id", "open_department_id"] }
+				]
+			}
+		},
+		{
+			"name": "getOkrObjective",
+			"description": "Get an OKR objective by ID.",
+			"catalog": "okr.objectives.get",
+			"request": {
+				"path": { "objective_id": "objectiveId" },
+				"query": {
+					"user_id_type": { "from": "userIdType", "default": "open_id" },
+					"department_id_type": "departmentIdType"
+				},
+				"response": { "kind": "record", "key": "objective" }
+			},
+			"input": {
+				"fields": {
+					"objectiveId": { "ref": "positiveIntId", "required": true },
+					"userIdType": { "ref": "userIdType" },
+					"departmentIdType": { "type": "enum", "values": ["department_id", "open_department_id"] }
+				}
+			},
+			"output": "FeishuOkrObjectiveOutputSchema",
+			"cli": {
+				"group": "okr objective",
+				"name": "get",
+				"argument": "objective-id",
+				"description": "Get an OKR objective by ID",
+				"examples": [{ "command": "woctl feishu okr objective get 7342342398472398473" }],
+				"table": "okrObjective",
+				"userIdType": true,
+				"args": [{ "field": "objectiveId", "label": "Objective ID" }],
+				"options": [
+					{ "name": "department-id-type", "field": "departmentIdType", "description": "Department ID type: department_id or open_department_id", "parser": "enum", "values": ["department_id", "open_department_id"] }
+				]
+			}
+		},
+		{
+			"name": "createOkrObjective",
+			"description": "Create an OKR objective in a cycle.",
+			"catalog": "okr.cycle.objectives.create",
+			"request": {
+				"path": { "cycle_id": "cycleId" },
+				"query": {
+					"user_id_type": { "from": "userIdType", "default": "open_id" },
+					"department_id_type": "departmentIdType"
+				},
+				"body": {
+					"content": { "from": "content", "transform": "okrContentBlock" },
+					"notes": { "from": "notes", "transform": "okrContentBlock" },
+					"deadline": { "from": "deadline", "transform": "epochMs" },
+					"weight": { "from": "weight", "transform": "parseNumber" },
+					"category_id": "categoryId",
+					"score": { "from": "score", "transform": "parseNumber" }
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"cycleId": { "ref": "positiveIntId", "required": true },
+					"content": { "type": "string", "min": 1, "max": 16384 },
+					"notes": { "type": "string", "min": 1, "max": 16384 },
+					"deadline": { "ref": "epochMs" },
+					"weight": { "ref": "decimalString" },
+					"categoryId": { "ref": "positiveIntId" },
+					"score": { "ref": "decimalString" },
+					"userIdType": { "ref": "userIdType" },
+					"departmentIdType": { "type": "enum", "values": ["department_id", "open_department_id"] }
+				}
+			},
+			"output": "FeishuOkrObjectiveIdOutputSchema",
+			"cli": {
+				"group": "okr objective",
+				"name": "create",
+				"argument": "cycle-id",
+				"description": "Create an OKR objective in a cycle",
+				"examples": [{ "command": "woctl feishu okr objective create 7342342398472398471 --content \"Ship v2\" --yes" }],
+				"userIdType": true,
+				"args": [{ "field": "cycleId", "label": "Cycle ID" }],
+				"options": [
+					{ "name": "content", "field": "content", "description": "Objective content (plain text or ContentBlock JSON, @file or -)", "parser": "textOrFile" },
+					{ "name": "notes", "field": "notes", "description": "Objective notes (plain text or ContentBlock JSON, @file or -)", "parser": "textOrFile" },
+					{ "name": "deadline", "field": "deadline", "description": "Deadline timestamp (epoch seconds or milliseconds)" },
+					{ "name": "weight", "field": "weight", "description": "Objective weight in [0, 1]" },
+					{ "name": "category-id", "field": "categoryId", "description": "Category ID" },
+					{ "name": "score", "field": "score", "description": "Objective score in [0, 1]" },
+					{ "name": "department-id-type", "field": "departmentIdType", "description": "Department ID type: department_id or open_department_id", "parser": "enum", "values": ["department_id", "open_department_id"] }
+				]
+			}
+		},
+		{
+			"name": "updateOkrObjective",
+			"description": "Update an OKR objective.",
+			"catalog": "okr.objectives.patch",
+			"request": {
+				"path": { "objective_id": "objectiveId" },
+				"query": {
+					"user_id_type": { "from": "userIdType", "default": "open_id" },
+					"department_id_type": "departmentIdType"
+				},
+				"body": {
+					"content": { "from": "content", "transform": "okrContentBlock" },
+					"notes": { "from": "notes", "transform": "okrContentBlock" },
+					"deadline": { "from": "deadline", "transform": "epochMs" },
+					"category_id": "categoryId",
+					"score": { "from": "score", "transform": "parseNumber" }
+				},
+				"response": { "kind": "record", "key": "objective" }
+			},
+			"input": {
+				"fields": {
+					"objectiveId": { "ref": "positiveIntId", "required": true },
+					"content": { "type": "string", "min": 1, "max": 16384 },
+					"notes": { "type": "string", "min": 1, "max": 16384 },
+					"deadline": { "ref": "epochMs" },
+					"categoryId": { "ref": "positiveIntId" },
+					"score": { "ref": "decimalString" },
+					"userIdType": { "ref": "userIdType" },
+					"departmentIdType": { "type": "enum", "values": ["department_id", "open_department_id"] }
+				},
+				"checks": [
+					{ "ref": "requireAny", "fields": ["content", "notes", "deadline", "categoryId", "score"], "message": "Provide at least one field to update" }
+				]
+			},
+			"output": "FeishuOkrObjectiveOutputSchema",
+			"cli": {
+				"group": "okr objective",
+				"name": "update",
+				"argument": "objective-id",
+				"description": "Update an OKR objective",
+				"examples": [{ "command": "woctl feishu okr objective update 7342342398472398473 --score 0.8 --yes" }],
+				"table": "okrObjective",
+				"userIdType": true,
+				"args": [{ "field": "objectiveId", "label": "Objective ID" }],
+				"options": [
+					{ "name": "content", "field": "content", "description": "Objective content (plain text or ContentBlock JSON, @file or -)", "parser": "textOrFile" },
+					{ "name": "notes", "field": "notes", "description": "Objective notes (plain text or ContentBlock JSON, @file or -)", "parser": "textOrFile" },
+					{ "name": "deadline", "field": "deadline", "description": "Deadline timestamp (epoch seconds or milliseconds)" },
+					{ "name": "category-id", "field": "categoryId", "description": "Category ID" },
+					{ "name": "score", "field": "score", "description": "Objective score in [0, 1]" },
+					{ "name": "department-id-type", "field": "departmentIdType", "description": "Department ID type: department_id or open_department_id", "parser": "enum", "values": ["department_id", "open_department_id"] }
+				],
+				"checks": [
+					{ "ref": "requireAny", "options": ["content", "notes", "deadline", "category-id", "score"], "message": "Provide at least one field to update" }
+				]
+			}
+		},
+		{
+			"name": "deleteOkrObjective",
+			"description": "Delete an OKR objective permanently.",
+			"catalog": "okr.objectives.delete",
+			"request": {
+				"path": { "objective_id": "objectiveId" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": { "objectiveId": { "ref": "positiveIntId", "required": true } }
+			},
+			"output": "FeishuOkrObjectiveIdOutputSchema",
+			"cli": {
+				"group": "okr objective",
+				"name": "delete",
+				"argument": "objective-id",
+				"description": "Delete an OKR objective permanently",
+				"examples": [{ "command": "woctl feishu okr objective delete 7342342398472398473 --yes --confirm-high-risk" }],
+				"args": [{ "field": "objectiveId", "label": "Objective ID" }]
+			}
+		},
+		{
+			"name": "reorderOkrObjectives",
+			"description": "Update the display order of objectives in an OKR cycle.",
+			"catalog": "okr.cycles.objectives_position",
+			"request": {
+				"path": { "cycle_id": "cycleId" },
+				"query": {
+					"user_id_type": { "from": "userIdType", "default": "open_id" },
+					"department_id_type": "departmentIdType"
+				},
+				"body": { "objective_ids": "objectiveIds" },
+				"response": { "kind": "records", "key": "items" }
+			},
+			"input": {
+				"fields": {
+					"cycleId": { "ref": "positiveIntId", "required": true },
+					"objectiveIds": { "type": "stringArray", "itemRef": "positiveIntId", "min": 1, "max": 100, "required": true },
+					"userIdType": { "ref": "userIdType" },
+					"departmentIdType": { "type": "enum", "values": ["department_id", "open_department_id"] }
+				}
+			},
+			"output": "FeishuOkrObjectiveItemsOutputSchema",
+			"cli": {
+				"group": "okr objective",
+				"name": "reorder",
+				"argument": "cycle-id",
+				"description": "Reorder objectives in an OKR cycle",
+				"examples": [{ "command": "woctl feishu okr objective reorder 7342342398472398471 --objective-id 1 --objective-id 2 --yes" }],
+				"table": "okrObjectives",
+				"userIdType": true,
+				"args": [{ "field": "cycleId", "label": "Cycle ID" }],
+				"options": [
+					{ "name": "objective-id", "field": "objectiveIds", "description": "Objective ID in desired order; repeat for each", "repeatable": true, "required": true },
+					{ "name": "department-id-type", "field": "departmentIdType", "description": "Department ID type: department_id or open_department_id", "parser": "enum", "values": ["department_id", "open_department_id"] }
+				]
+			}
+		},
+		{
+			"name": "updateOkrObjectiveWeights",
+			"description": "Update weights of objectives in an OKR cycle.",
+			"catalog": "okr.cycles.objectives_weight",
+			"request": {
+				"path": { "cycle_id": "cycleId" },
+				"query": {
+					"user_id_type": { "from": "userIdType", "default": "open_id" },
+					"department_id_type": "departmentIdType"
+				},
+				"body": { "objective_weights": { "from": "weights", "transform": "parseJson" } },
+				"response": { "kind": "records", "key": "items" }
+			},
+			"input": {
+				"fields": {
+					"cycleId": { "ref": "positiveIntId", "required": true },
+					"weights": { "ref": "jsonArrayString", "required": true },
+					"userIdType": { "ref": "userIdType" },
+					"departmentIdType": { "type": "enum", "values": ["department_id", "open_department_id"] }
+				}
+			},
+			"output": "FeishuOkrObjectiveItemsOutputSchema",
+			"cli": {
+				"group": "okr objective",
+				"name": "weight",
+				"argument": "cycle-id",
+				"description": "Update objective weights in an OKR cycle",
+				"examples": [{ "command": "woctl feishu okr objective weight 7342342398472398471 --weights '[{\"objective_id\":\"1\",\"weight\":0.5}]' --yes" }],
+				"table": "okrObjectives",
+				"userIdType": true,
+				"args": [{ "field": "cycleId", "label": "Cycle ID" }],
+				"options": [
+					{ "name": "weights", "field": "weights", "description": "JSON array of {objective_id, weight} entries, @file or -", "parser": "textOrFile", "required": true },
+					{ "name": "department-id-type", "field": "departmentIdType", "description": "Department ID type: department_id or open_department_id", "parser": "enum", "values": ["department_id", "open_department_id"] }
+				]
+			}
+		},
+		{
+			"name": "listOkrKeyResults",
+			"description": "List key results under an OKR objective.",
+			"catalog": "okr.objective.key_results.list",
+			"request": {
+				"path": { "objective_id": "objectiveId" },
+				"query": {
+					"page_size": "pageSize",
+					"page_token": "pageToken",
+					"user_id_type": { "from": "userIdType", "default": "open_id" },
+					"department_id_type": "departmentIdType"
+				},
+				"response": { "kind": "page" }
+			},
+			"input": {
+				"fields": {
+					"objectiveId": { "ref": "positiveIntId", "required": true },
+					"pageSize": { "type": "pageSize", "max": 100 },
+					"pageToken": { "ref": "pageToken" },
+					"userIdType": { "ref": "userIdType" },
+					"departmentIdType": { "type": "enum", "values": ["department_id", "open_department_id"] }
+				}
+			},
+			"output": "FeishuOkrKeyResultPageOutputSchema",
+			"cli": {
+				"group": "okr kr",
+				"name": "list",
+				"argument": "objective-id",
+				"description": "List key results under an OKR objective",
+				"examples": [{ "command": "woctl feishu okr kr list 7342342398472398473" }],
+				"table": "okrKeyResults",
+				"userIdType": true,
+				"pagination": { "maxPageSize": 100 },
+				"args": [{ "field": "objectiveId", "label": "Objective ID" }],
+				"options": [
+					{ "name": "department-id-type", "field": "departmentIdType", "description": "Department ID type: department_id or open_department_id", "parser": "enum", "values": ["department_id", "open_department_id"] }
+				]
+			}
+		},
+		{
+			"name": "getOkrKeyResult",
+			"description": "Get an OKR key result by ID.",
+			"catalog": "okr.key_results.get",
+			"request": {
+				"path": { "key_result_id": "keyResultId" },
+				"query": {
+					"user_id_type": { "from": "userIdType", "default": "open_id" },
+					"department_id_type": "departmentIdType"
+				},
+				"response": { "kind": "record", "key": "key_result" }
+			},
+			"input": {
+				"fields": {
+					"keyResultId": { "ref": "positiveIntId", "required": true },
+					"userIdType": { "ref": "userIdType" },
+					"departmentIdType": { "type": "enum", "values": ["department_id", "open_department_id"] }
+				}
+			},
+			"output": "FeishuOkrKeyResultOutputSchema",
+			"cli": {
+				"group": "okr kr",
+				"name": "get",
+				"argument": "key-result-id",
+				"description": "Get an OKR key result by ID",
+				"examples": [{ "command": "woctl feishu okr kr get 7342342398472398474" }],
+				"table": "okrKeyResult",
+				"userIdType": true,
+				"args": [{ "field": "keyResultId", "label": "Key Result ID" }],
+				"options": [
+					{ "name": "department-id-type", "field": "departmentIdType", "description": "Department ID type: department_id or open_department_id", "parser": "enum", "values": ["department_id", "open_department_id"] }
+				]
+			}
+		},
+		{
+			"name": "createOkrKeyResult",
+			"description": "Create a key result under an OKR objective.",
+			"catalog": "okr.objective.key_results.create",
+			"request": {
+				"path": { "objective_id": "objectiveId" },
+				"query": {
+					"user_id_type": { "from": "userIdType", "default": "open_id" },
+					"department_id_type": "departmentIdType"
+				},
+				"body": {
+					"content": { "from": "content", "transform": "okrContentBlock" },
+					"deadline": { "from": "deadline", "transform": "epochMs" },
+					"score": { "from": "score", "transform": "parseNumber" }
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"objectiveId": { "ref": "positiveIntId", "required": true },
+					"content": { "type": "string", "min": 1, "max": 16384 },
+					"deadline": { "ref": "epochMs" },
+					"score": { "ref": "decimalString" },
+					"userIdType": { "ref": "userIdType" },
+					"departmentIdType": { "type": "enum", "values": ["department_id", "open_department_id"] }
+				}
+			},
+			"output": "FeishuOkrKeyResultIdOutputSchema",
+			"cli": {
+				"group": "okr kr",
+				"name": "create",
+				"argument": "objective-id",
+				"description": "Create a key result under an OKR objective",
+				"examples": [{ "command": "woctl feishu okr kr create 7342342398472398473 --content \"Reach 99% uptime\" --yes" }],
+				"userIdType": true,
+				"args": [{ "field": "objectiveId", "label": "Objective ID" }],
+				"options": [
+					{ "name": "content", "field": "content", "description": "Key result content (plain text or ContentBlock JSON, @file or -)", "parser": "textOrFile" },
+					{ "name": "deadline", "field": "deadline", "description": "Deadline timestamp (epoch seconds or milliseconds)" },
+					{ "name": "score", "field": "score", "description": "Key result score in [0, 1]" },
+					{ "name": "department-id-type", "field": "departmentIdType", "description": "Department ID type: department_id or open_department_id", "parser": "enum", "values": ["department_id", "open_department_id"] }
+				]
+			}
+		},
+		{
+			"name": "updateOkrKeyResult",
+			"description": "Update an OKR key result.",
+			"catalog": "okr.key_results.patch",
+			"request": {
+				"path": { "key_result_id": "keyResultId" },
+				"query": {
+					"user_id_type": { "from": "userIdType", "default": "open_id" },
+					"department_id_type": "departmentIdType"
+				},
+				"body": {
+					"content": { "from": "content", "transform": "okrContentBlock" },
+					"deadline": { "from": "deadline", "transform": "epochMs" },
+					"score": { "from": "score", "transform": "parseNumber" }
+				},
+				"response": { "kind": "record", "key": "key_result" }
+			},
+			"input": {
+				"fields": {
+					"keyResultId": { "ref": "positiveIntId", "required": true },
+					"content": { "type": "string", "min": 1, "max": 16384 },
+					"deadline": { "ref": "epochMs" },
+					"score": { "ref": "decimalString" },
+					"userIdType": { "ref": "userIdType" },
+					"departmentIdType": { "type": "enum", "values": ["department_id", "open_department_id"] }
+				},
+				"checks": [
+					{ "ref": "requireAny", "fields": ["content", "deadline", "score"], "message": "Provide at least one field to update" }
+				]
+			},
+			"output": "FeishuOkrKeyResultOutputSchema",
+			"cli": {
+				"group": "okr kr",
+				"name": "update",
+				"argument": "key-result-id",
+				"description": "Update an OKR key result",
+				"examples": [{ "command": "woctl feishu okr kr update 7342342398472398474 --score 0.9 --yes" }],
+				"table": "okrKeyResult",
+				"userIdType": true,
+				"args": [{ "field": "keyResultId", "label": "Key Result ID" }],
+				"options": [
+					{ "name": "content", "field": "content", "description": "Key result content (plain text or ContentBlock JSON, @file or -)", "parser": "textOrFile" },
+					{ "name": "deadline", "field": "deadline", "description": "Deadline timestamp (epoch seconds or milliseconds)" },
+					{ "name": "score", "field": "score", "description": "Key result score in [0, 1]" },
+					{ "name": "department-id-type", "field": "departmentIdType", "description": "Department ID type: department_id or open_department_id", "parser": "enum", "values": ["department_id", "open_department_id"] }
+				],
+				"checks": [
+					{ "ref": "requireAny", "options": ["content", "deadline", "score"], "message": "Provide at least one field to update" }
+				]
+			}
+		},
+		{
+			"name": "deleteOkrKeyResult",
+			"description": "Delete an OKR key result permanently.",
+			"catalog": "okr.key_results.delete",
+			"request": {
+				"path": { "key_result_id": "keyResultId" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": { "keyResultId": { "ref": "positiveIntId", "required": true } }
+			},
+			"output": "FeishuOkrKeyResultIdOutputSchema",
+			"cli": {
+				"group": "okr kr",
+				"name": "delete",
+				"argument": "key-result-id",
+				"description": "Delete an OKR key result permanently",
+				"examples": [{ "command": "woctl feishu okr kr delete 7342342398472398474 --yes --confirm-high-risk" }],
+				"args": [{ "field": "keyResultId", "label": "Key Result ID" }]
+			}
+		},
+		{
+			"name": "reorderOkrKeyResults",
+			"description": "Update the display order of key results under an OKR objective.",
+			"catalog": "okr.objectives.key_results_position",
+			"request": {
+				"path": { "objective_id": "objectiveId" },
+				"query": {
+					"user_id_type": { "from": "userIdType", "default": "open_id" },
+					"department_id_type": "departmentIdType"
+				},
+				"body": { "key_result_ids": "keyResultIds" },
+				"response": { "kind": "records", "key": "items" }
+			},
+			"input": {
+				"fields": {
+					"objectiveId": { "ref": "positiveIntId", "required": true },
+					"keyResultIds": { "type": "stringArray", "itemRef": "positiveIntId", "min": 1, "max": 100, "required": true },
+					"userIdType": { "ref": "userIdType" },
+					"departmentIdType": { "type": "enum", "values": ["department_id", "open_department_id"] }
+				}
+			},
+			"output": "FeishuOkrKeyResultItemsOutputSchema",
+			"cli": {
+				"group": "okr kr",
+				"name": "reorder",
+				"argument": "objective-id",
+				"description": "Reorder key results under an OKR objective",
+				"examples": [{ "command": "woctl feishu okr kr reorder 7342342398472398473 --kr-id 1 --kr-id 2 --yes" }],
+				"table": "okrKeyResults",
+				"userIdType": true,
+				"args": [{ "field": "objectiveId", "label": "Objective ID" }],
+				"options": [
+					{ "name": "kr-id", "field": "keyResultIds", "description": "Key result ID in desired order; repeat for each", "repeatable": true, "required": true },
+					{ "name": "department-id-type", "field": "departmentIdType", "description": "Department ID type: department_id or open_department_id", "parser": "enum", "values": ["department_id", "open_department_id"] }
+				]
+			}
+		},
+		{
+			"name": "updateOkrKeyResultWeights",
+			"description": "Update weights of key results under an OKR objective.",
+			"catalog": "okr.objectives.key_results_weight",
+			"request": {
+				"path": { "objective_id": "objectiveId" },
+				"query": {
+					"user_id_type": { "from": "userIdType", "default": "open_id" },
+					"department_id_type": "departmentIdType"
+				},
+				"body": { "key_result_weights": { "from": "weights", "transform": "parseJson" } },
+				"response": { "kind": "records", "key": "items" }
+			},
+			"input": {
+				"fields": {
+					"objectiveId": { "ref": "positiveIntId", "required": true },
+					"weights": { "ref": "jsonArrayString", "required": true },
+					"userIdType": { "ref": "userIdType" },
+					"departmentIdType": { "type": "enum", "values": ["department_id", "open_department_id"] }
+				}
+			},
+			"output": "FeishuOkrKeyResultItemsOutputSchema",
+			"cli": {
+				"group": "okr kr",
+				"name": "weight",
+				"argument": "objective-id",
+				"description": "Update key result weights under an OKR objective",
+				"examples": [{ "command": "woctl feishu okr kr weight 7342342398472398473 --weights '[{\"key_result_id\":\"1\",\"weight\":0.5}]' --yes" }],
+				"table": "okrKeyResults",
+				"userIdType": true,
+				"args": [{ "field": "objectiveId", "label": "Objective ID" }],
+				"options": [
+					{ "name": "weights", "field": "weights", "description": "JSON array of {key_result_id, weight} entries, @file or -", "parser": "textOrFile", "required": true },
+					{ "name": "department-id-type", "field": "departmentIdType", "description": "Department ID type: department_id or open_department_id", "parser": "enum", "values": ["department_id", "open_department_id"] }
+				]
+			}
+		},
+		{
+			"name": "listOkrObjectiveAlignments",
+			"description": "List alignments of an OKR objective.",
+			"catalog": "okr.objective.alignments.list",
+			"request": {
+				"path": { "objective_id": "objectiveId" },
+				"query": {
+					"align_type": "alignType",
+					"page_size": "pageSize",
+					"page_token": "pageToken",
+					"user_id_type": { "from": "userIdType", "default": "open_id" },
+					"department_id_type": "departmentIdType"
+				},
+				"response": { "kind": "page" }
+			},
+			"input": {
+				"fields": {
+					"objectiveId": { "ref": "positiveIntId", "required": true },
+					"alignType": { "type": "enum", "values": ["aligned", "aligning"] },
+					"pageSize": { "type": "pageSize", "max": 100 },
+					"pageToken": { "ref": "pageToken" },
+					"userIdType": { "ref": "userIdType" },
+					"departmentIdType": { "type": "enum", "values": ["department_id", "open_department_id"] }
+				}
+			},
+			"output": "FeishuOkrAlignmentPageOutputSchema",
+			"cli": {
+				"group": "okr alignment",
+				"name": "list",
+				"argument": "objective-id",
+				"description": "List alignments of an OKR objective",
+				"examples": [{ "command": "woctl feishu okr alignment list 7342342398472398473 --align-type aligned" }],
+				"table": "okrAlignments",
+				"userIdType": true,
+				"pagination": { "maxPageSize": 100 },
+				"args": [{ "field": "objectiveId", "label": "Objective ID" }],
+				"options": [
+					{ "name": "align-type", "field": "alignType", "description": "Alignment direction: aligned or aligning", "parser": "enum", "values": ["aligned", "aligning"] },
+					{ "name": "department-id-type", "field": "departmentIdType", "description": "Department ID type: department_id or open_department_id", "parser": "enum", "values": ["department_id", "open_department_id"] }
+				]
+			}
+		},
+		{
+			"name": "getOkrAlignment",
+			"description": "Get an OKR alignment by ID.",
+			"catalog": "okr.alignments.get",
+			"request": {
+				"path": { "alignment_id": "alignmentId" },
+				"query": {
+					"user_id_type": { "from": "userIdType", "default": "open_id" },
+					"department_id_type": "departmentIdType"
+				},
+				"response": { "kind": "record", "key": "alignment" }
+			},
+			"input": {
+				"fields": {
+					"alignmentId": { "ref": "positiveIntId", "required": true },
+					"userIdType": { "ref": "userIdType" },
+					"departmentIdType": { "type": "enum", "values": ["department_id", "open_department_id"] }
+				}
+			},
+			"output": "FeishuOkrAlignmentOutputSchema",
+			"cli": {
+				"group": "okr alignment",
+				"name": "get",
+				"argument": "alignment-id",
+				"description": "Get an OKR alignment by ID",
+				"examples": [{ "command": "woctl feishu okr alignment get 7342342398472398475" }],
+				"table": "okrAlignment",
+				"userIdType": true,
+				"args": [{ "field": "alignmentId", "label": "Alignment ID" }],
+				"options": [
+					{ "name": "department-id-type", "field": "departmentIdType", "description": "Department ID type: department_id or open_department_id", "parser": "enum", "values": ["department_id", "open_department_id"] }
+				]
+			}
+		},
+		{
+			"name": "createOkrAlignment",
+			"description": "Align an OKR objective to a target objective.",
+			"catalog": "okr.objective.alignments.create",
+			"request": {
+				"path": { "objective_id": "objectiveId" },
+				"body": { "to_entity_type": { "const": 2 }, "to_entity_id": "toObjectiveId" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"objectiveId": { "ref": "positiveIntId", "required": true },
+					"toObjectiveId": { "ref": "positiveIntId", "required": true }
+				}
+			},
+			"output": "FeishuOkrAlignmentIdOutputSchema",
+			"cli": {
+				"group": "okr alignment",
+				"name": "create",
+				"argument": "objective-id",
+				"description": "Align an OKR objective to another objective",
+				"examples": [{ "command": "woctl feishu okr alignment create 7342342398472398473 --to 7342342398472398499 --yes" }],
+				"args": [{ "field": "objectiveId", "label": "Objective ID" }],
+				"options": [
+					{ "name": "to", "field": "toObjectiveId", "description": "Target objective ID to align to", "required": true }
+				]
+			}
+		},
+		{
+			"name": "deleteOkrAlignment",
+			"description": "Delete an OKR alignment permanently.",
+			"catalog": "okr.alignments.delete",
+			"riskOverride": {
+				"risk": "high-risk-write",
+				"reason": "Deleting an OKR alignment permanently breaks the alignment link between objectives."
+			},
+			"request": {
+				"path": { "alignment_id": "alignmentId" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": { "alignmentId": { "ref": "positiveIntId", "required": true } }
+			},
+			"output": "FeishuOkrAlignmentIdOutputSchema",
+			"cli": {
+				"group": "okr alignment",
+				"name": "delete",
+				"argument": "alignment-id",
+				"description": "Delete an OKR alignment permanently",
+				"examples": [{ "command": "woctl feishu okr alignment delete 7342342398472398475 --yes --confirm-high-risk" }],
+				"args": [{ "field": "alignmentId", "label": "Alignment ID" }]
+			}
+		},
+		{
+			"name": "listOkrObjectiveIndicators",
+			"description": "List indicators attached to an OKR objective.",
+			"catalog": "okr.objective.indicators.list",
+			"request": {
+				"path": { "objective_id": "objectiveId" },
+				"query": {
+					"user_id_type": { "from": "userIdType", "default": "open_id" },
+					"department_id_type": "departmentIdType"
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"objectiveId": { "ref": "positiveIntId", "required": true },
+					"userIdType": { "ref": "userIdType" },
+					"departmentIdType": { "type": "enum", "values": ["department_id", "open_department_id"] }
+				}
+			},
+			"output": "FeishuOkrIndicatorListOutputSchema",
+			"cli": {
+				"group": "okr objective",
+				"name": "indicators",
+				"argument": "objective-id",
+				"description": "List indicators of an OKR objective",
+				"examples": [{ "command": "woctl feishu okr objective indicators 7342342398472398473" }],
+				"userIdType": true,
+				"args": [{ "field": "objectiveId", "label": "Objective ID" }],
+				"options": [
+					{ "name": "department-id-type", "field": "departmentIdType", "description": "Department ID type: department_id or open_department_id", "parser": "enum", "values": ["department_id", "open_department_id"] }
+				]
+			}
+		},
+		{
+			"name": "listOkrKeyResultIndicators",
+			"description": "List indicators attached to an OKR key result.",
+			"catalog": "okr.key_result.indicators.list",
+			"request": {
+				"path": { "key_result_id": "keyResultId" },
+				"query": {
+					"user_id_type": { "from": "userIdType", "default": "open_id" },
+					"department_id_type": "departmentIdType"
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"keyResultId": { "ref": "positiveIntId", "required": true },
+					"userIdType": { "ref": "userIdType" },
+					"departmentIdType": { "type": "enum", "values": ["department_id", "open_department_id"] }
+				}
+			},
+			"output": "FeishuOkrIndicatorListOutputSchema",
+			"cli": {
+				"group": "okr kr",
+				"name": "indicators",
+				"argument": "key-result-id",
+				"description": "List indicators of an OKR key result",
+				"examples": [{ "command": "woctl feishu okr kr indicators 7342342398472398474" }],
+				"userIdType": true,
+				"args": [{ "field": "keyResultId", "label": "Key Result ID" }],
+				"options": [
+					{ "name": "department-id-type", "field": "departmentIdType", "description": "Department ID type: department_id or open_department_id", "parser": "enum", "values": ["department_id", "open_department_id"] }
+				]
+			}
+		},
+		{
+			"name": "updateOkrIndicator",
+			"description": "Update an OKR indicator.",
+			"catalog": "okr.indicators.patch",
+			"request": {
+				"path": { "indicator_id": "indicatorId" },
+				"query": {
+					"user_id_type": { "from": "userIdType", "default": "open_id" },
+					"department_id_type": "departmentIdType"
+				},
+				"body": {
+					"current_value_calculate_type": "currentValueCalculateType",
+					"status_calculate_type": "statusCalculateType",
+					"start_value": { "from": "startValue", "transform": "parseNumber" },
+					"target_value": { "from": "targetValue", "transform": "parseNumber" },
+					"current_value": { "from": "currentValue", "transform": "parseNumber" },
+					"unit": "unit",
+					"indicator_status": "indicatorStatus"
+				},
+				"response": { "kind": "record", "key": "indicator" }
+			},
+			"input": {
+				"fields": {
+					"indicatorId": { "ref": "positiveIntId", "required": true },
+					"currentValueCalculateType": { "type": "integer", "min": 0, "max": 2 },
+					"statusCalculateType": { "type": "integer", "min": 0, "max": 2 },
+					"startValue": { "ref": "decimalString" },
+					"targetValue": { "ref": "decimalString" },
+					"currentValue": { "ref": "decimalString" },
+					"unit": { "ref": "jsonObject" },
+					"indicatorStatus": { "type": "integer", "min": -1, "max": 2 },
+					"userIdType": { "ref": "userIdType" },
+					"departmentIdType": { "type": "enum", "values": ["department_id", "open_department_id"] }
+				},
+				"checks": [
+					{
+						"ref": "requireAny",
+						"fields": ["currentValueCalculateType", "statusCalculateType", "startValue", "targetValue", "currentValue", "unit", "indicatorStatus"],
+						"message": "Provide at least one indicator field to update"
+					}
+				]
+			},
+			"output": "FeishuOkrIndicatorOutputSchema",
+			"cli": {
+				"group": "okr indicator",
+				"name": "update",
+				"argument": "indicator-id",
+				"description": "Update an OKR indicator",
+				"examples": [{ "command": "woctl feishu okr indicator update 7342342398472398476 --current-value 75 --yes" }],
+				"userIdType": true,
+				"args": [{ "field": "indicatorId", "label": "Indicator ID" }],
+				"options": [
+					{ "name": "current-value", "field": "currentValue", "description": "Current numeric value" },
+					{ "name": "start-value", "field": "startValue", "description": "Start numeric value" },
+					{ "name": "target-value", "field": "targetValue", "description": "Target numeric value" },
+					{ "name": "status", "field": "indicatorStatus", "description": "Indicator status (-1..2)", "parser": "integer", "min": -1, "max": 2 },
+					{ "name": "current-calc-type", "field": "currentValueCalculateType", "description": "Current value calculate type (0..2)", "parser": "integer", "min": 0, "max": 2 },
+					{ "name": "status-calc-type", "field": "statusCalculateType", "description": "Status calculate type (0..2)", "parser": "integer", "min": 0, "max": 2 },
+					{ "name": "unit", "field": "unit", "description": "Unit JSON object, @file or -", "parser": "jsonObject" },
+					{ "name": "department-id-type", "field": "departmentIdType", "description": "Department ID type: department_id or open_department_id", "parser": "enum", "values": ["department_id", "open_department_id"] }
+				],
+				"checks": [
+					{
+						"ref": "requireAny",
+						"options": ["current-value", "start-value", "target-value", "status", "current-calc-type", "status-calc-type", "unit"],
+						"message": "Provide at least one indicator field to update"
+					}
+				]
+			}
+		},
+		{
+			"name": "listOkrObjectiveProgresses",
+			"description": "List progress records for an OKR objective.",
+			"endpoint": {
+				"method": "GET",
+				"path": "okr/v2/objectives/{objective_id}/progresses",
+				"risk": "read",
+				"identities": ["tenant", "user"],
+				"scopes": [["okr:okr.progress:readonly"]]
+			},
+			"request": {
+				"path": { "objective_id": "objectiveId" },
+				"query": {
+					"page_size": "pageSize",
+					"page_token": "pageToken",
+					"user_id_type": { "from": "userIdType", "default": "open_id" },
+					"department_id_type": "departmentIdType"
+				},
+				"response": { "kind": "page" }
+			},
+			"input": {
+				"fields": {
+					"objectiveId": { "ref": "positiveIntId", "required": true },
+					"pageSize": { "type": "pageSize", "max": 100 },
+					"pageToken": { "ref": "pageToken" },
+					"userIdType": { "ref": "userIdType" },
+					"departmentIdType": { "type": "enum", "values": ["department_id", "open_department_id"] }
+				}
+			},
+			"output": "FeishuOkrProgressPageOutputSchema",
+			"cli": {
+				"group": "okr progress",
+				"name": "list-objective",
+				"argument": "objective-id",
+				"description": "List progress records for an OKR objective",
+				"examples": [{ "command": "woctl feishu okr progress list-objective 7342342398472398473" }],
+				"table": "okrProgresses",
+				"userIdType": true,
+				"pagination": { "maxPageSize": 100 },
+				"args": [{ "field": "objectiveId", "label": "Objective ID" }],
+				"options": [
+					{ "name": "department-id-type", "field": "departmentIdType", "description": "Department ID type: department_id or open_department_id", "parser": "enum", "values": ["department_id", "open_department_id"] }
+				]
+			}
+		},
+		{
+			"name": "listOkrKeyResultProgresses",
+			"description": "List progress records for an OKR key result.",
+			"endpoint": {
+				"method": "GET",
+				"path": "okr/v2/key_results/{key_result_id}/progresses",
+				"risk": "read",
+				"identities": ["tenant", "user"],
+				"scopes": [["okr:okr.progress:readonly"]]
+			},
+			"request": {
+				"path": { "key_result_id": "keyResultId" },
+				"query": {
+					"page_size": "pageSize",
+					"page_token": "pageToken",
+					"user_id_type": { "from": "userIdType", "default": "open_id" },
+					"department_id_type": "departmentIdType"
+				},
+				"response": { "kind": "page" }
+			},
+			"input": {
+				"fields": {
+					"keyResultId": { "ref": "positiveIntId", "required": true },
+					"pageSize": { "type": "pageSize", "max": 100 },
+					"pageToken": { "ref": "pageToken" },
+					"userIdType": { "ref": "userIdType" },
+					"departmentIdType": { "type": "enum", "values": ["department_id", "open_department_id"] }
+				}
+			},
+			"output": "FeishuOkrProgressPageOutputSchema",
+			"cli": {
+				"group": "okr progress",
+				"name": "list-kr",
+				"argument": "key-result-id",
+				"description": "List progress records for an OKR key result",
+				"examples": [{ "command": "woctl feishu okr progress list-kr 7342342398472398474" }],
+				"table": "okrProgresses",
+				"userIdType": true,
+				"pagination": { "maxPageSize": 100 },
+				"args": [{ "field": "keyResultId", "label": "Key Result ID" }],
+				"options": [
+					{ "name": "department-id-type", "field": "departmentIdType", "description": "Department ID type: department_id or open_department_id", "parser": "enum", "values": ["department_id", "open_department_id"] }
+				]
+			}
+		},
+		{
+			"name": "getOkrProgress",
+			"description": "Get an OKR progress record by ID.",
+			"endpoint": {
+				"method": "GET",
+				"path": "okr/v1/progress_records/{progress_id}",
+				"risk": "read",
+				"identities": ["tenant", "user"],
+				"scopes": [["okr:okr.progress:readonly"]]
+			},
+			"request": {
+				"path": { "progress_id": "progressId" },
+				"query": { "user_id_type": { "from": "userIdType", "default": "open_id" } },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"progressId": { "ref": "positiveIntId", "required": true },
+					"userIdType": { "ref": "userIdType" }
+				}
+			},
+			"output": "FeishuOkrProgressRecordOutputSchema",
+			"cli": {
+				"group": "okr progress",
+				"name": "get",
+				"argument": "progress-id",
+				"description": "Get an OKR progress record by ID",
+				"examples": [{ "command": "woctl feishu okr progress get 7342342398472398477" }],
+				"userIdType": true,
+				"args": [{ "field": "progressId", "label": "Progress ID" }]
+			}
+		},
+		{
+			"name": "createOkrProgress",
+			"description": "Create an OKR progress record.",
+			"endpoint": {
+				"method": "POST",
+				"path": "okr/v1/progress_records",
+				"risk": "write",
+				"identities": ["tenant", "user"],
+				"scopes": [["okr:okr.progress:writeonly"]]
+			},
+			"request": {
+				"query": { "user_id_type": { "from": "userIdType", "default": "open_id" } },
+				"body": {
+					"target_id": "targetId",
+					"target_type": { "from": "targetType", "transform": "okrTargetTypeCode" },
+					"content": { "from": "content", "transform": "okrProgressV1Content" },
+					"source_title": { "from": "sourceTitle", "default": "created by woctl" },
+					"source_url": "sourceUrl",
+					"progress_rate": { "fromFields": ["progressPercent", "progressStatus"], "transform": "okrProgressRate", "omitEmpty": true }
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"targetId": { "ref": "positiveIntId", "required": true },
+					"targetType": { "type": "string", "regex": "^(?:objective|key_result)$", "regexMessage": "must be objective or key_result", "required": true },
+					"content": { "type": "string", "min": 1, "max": 16384, "required": true },
+					"sourceTitle": { "type": "string", "trim": true, "min": 1, "max": 256 },
+					"sourceUrl": { "type": "string", "trim": true, "min": 1, "max": 1024 },
+					"progressPercent": { "ref": "decimalString" },
+					"progressStatus": { "type": "enum", "values": ["normal", "overdue", "done"] },
+					"userIdType": { "ref": "userIdType" }
+				},
+				"checks": [
+					{ "ref": "requireWhen", "field": "progressStatus", "needs": "progressPercent", "message": "progressStatus requires progressPercent" }
+				]
+			},
+			"output": "FeishuOkrProgressRecordOutputSchema",
+			"cli": {
+				"group": "okr progress",
+				"name": "create",
+				"description": "Create an OKR progress record",
+				"examples": [{ "command": "woctl feishu okr progress create --target-type objective --target-id 7342342398472398473 --content \"Milestone reached\" --percent 60 --status normal --yes" }],
+				"userIdType": true,
+				"options": [
+					{ "name": "target-id", "field": "targetId", "description": "Target objective or key result ID", "required": true },
+					{ "name": "target-type", "field": "targetType", "description": "Target type: objective or key_result", "required": true },
+					{ "name": "content", "field": "content", "description": "Progress content (plain text or ContentBlockV1 JSON, @file or -)", "parser": "textOrFile", "required": true },
+					{ "name": "percent", "field": "progressPercent", "description": "Progress percentage" },
+					{ "name": "status", "field": "progressStatus", "description": "Progress status: normal, overdue or done (requires --percent)", "parser": "enum", "values": ["normal", "overdue", "done"] },
+					{ "name": "source-title", "field": "sourceTitle", "description": "Source title shown in Feishu" },
+					{ "name": "source-url", "field": "sourceUrl", "description": "Source URL shown in Feishu" }
+				],
+				"checks": [
+					{ "ref": "requireWhen", "option": "status", "needs": "percent" }
+				]
+			}
+		},
+		{
+			"name": "updateOkrProgress",
+			"description": "Update an OKR progress record.",
+			"endpoint": {
+				"method": "PUT",
+				"path": "okr/v1/progress_records/{progress_id}",
+				"risk": "write",
+				"identities": ["tenant", "user"],
+				"scopes": [["okr:okr.progress:writeonly"]]
+			},
+			"request": {
+				"path": { "progress_id": "progressId" },
+				"query": { "user_id_type": { "from": "userIdType", "default": "open_id" } },
+				"body": {
+					"content": { "from": "content", "transform": "okrProgressV1Content" },
+					"progress_rate": { "fromFields": ["progressPercent", "progressStatus"], "transform": "okrProgressRate", "omitEmpty": true }
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"progressId": { "ref": "positiveIntId", "required": true },
+					"content": { "type": "string", "min": 1, "max": 16384, "required": true },
+					"progressPercent": { "ref": "decimalString" },
+					"progressStatus": { "type": "enum", "values": ["normal", "overdue", "done"] },
+					"userIdType": { "ref": "userIdType" }
+				},
+				"checks": [
+					{ "ref": "requireWhen", "field": "progressStatus", "needs": "progressPercent", "message": "progressStatus requires progressPercent" }
+				]
+			},
+			"output": "FeishuOkrProgressRecordOutputSchema",
+			"cli": {
+				"group": "okr progress",
+				"name": "update",
+				"argument": "progress-id",
+				"description": "Update an OKR progress record",
+				"examples": [{ "command": "woctl feishu okr progress update 7342342398472398477 --content \"Updated\" --percent 80 --yes" }],
+				"userIdType": true,
+				"args": [{ "field": "progressId", "label": "Progress ID" }],
+				"options": [
+					{ "name": "content", "field": "content", "description": "Progress content (plain text or ContentBlockV1 JSON, @file or -)", "parser": "textOrFile", "required": true },
+					{ "name": "percent", "field": "progressPercent", "description": "Progress percentage" },
+					{ "name": "status", "field": "progressStatus", "description": "Progress status: normal, overdue or done (requires --percent)", "parser": "enum", "values": ["normal", "overdue", "done"] }
+				],
+				"checks": [
+					{ "ref": "requireWhen", "option": "status", "needs": "percent" }
+				]
+			}
+		},
+		{
+			"name": "deleteOkrProgress",
+			"description": "Delete an OKR progress record permanently.",
+			"endpoint": {
+				"method": "DELETE",
+				"path": "okr/v1/progress_records/{progress_id}",
+				"risk": "high-risk-write",
+				"identities": ["tenant", "user"],
+				"scopes": [["okr:okr.progress:delete"]]
+			},
+			"request": {
+				"path": { "progress_id": "progressId" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": { "progressId": { "ref": "positiveIntId", "required": true } }
+			},
+			"output": "FeishuOkrEmptyOutputSchema",
+			"cli": {
+				"group": "okr progress",
+				"name": "delete",
+				"argument": "progress-id",
+				"description": "Delete an OKR progress record permanently",
+				"examples": [{ "command": "woctl feishu okr progress delete 7342342398472398477 --yes --confirm-high-risk" }],
+				"args": [{ "field": "progressId", "label": "Progress ID" }]
+			}
+		},
+		{
+			"name": "listOkrComments",
+			"description": "List comments attached to an OKR entity.",
+			"endpoint": {
+				"method": "GET",
+				"path": "okr/v2/comments",
+				"risk": "read",
+				"identities": ["tenant", "user"],
+				"scopes": [["okr:okr.comment.readonly"]]
+			},
+			"request": {
+				"query": {
+					"target_type": "targetType",
+					"target_id": "targetId",
+					"page_size": "pageSize",
+					"page_token": "pageToken",
+					"user_id_type": { "from": "userIdType", "default": "open_id" }
+				},
+				"response": { "kind": "page" }
+			},
+			"input": {
+				"fields": {
+					"targetType": { "type": "string", "regex": "^(?:cycle|progress|objective|key_result)$", "regexMessage": "must be cycle, progress, objective or key_result", "required": true },
+					"targetId": { "ref": "positiveIntId", "required": true },
+					"pageSize": { "type": "pageSize", "max": 100 },
+					"pageToken": { "ref": "pageToken" },
+					"userIdType": { "ref": "userIdType" }
+				}
+			},
+			"output": "FeishuOkrCommentPageOutputSchema",
+			"cli": {
+				"group": "okr comment",
+				"name": "list",
+				"description": "List comments attached to an OKR entity",
+				"examples": [{ "command": "woctl feishu okr comment list --target-type objective --target-id 7342342398472398473" }],
+				"table": "okrComments",
+				"userIdType": true,
+				"pagination": { "maxPageSize": 100 },
+				"options": [
+					{ "name": "target-type", "field": "targetType", "description": "Target type: cycle, progress, objective or key_result", "required": true },
+					{ "name": "target-id", "field": "targetId", "description": "Target entity ID", "required": true }
+				]
+			}
+		},
+		{
+			"name": "getOkrComment",
+			"description": "Get an OKR comment by ID.",
+			"endpoint": {
+				"method": "GET",
+				"path": "okr/v2/comments/{comment_id}",
+				"risk": "read",
+				"identities": ["tenant", "user"],
+				"scopes": [["okr:okr.comment.readonly"]]
+			},
+			"request": {
+				"path": { "comment_id": "commentId" },
+				"query": { "user_id_type": { "from": "userIdType", "default": "open_id" } },
+				"response": { "kind": "record", "key": "comment" }
+			},
+			"input": {
+				"fields": {
+					"commentId": { "ref": "positiveIntId", "required": true },
+					"userIdType": { "ref": "userIdType" }
+				}
+			},
+			"output": "FeishuOkrCommentOutputSchema",
+			"cli": {
+				"group": "okr comment",
+				"name": "get",
+				"argument": "comment-id",
+				"description": "Get an OKR comment by ID",
+				"examples": [{ "command": "woctl feishu okr comment get 7342342398472398478" }],
+				"table": "okrComment",
+				"userIdType": true,
+				"args": [{ "field": "commentId", "label": "Comment ID" }]
+			}
+		},
+		{
+			"name": "createOkrComment",
+			"description": "Create or reply to an OKR comment as the user.",
+			"endpoint": {
+				"method": "POST",
+				"path": "okr/v2/comments",
+				"risk": "write",
+				"identities": ["user"],
+				"scopes": [["okr:okr.comment.writeonly"]]
+			},
+			"request": {
+				"query": { "user_id_type": { "from": "userIdType", "default": "open_id" } },
+				"body": {
+					"target": { "object": { "target_type": "targetType", "target_id": "targetId" } },
+					"content": { "from": "content", "transform": "okrContentBlock" },
+					"selected_text": "selectedText",
+					"ref_comment_id": "refCommentId"
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"targetType": { "type": "string", "regex": "^(?:cycle|progress|objective|key_result)$", "regexMessage": "must be cycle, progress, objective or key_result", "required": true },
+					"targetId": { "ref": "positiveIntId", "required": true },
+					"content": { "type": "string", "min": 1, "max": 16384, "required": true },
+					"selectedText": { "type": "string", "min": 1, "max": 2000 },
+					"refCommentId": { "ref": "positiveIntId" },
+					"userIdType": { "ref": "userIdType" }
+				}
+			},
+			"output": "FeishuOkrCreateCommentOutputSchema",
+			"cli": {
+				"group": "okr comment",
+				"name": "create",
+				"description": "Create or reply to an OKR comment (requires --as user)",
+				"examples": [{ "command": "woctl feishu --as user okr comment create --target-type cycle --target-id 7342342398472398471 --content \"Looks good\" --yes" }],
+				"userIdType": true,
+				"options": [
+					{ "name": "target-type", "field": "targetType", "description": "Target type: cycle, progress, objective or key_result", "required": true },
+					{ "name": "target-id", "field": "targetId", "description": "Target entity ID", "required": true },
+					{ "name": "content", "field": "content", "description": "Comment content (plain text or ContentBlock JSON, @file or -)", "parser": "textOrFile", "required": true },
+					{ "name": "selected-text", "field": "selectedText", "description": "Selected text for objective/key_result inline comments" },
+					{ "name": "ref-comment-id", "field": "refCommentId", "description": "Parent comment ID to reply to" }
+				]
+			}
+		},
+		{
+			"name": "updateOkrComment",
+			"description": "Update an OKR comment as the user.",
+			"endpoint": {
+				"method": "PATCH",
+				"path": "okr/v2/comments/{comment_id}",
+				"risk": "write",
+				"identities": ["user"],
+				"scopes": [["okr:okr.comment.writeonly"]]
+			},
+			"request": {
+				"path": { "comment_id": "commentId" },
+				"query": { "user_id_type": { "from": "userIdType", "default": "open_id" } },
+				"body": { "content": { "from": "content", "transform": "okrContentBlock" } },
+				"response": { "kind": "record", "key": "comment" }
+			},
+			"input": {
+				"fields": {
+					"commentId": { "ref": "positiveIntId", "required": true },
+					"content": { "type": "string", "min": 1, "max": 16384, "required": true },
+					"userIdType": { "ref": "userIdType" }
+				}
+			},
+			"output": "FeishuOkrCommentOutputSchema",
+			"cli": {
+				"group": "okr comment",
+				"name": "update",
+				"argument": "comment-id",
+				"description": "Update an OKR comment (requires --as user)",
+				"examples": [{ "command": "woctl feishu --as user okr comment update 7342342398472398478 --content \"Revised\" --yes" }],
+				"table": "okrComment",
+				"userIdType": true,
+				"args": [{ "field": "commentId", "label": "Comment ID" }],
+				"options": [
+					{ "name": "content", "field": "content", "description": "New comment content (plain text or ContentBlock JSON, @file or -)", "parser": "textOrFile", "required": true }
+				]
+			}
+		},
+		{
+			"name": "solveOkrComment",
+			"description": "Solve an OKR comment thread as the user.",
+			"endpoint": {
+				"method": "POST",
+				"path": "okr/v2/comments/{comment_id}/solve",
+				"risk": "write",
+				"identities": ["user"],
+				"scopes": [["okr:okr.comment.writeonly"]]
+			},
+			"request": {
+				"path": { "comment_id": "commentId" },
+				"query": { "user_id_type": { "from": "userIdType", "default": "open_id" } },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"commentId": { "ref": "positiveIntId", "required": true },
+					"userIdType": { "ref": "userIdType" }
+				}
+			},
+			"output": "FeishuOkrAffectedCommentsOutputSchema",
+			"cli": {
+				"group": "okr comment",
+				"name": "solve",
+				"argument": "comment-id",
+				"description": "Solve an OKR comment thread (requires --as user)",
+				"examples": [{ "command": "woctl feishu --as user okr comment solve 7342342398472398478 --yes" }],
+				"userIdType": true,
+				"args": [{ "field": "commentId", "label": "Comment ID" }]
+			}
+		},
+		{
+			"name": "reopenOkrComment",
+			"description": "Reopen a solved OKR comment thread as the user.",
+			"endpoint": {
+				"method": "POST",
+				"path": "okr/v2/comments/{comment_id}/reopen",
+				"risk": "write",
+				"identities": ["user"],
+				"scopes": [["okr:okr.comment.writeonly"]]
+			},
+			"request": {
+				"path": { "comment_id": "commentId" },
+				"query": { "user_id_type": { "from": "userIdType", "default": "open_id" } },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"commentId": { "ref": "positiveIntId", "required": true },
+					"userIdType": { "ref": "userIdType" }
+				}
+			},
+			"output": "FeishuOkrAffectedCommentsOutputSchema",
+			"cli": {
+				"group": "okr comment",
+				"name": "reopen",
+				"argument": "comment-id",
+				"description": "Reopen an OKR comment thread (requires --as user)",
+				"examples": [{ "command": "woctl feishu --as user okr comment reopen 7342342398472398478 --yes" }],
+				"userIdType": true,
+				"args": [{ "field": "commentId", "label": "Comment ID" }]
+			}
+		},
+		{
+			"name": "deleteOkrComment",
+			"description": "Delete an OKR comment permanently as the user.",
+			"endpoint": {
+				"method": "DELETE",
+				"path": "okr/v2/comments/{comment_id}",
+				"risk": "high-risk-write",
+				"identities": ["user"],
+				"scopes": [["okr:okr.comment.delete"]]
+			},
+			"request": {
+				"path": { "comment_id": "commentId" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": { "commentId": { "ref": "positiveIntId", "required": true } }
+			},
+			"output": "FeishuOkrEmptyOutputSchema",
+			"cli": {
+				"group": "okr comment",
+				"name": "delete",
+				"argument": "comment-id",
+				"description": "Delete an OKR comment permanently (requires --as user)",
+				"examples": [{ "command": "woctl feishu --as user okr comment delete 7342342398472398478 --yes --confirm-high-risk" }],
+				"args": [{ "field": "commentId", "label": "Comment ID" }]
+			}
+		}
+	]
+}

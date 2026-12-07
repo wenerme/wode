@@ -1,0 +1,212 @@
+{
+	"domain": "issue",
+	"description": "Linear issues: list, get, create, and update.",
+	"operations": [
+		{
+			"name": "listIssue",
+			"description": "List issues with cursor pagination, field filters, text search and nested GraphQL filters.",
+			"risk": "read",
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearIssues",
+				"rootField": "issues",
+				"variables": {
+					"first": "Int!",
+					"after": "String",
+					"includeArchived": "Boolean!",
+					"filter": "IssueFilter"
+				},
+				"args": {
+					"first": "$first",
+					"after": "$after",
+					"includeArchived": "$includeArchived",
+					"filter": "$filter"
+				},
+				"extraArgs": {
+					"orderBy": "updatedAt"
+				},
+				"selection": "nodes { ...issue } pageInfo { hasNextPage endCursor }",
+				"unwrap": { "path": "issues" },
+				"variablesBuilder": "issueList"
+			},
+			"input": { "ref": "listIssue", "defaultPage": true },
+			"output": "LinearIssueConnectionSchema",
+			"cli": {
+				"group": "issue",
+				"name": "list",
+				"aliases": ["ls"],
+				"description": "List issues",
+				"table": "issues",
+				"pagination": true,
+				"includeArchived": true,
+				"options": [
+					{ "name": "team", "field": "teamId", "description": "Team ID" },
+					{ "name": "query", "field": "query", "description": "Filter by name or text" },
+					{ "name": "assignee", "field": "assigneeId", "description": "Assignee ID" },
+					{ "name": "project", "field": "projectId", "description": "Project ID" },
+					{ "name": "state", "field": "stateId", "description": "Workflow state ID" },
+					{ "name": "updated-after", "field": "updatedAfter", "description": "Only issues updated after ISO timestamp" },
+					{
+						"name": "filter",
+						"field": "filter",
+						"description": "Linear IssueFilter JSON or @file",
+						"parser": "jsonObject",
+						"label": "Linear issue filter"
+					}
+				]
+			}
+		},
+		{
+			"name": "getIssue",
+			"description": "Get an issue by ID or identifier.",
+			"risk": "read",
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearIssue",
+				"rootField": "issue",
+				"variables": { "id": "String!" },
+				"args": { "id": "$id" },
+				"selection": "...issue",
+				"unwrap": { "path": "issue" },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "getIssue" },
+			"output": "LinearIssueSchema",
+			"cli": {
+				"group": "issue",
+				"name": "get",
+				"description": "Get one issue",
+				"argument": "id",
+				"table": "issue",
+				"args": [{ "field": "id", "label": "Issue ID", "required": true }]
+			}
+		},
+		{
+			"name": "createIssue",
+			"description": "Create an issue; requires a writable service.",
+			"risk": "write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearIssueCreate",
+				"rootField": "issueCreate",
+				"variables": { "input": "IssueCreateInput!" },
+				"args": { "input": "$input" },
+				"selection": "success issue { ...issue }",
+				"unwrap": { "path": "issueCreate.issue", "requireSuccess": true },
+				"variablesBuilder": "mutationInput"
+			},
+			"input": { "ref": "createIssue" },
+			"output": "LinearIssueSchema",
+			"cli": {
+				"group": "issue",
+				"name": "create",
+				"description": "Create an issue",
+				"argument": "title",
+				"table": "issue",
+				"args": [{ "field": "title", "label": "Issue title", "required": true }],
+				"options": [
+					{ "name": "team", "field": "teamId", "description": "Team ID, key, or name", "parser": "teamWithDefault" },
+					{
+						"name": "description",
+						"field": "description",
+						"description": "Issue description or @file",
+						"parser": "textOrFile",
+						"label": "Linear issue description"
+					},
+					{ "name": "state", "field": "stateId", "description": "Workflow state ID or name" },
+					{ "name": "assignee", "field": "assigneeId", "description": "Assignee ID, @me, email, or name" },
+					{ "name": "project", "field": "projectId", "description": "Project ID, slugId, or name" },
+					{ "name": "parent", "field": "parentId", "description": "Parent issue ID, identifier, or Linear URL" },
+					{ "name": "cycle", "field": "cycleId", "description": "Cycle ID" },
+					{ "name": "milestone", "field": "projectMilestoneId", "description": "Project milestone ID" },
+					{ "name": "priority", "field": "priority", "description": "Priority 0..4", "parser": "integer", "min": 0, "max": 4 },
+					{ "name": "estimate", "field": "estimate", "description": "Complexity estimate (non-negative integer)", "parser": "integer", "min": 0 },
+					{ "name": "due-date", "field": "dueDate", "description": "Due date YYYY-MM-DD" },
+					{ "name": "label", "field": "labelIds", "description": "Label ID or name; repeatable or comma-separated", "repeatable": true }
+				]
+			}
+		},
+		{
+			"name": "updateIssue",
+			"description": "Update issue fields; requires a writable service and at least one change.",
+			"risk": "write",
+			"destructiveHint": true,
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearIssueUpdate",
+				"rootField": "issueUpdate",
+				"variables": { "id": "String!", "input": "IssueUpdateInput!" },
+				"args": { "id": "$id", "input": "$input" },
+				"selection": "success issue { ...issue }",
+				"unwrap": { "path": "issueUpdate.issue", "requireSuccess": true },
+				"variablesBuilder": "updateById"
+			},
+			"input": { "ref": "updateIssue", "requireChangeExcluding": ["id", "dryRun"] },
+			"output": "LinearIssueSchema",
+			"cli": {
+				"group": "issue",
+				"name": "update",
+				"description": "Update an issue",
+				"argument": "id",
+				"table": "issue",
+				"args": [{ "field": "id", "label": "Issue ID", "required": true }],
+				"options": [
+					{
+						"name": "description",
+						"field": "description",
+						"description": "Issue description or @file",
+						"parser": "textOrFile",
+						"label": "Linear issue description"
+					},
+					{ "name": "state", "field": "stateId", "description": "Workflow state ID or name" },
+					{
+						"name": "assignee",
+						"field": "assigneeId",
+						"description": "Assignee ID, @me, email, or name",
+						"clearOption": "clear-assignee",
+						"clearDescription": "Clear assignee"
+					},
+					{
+						"name": "project",
+						"field": "projectId",
+						"description": "Project ID, slugId, or name",
+						"clearOption": "clear-project",
+						"clearDescription": "Clear project"
+					},
+					{
+						"name": "parent",
+						"field": "parentId",
+						"description": "Parent issue ID, identifier, or Linear URL",
+						"clearOption": "clear-parent",
+						"clearDescription": "Clear parent issue"
+					},
+					{
+						"name": "cycle",
+						"field": "cycleId",
+						"description": "Cycle ID",
+						"clearOption": "clear-cycle",
+						"clearDescription": "Clear cycle"
+					},
+					{
+						"name": "milestone",
+						"field": "projectMilestoneId",
+						"description": "Project milestone ID",
+						"clearOption": "clear-milestone",
+						"clearDescription": "Clear project milestone"
+					},
+					{ "name": "priority", "field": "priority", "description": "Priority 0..4", "parser": "integer", "min": 0, "max": 4 },
+					{ "name": "estimate", "field": "estimate", "description": "Complexity estimate (non-negative integer)", "parser": "integer", "min": 0 },
+					{
+						"name": "due-date",
+						"field": "dueDate",
+						"description": "Due date YYYY-MM-DD",
+						"clearOption": "clear-due-date",
+						"clearDescription": "Clear due date"
+					},
+					{ "name": "label", "field": "labelIds", "description": "Label ID or name; repeatable or comma-separated", "repeatable": true },
+					{ "name": "title", "field": "title", "description": "Issue title" }
+				]
+			}
+		}
+	]
+}

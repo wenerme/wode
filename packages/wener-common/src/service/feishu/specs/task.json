@@ -1,0 +1,1298 @@
+{
+	"domain": "task",
+	"className": "FeishuTaskApi",
+	"clientProperty": "task",
+	"description": "Task v2: tasks, their members, reminders, comments and tasklists. Every call sends user_id_type (default open_id) except deletes and search.",
+	"defaultQuery": {
+		"user_id_type": { "from": "userIdType", "default": "open_id" }
+	},
+	"userScopes": [
+		{ "scope": "task:comment:write", "reason": "Task comments (lark-cli task +comment); also reads comments." },
+		{ "scope": "task:tasklist:read", "reason": "Tasklists read and search (live 2026-11-28)." },
+		{ "scope": "task:tasklist:write", "reason": "Tasklists create, delete and member changes." }
+	],
+	"outputs": {
+		"FeishuTaskSchema": {
+			"fields": { "guid": "string", "summary": "string" }
+		},
+		"FeishuTaskOutputSchema": {
+			"fields": { "task": { "ref": "FeishuTaskSchema" } }
+		},
+		"FeishuTaskPageOutputSchema": {
+			"pageOf": "FeishuTaskSchema"
+		},
+		"FeishuTaskSearchHitSchema": {
+			"fields": { "id": "string", "display_info": "string", "meta_data": "object" }
+		},
+		"FeishuTaskSearchOutputSchema": {
+			"pageOf": "FeishuTaskSearchHitSchema"
+		},
+		"FeishuTasklistSchema": {
+			"fields": { "guid": "string", "name": "string" }
+		},
+		"FeishuTasklistOutputSchema": {
+			"fields": { "tasklist": { "ref": "FeishuTasklistSchema" } }
+		},
+		"FeishuTasklistPageOutputSchema": {
+			"pageOf": "FeishuTasklistSchema"
+		},
+		"FeishuTaskCommentSchema": {
+			"fields": { "id": "string", "content": "string" }
+		},
+		"FeishuCreateTaskCommentOutputSchema": {
+			"fields": { "comment": { "ref": "FeishuTaskCommentSchema" } }
+		},
+		"FeishuListTaskCommentsOutputSchema": {
+			"pageOf": "FeishuTaskCommentSchema"
+		},
+		"FeishuTaskDeleteOutputSchema": {
+			"fields": {}
+		},
+		"FeishuSetTaskAncestorOutputSchema": {
+			"fields": {}
+		}
+	},
+	"customCommands": ["taskComplete", "taskReopen"],
+	"cliOrder": [
+		"listTasks",
+		"getTask",
+		"createTask",
+		"updateTask",
+		"custom:taskComplete",
+		"custom:taskReopen",
+		"deleteTask",
+		"searchTasks",
+		"listRelatedTasks",
+		"setTaskAncestor",
+		"addTaskMembers",
+		"removeTaskMembers",
+		"createTaskComment",
+		"listTaskComments",
+		"addTaskReminder",
+		"removeTaskReminders",
+		"listTasklists",
+		"getTasklist",
+		"createTasklist",
+		"deleteTasklist",
+		"listTasklistTasks",
+		"searchTasklists",
+		"addTaskToTasklist",
+		"removeTaskFromTasklist",
+		"addTasklistMembers",
+		"removeTasklistMembers"
+	],
+	"operations": [
+		{
+			"name": "createTask",
+			"description": "Create a task, optionally with assignees, followers, times and a tasklist.",
+			"catalog": "task.tasks.create",
+			"request": {
+				"body": {
+					"summary": "summary",
+					"description": "description",
+					"due": { "from": "due", "transform": "taskTime" },
+					"start": { "from": "start", "transform": "taskTime" },
+					"members": { "fromFields": ["assignees", "followers"], "transform": "taskMembers", "omitEmpty": true },
+					"tasklists": { "fromFields": ["tasklistGuid", "sectionGuid"], "transform": "singleTasklist", "omitEmpty": true },
+					"is_milestone": "isMilestone",
+					"client_token": "clientToken"
+				},
+				"response": { "kind": "record", "key": "task" }
+			},
+			"input": {
+				"fields": {
+					"summary": { "type": "string", "trim": true, "min": 1, "max": 3000, "required": true },
+					"description": { "type": "string", "min": 1, "max": 3000 },
+					"due": { "ref": "taskTime" },
+					"start": { "ref": "taskTime" },
+					"assignees": { "ref": "taskMemberIds" },
+					"followers": { "ref": "taskMemberIds" },
+					"tasklistGuid": { "ref": "tasklistGuid" },
+					"sectionGuid": { "ref": "sectionGuid" },
+					"isMilestone": { "type": "boolean" },
+					"clientToken": { "ref": "clientToken" },
+					"userIdType": { "ref": "userIdType" }
+				},
+				"checks": [
+					{ "ref": "requireWhen", "field": "sectionGuid", "needs": "tasklistGuid", "message": "needs tasklistGuid" },
+					{ "ref": "taskMemberLimit" }
+				]
+			},
+			"output": "FeishuTaskOutputSchema",
+			"cli": {
+				"group": "task",
+				"name": "create",
+				"description": "Create a task, optionally with assignees, followers, due and start times and a tasklist",
+				"examples": [
+					{ "command": "woctl feishu --as user task create --summary \"Review\" --due 2026-12-01 --yes" },
+					{
+						"command": "woctl feishu task create --summary \"Ship\" --assignee ou_xxx --due 2026-12-01T18:00:00+08:00 --tasklist <guid> --yes"
+					}
+				],
+				"table": "task",
+				"userIdType": true,
+				"options": [
+					{ "name": "summary", "field": "summary", "description": "Task title, at most 3000 characters", "required": true },
+					{
+						"name": "description",
+						"field": "description",
+						"description": "Task description: text, @file or - for stdin; at most 3000 characters",
+						"parser": "textOrFile",
+						"label": "Feishu task description",
+						"maxBytes": 16384
+					},
+					{
+						"name": "due",
+						"field": "due",
+						"description": "Due time: epoch seconds (10 digits) or milliseconds (13 digits), an RFC 3339 date-time with a UTC offset, or YYYY-MM-DD for all day",
+						"parser": "taskTime"
+					},
+					{
+						"name": "start",
+						"field": "start",
+						"description": "Start time, in the same form; all-day like --due",
+						"parser": "taskTime"
+					},
+					{
+						"name": "assignee",
+						"field": "assignees",
+						"description": "Assignee: a user in --user-id-type, or an app by cli_ app ID; repeat for each",
+						"repeatable": true
+					},
+					{
+						"name": "follower",
+						"field": "followers",
+						"description": "Follower: a user in --user-id-type, or an app by cli_ app ID; repeat for each",
+						"repeatable": true
+					},
+					{
+						"name": "tasklist",
+						"field": "tasklistGuid",
+						"description": "Put the task into this tasklist (GUID or applink)",
+						"parser": "taskGuid",
+						"label": "Tasklist GUID"
+					},
+					{ "name": "section", "field": "sectionGuid", "description": "With --tasklist: the section GUID" },
+					{
+						"name": "milestone",
+						"field": "isMilestone",
+						"type": "boolean",
+						"description": "Mark the task as a milestone"
+					},
+					{
+						"name": "idempotency-key",
+						"field": "clientToken",
+						"description": "Client token: a repeated request with it is applied once"
+					}
+				],
+				"checks": [{ "ref": "requireWhen", "option": "section", "needs": "tasklist" }]
+			}
+		},
+		{
+			"name": "getTask",
+			"description": "Get a task by GUID.",
+			"catalog": "task.tasks.get",
+			"request": {
+				"path": { "task_guid": "taskGuid" },
+				"response": { "kind": "record", "key": "task" }
+			},
+			"input": {
+				"fields": {
+					"taskGuid": { "ref": "taskGuid", "required": true },
+					"userIdType": { "ref": "userIdType" }
+				}
+			},
+			"output": "FeishuTaskOutputSchema",
+			"cli": {
+				"group": "task",
+				"name": "get",
+				"argument": "task-guid",
+				"description": "Get a task by GUID or applink",
+				"examples": [{ "command": "woctl feishu task get 8f0e2c4a-0000-0000-0000-000000000000 --json" }],
+				"table": "task",
+				"userIdType": true,
+				"args": [{ "field": "taskGuid", "label": "Task GUID", "parser": "taskGuid" }]
+			}
+		},
+		{
+			"name": "updateTask",
+			"description": "Update named task fields (clear empties due, start or description); completed true completes the task now (a completed task gets the new time), false reopens it.",
+			"catalog": "task.tasks.patch",
+			"request": {
+				"path": { "task_guid": "taskGuid" },
+				"body": "raw",
+				"response": { "kind": "record", "key": "task" }
+			},
+			"input": {
+				"fields": {
+					"taskGuid": { "ref": "taskGuid", "required": true },
+					"summary": { "type": "string", "trim": true, "min": 1, "max": 3000 },
+					"description": { "type": "string", "min": 1, "max": 3000 },
+					"due": { "ref": "taskTime" },
+					"start": { "ref": "taskTime" },
+					"completed": { "type": "boolean" },
+					"isMilestone": { "type": "boolean" },
+					"clear": { "type": "stringArray", "itemEnum": ["due", "start", "description"], "min": 1, "max": 3 },
+					"userIdType": { "ref": "userIdType" }
+				},
+				"checks": [
+					{
+						"ref": "requireAny",
+						"fields": ["summary", "description", "due", "start", "completed", "isMilestone", "clear"],
+						"message": "Provide at least one field to update"
+					},
+					{
+						"ref": "noConflictWithArray",
+						"arrayField": "clear",
+						"message": "must not name a field that is also set"
+					}
+				]
+			},
+			"output": "FeishuTaskOutputSchema",
+			"handler": "custom",
+			"cli": {
+				"group": "task",
+				"name": "update",
+				"argument": "task-guid",
+				"description": "Change the given task fields; --clear empties due, start or description",
+				"examples": [
+					{ "command": "woctl feishu task update <guid> --summary \"Review v2\" --due 2026-12-02 --yes" },
+					{ "command": "woctl feishu task update <guid> --clear due --yes" }
+				],
+				"table": "task",
+				"userIdType": true,
+				"args": [{ "field": "taskGuid", "label": "Task GUID", "parser": "taskGuid" }],
+				"options": [
+					{ "name": "summary", "field": "summary", "description": "New title" },
+					{
+						"name": "description",
+						"field": "description",
+						"description": "New description: text, @file or - for stdin",
+						"parser": "textOrFile",
+						"label": "Feishu task description",
+						"maxBytes": 16384
+					},
+					{
+						"name": "due",
+						"field": "due",
+						"description": "New due time: epoch seconds (10 digits) or milliseconds (13 digits), an RFC 3339 date-time with a UTC offset, or YYYY-MM-DD for all day",
+						"parser": "taskTime"
+					},
+					{ "name": "start", "field": "start", "description": "New start time, in the same form", "parser": "taskTime" },
+					{
+						"name": "clear",
+						"field": "clear",
+						"description": "Field to empty: due, start or description; repeatable",
+						"repeatable": true,
+						"parser": "enumArray",
+						"values": ["due", "start", "description"],
+						"invalidMessage": "--clear must be due, start or description"
+					}
+				],
+				"checks": [
+					{ "ref": "noConflictWithArray", "arrayOption": "clear" },
+					{
+						"ref": "requireAny",
+						"options": ["summary", "description", "due", "start", "clear"],
+						"message": "Provide at least one field to change"
+					}
+				]
+			}
+		},
+		{
+			"name": "deleteTask",
+			"description": "Delete a task; a high-risk write.",
+			"catalog": "task.tasks.delete",
+			"request": {
+				"path": { "task_guid": "taskGuid" },
+				"includeDefaultQuery": false,
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"taskGuid": { "ref": "taskGuid", "required": true }
+				}
+			},
+			"output": "FeishuTaskDeleteOutputSchema",
+			"cli": {
+				"group": "task",
+				"name": "delete",
+				"argument": "task-guid",
+				"description": "Delete a task",
+				"examples": [{ "command": "woctl feishu task delete <guid> --yes --confirm-high-risk" }],
+				"args": [{ "field": "taskGuid", "label": "Task GUID", "parser": "taskGuid" }]
+			}
+		},
+		{
+			"name": "listTasks",
+			"description": "List the caller's own tasks (type my_tasks), paginated with pageToken; as the bot, the tasks assigned to the app.",
+			"catalog": "task.tasks.list",
+			"request": {
+				"query": {
+					"type": { "const": "my_tasks" },
+					"completed": "completed",
+					"page_size": "pageSize",
+					"page_token": "pageToken"
+				},
+				"response": { "kind": "page", "key": "items" }
+			},
+			"input": {
+				"defaultEmpty": true,
+				"fields": {
+					"completed": { "type": "boolean" },
+					"pageSize": { "type": "pageSize", "max": 100 },
+					"pageToken": { "ref": "pageToken" },
+					"userIdType": { "ref": "userIdType" }
+				}
+			},
+			"output": "FeishuTaskPageOutputSchema",
+			"cli": {
+				"group": "task",
+				"name": "list",
+				"description": "List the caller's own tasks (my_tasks): yours only with --as user; without --as the bot is used and lists the tasks assigned to the app, usually none",
+				"examples": [
+					{ "command": "woctl feishu --as user task list --completed false --page-all --output jsonl" },
+					{ "command": "woctl feishu --as bot task list --json", "description": "Tasks assigned to the app itself" }
+				],
+				"table": "tasks",
+				"userIdType": true,
+				"pagination": { "maxPageSize": 100 },
+				"options": [
+					{
+						"name": "completed",
+						"field": "completed",
+						"description": "Only completed (true) or open (false) tasks",
+						"parser": "boolChoice"
+					}
+				]
+			}
+		},
+		{
+			"name": "listRelatedTasks",
+			"description": "List the tasks related to the signed-in user, paginated with pageToken.",
+			"endpoint": {
+				"method": "GET",
+				"path": "task/v2/task_v2/list_related_task",
+				"risk": "read",
+				"identities": ["user"],
+				"scopes": [["task:task:read"]]
+			},
+			"request": {
+				"query": {
+					"completed": "completed",
+					"page_size": "pageSize",
+					"page_token": "pageToken"
+				},
+				"response": { "kind": "page", "key": "items" }
+			},
+			"input": {
+				"defaultEmpty": true,
+				"fields": {
+					"completed": { "type": "boolean" },
+					"pageSize": { "type": "pageSize", "max": 100 },
+					"pageToken": { "ref": "pageToken" },
+					"userIdType": { "ref": "userIdType" }
+				}
+			},
+			"output": "FeishuTaskPageOutputSchema",
+			"cli": {
+				"group": "task",
+				"name": "related",
+				"description": "List the tasks related to you (created, assigned or followed); user identity only",
+				"examples": [{ "command": "woctl feishu task related --completed false --page-all --json" }],
+				"table": "tasks",
+				"userIdType": true,
+				"pagination": { "maxPageSize": 100 },
+				"options": [
+					{
+						"name": "completed",
+						"field": "completed",
+						"description": "Only completed (true) or open (false) tasks",
+						"parser": "boolChoice"
+					}
+				]
+			}
+		},
+		{
+			"name": "searchTasks",
+			"description": "Search tasks by keyword and/or filters as the signed-in user, paginated with pageToken.",
+			"endpoint": {
+				"method": "POST",
+				"path": "task/v2/tasks/search",
+				"risk": "read",
+				"identities": ["user"],
+				"scopes": [["task:task:read"]]
+			},
+			"request": {
+				"includeDefaultQuery": false,
+				"query": {
+					"page_size": "pageSize",
+					"page_token": "pageToken"
+				},
+				"body": {
+					"query": { "from": "query", "default": "" },
+					"filter": {
+						"object": {
+							"creator_ids": "creatorIds",
+							"assignee_ids": "assigneeIds",
+							"follower_ids": "followerIds",
+							"is_completed": "completed",
+							"due_time": { "args": { "from": "dueFrom", "to": "dueTo" }, "transform": "taskTimeRange" }
+						},
+						"omitEmpty": true
+					}
+				},
+				"response": { "kind": "page", "key": "items" }
+			},
+			"input": {
+				"fields": {
+					"query": { "type": "string", "trim": true, "min": 1, "max": 200 },
+					"creatorIds": { "ref": "taskMemberIds" },
+					"assigneeIds": { "ref": "taskMemberIds" },
+					"followerIds": { "ref": "taskMemberIds" },
+					"completed": { "type": "boolean" },
+					"dueFrom": { "ref": "taskTime" },
+					"dueTo": { "ref": "taskTime" },
+					"pageSize": { "type": "pageSize", "max": 30 },
+					"pageToken": { "ref": "pageToken" }
+				},
+				"checks": [
+					{
+						"ref": "requireAny",
+						"fields": ["query", "creatorIds", "assigneeIds", "followerIds", "completed", "dueFrom", "dueTo"],
+						"message": "Provide a query or at least one filter"
+					}
+				]
+			},
+			"output": "FeishuTaskSearchOutputSchema",
+			"cli": {
+				"group": "task",
+				"name": "search",
+				"arguments": "[query]",
+				"description": "Search tasks by keyword and/or filters; user identity only",
+				"examples": [
+					{ "command": "woctl feishu task search 'release' --json" },
+					{ "command": "woctl feishu task search --assignee ou_xxx --completed false --page-all --output jsonl" }
+				],
+				"table": "taskSearch",
+				"pagination": { "maxPageSize": 30 },
+				"maxArgs": { "max": 1, "message": "Quote a query with spaces as one argument" },
+				"args": [{ "field": "query", "label": "Query", "required": false }],
+				"options": [
+					{ "name": "creator", "field": "creatorIds", "description": "Creator open_id; repeatable", "repeatable": true },
+					{ "name": "assignee", "field": "assigneeIds", "description": "Assignee open_id; repeatable", "repeatable": true },
+					{ "name": "follower", "field": "followerIds", "description": "Follower open_id; repeatable", "repeatable": true },
+					{
+						"name": "completed",
+						"field": "completed",
+						"description": "Only completed (true) or open (false) tasks",
+						"parser": "boolChoice"
+					},
+					{
+						"name": "due-from",
+						"field": "dueFrom",
+						"description": "Due on or after: epoch seconds (10 digits) or milliseconds (13 digits), an RFC 3339 date-time with a UTC offset, or YYYY-MM-DD (from 00:00:00Z of that day)",
+						"parser": "taskTime"
+					},
+					{
+						"name": "due-to",
+						"field": "dueTo",
+						"description": "Due on or before, in the same form; a date includes that whole UTC day (until 23:59:59Z)",
+						"parser": "taskTime"
+					}
+				],
+				"checks": [
+					{
+						"ref": "requireAny",
+						"options": ["creator", "assignee", "follower", "completed", "due-from", "due-to"],
+						"includeArgs": ["query"],
+						"message": "Provide a query or at least one filter"
+					}
+				]
+			}
+		},
+		{
+			"name": "addTaskMembers",
+			"clientMethod": "addMembers",
+			"description": "Add assignees and/or followers to a task.",
+			"catalog": "task.members.add",
+			"request": {
+				"path": { "task_guid": "taskGuid" },
+				"body": {
+					"members": { "fromFields": ["assignees", "followers"], "transform": "taskMembers" },
+					"client_token": "clientToken"
+				},
+				"response": { "kind": "record", "key": "task" }
+			},
+			"input": {
+				"fields": {
+					"taskGuid": { "ref": "taskGuid", "required": true },
+					"assignees": { "ref": "taskMemberIds" },
+					"followers": { "ref": "taskMemberIds" },
+					"userIdType": { "ref": "userIdType" },
+					"clientToken": { "ref": "clientToken" }
+				},
+				"checks": [
+					{ "ref": "requireAny", "fields": ["assignees", "followers"], "message": "Provide at least one assignee or follower" },
+					{ "ref": "taskMemberLimit" }
+				]
+			},
+			"output": "FeishuTaskOutputSchema",
+			"cli": {
+				"group": "task member",
+				"name": "add",
+				"argument": "task-guid",
+				"description": "Add assignees and/or followers to a task",
+				"examples": [{ "command": "woctl feishu task member add <guid> --follower ou_xxx --yes" }],
+				"table": "task",
+				"userIdType": true,
+				"args": [{ "field": "taskGuid", "label": "Task GUID", "parser": "taskGuid" }],
+				"options": [
+					{
+						"name": "assignee",
+						"field": "assignees",
+						"description": "Assignee: a user in --user-id-type, or an app by cli_ app ID; repeat for each",
+						"repeatable": true
+					},
+					{
+						"name": "follower",
+						"field": "followers",
+						"description": "Follower: a user in --user-id-type, or an app by cli_ app ID; repeat for each",
+						"repeatable": true
+					},
+					{
+						"name": "idempotency-key",
+						"field": "clientToken",
+						"description": "Client token: a repeated request with it is applied once"
+					}
+				],
+				"checks": [{ "ref": "requireAny", "options": ["assignee", "follower"] }]
+			}
+		},
+		{
+			"name": "removeTaskMembers",
+			"clientMethod": "removeMembers",
+			"description": "Remove assignees and/or followers from a task; a high-risk write.",
+			"catalog": "task.members.remove",
+			"riskOverride": {
+				"risk": "high-risk-write",
+				"reason": "Removing assignees or followers takes away their access to the task, like removing chat members or Drive collaborators."
+			},
+			"request": {
+				"path": { "task_guid": "taskGuid" },
+				"body": {
+					"members": { "fromFields": ["assignees", "followers"], "transform": "taskMembers" }
+				},
+				"response": { "kind": "record", "key": "task" }
+			},
+			"input": {
+				"fields": {
+					"taskGuid": { "ref": "taskGuid", "required": true },
+					"assignees": { "ref": "taskMemberIds" },
+					"followers": { "ref": "taskMemberIds" },
+					"userIdType": { "ref": "userIdType" }
+				},
+				"checks": [
+					{ "ref": "requireAny", "fields": ["assignees", "followers"], "message": "Provide at least one assignee or follower" },
+					{ "ref": "taskMemberLimit" }
+				]
+			},
+			"output": "FeishuTaskOutputSchema",
+			"cli": {
+				"group": "task member",
+				"name": "remove",
+				"argument": "task-guid",
+				"description": "Remove assignees and/or followers from a task",
+				"examples": [{ "command": "woctl feishu task member remove <guid> --follower ou_xxx --yes --confirm-high-risk" }],
+				"table": "task",
+				"userIdType": true,
+				"args": [{ "field": "taskGuid", "label": "Task GUID", "parser": "taskGuid" }],
+				"options": [
+					{
+						"name": "assignee",
+						"field": "assignees",
+						"description": "Assignee: a user in --user-id-type, or an app by cli_ app ID; repeat for each",
+						"repeatable": true
+					},
+					{
+						"name": "follower",
+						"field": "followers",
+						"description": "Follower: a user in --user-id-type, or an app by cli_ app ID; repeat for each",
+						"repeatable": true
+					}
+				],
+				"checks": [{ "ref": "requireAny", "options": ["assignee", "follower"] }]
+			}
+		},
+		{
+			"name": "addTaskReminder",
+			"clientMethod": "addReminders",
+			"description": "Add a reminder some minutes before the due time of a task (at most one per task).",
+			"endpoint": {
+				"method": "POST",
+				"path": "task/v2/tasks/{task_guid}/add_reminders",
+				"risk": "write",
+				"identities": ["tenant", "user"],
+				"scopes": [["task:task:write", "task:task:writeonly"]]
+			},
+			"request": {
+				"path": { "task_guid": "taskGuid" },
+				"body": {
+					"reminders": { "from": "minutes", "transform": "reminderMinutes" }
+				},
+				"response": { "kind": "record", "key": "task" }
+			},
+			"input": {
+				"fields": {
+					"taskGuid": { "ref": "taskGuid", "required": true },
+					"minutes": { "type": "integer", "min": 0, "max": 527040, "required": true },
+					"userIdType": { "ref": "userIdType" }
+				}
+			},
+			"output": "FeishuTaskOutputSchema",
+			"cli": {
+				"group": "task reminder",
+				"name": "add",
+				"argument": "task-guid",
+				"description": "Remind before the due time of a task; a task keeps at most one reminder, so remove the current first",
+				"examples": [{ "command": "woctl feishu task reminder add <guid> --before 30m --yes" }],
+				"table": "task",
+				"userIdType": true,
+				"args": [{ "field": "taskGuid", "label": "Task GUID", "parser": "taskGuid" }],
+				"options": [
+					{
+						"name": "before",
+						"field": "minutes",
+						"description": "How long before the due time: minutes, or 30m, 2h, 1d (0 is at the due time)",
+						"parser": "reminderMinutes"
+					}
+				]
+			}
+		},
+		{
+			"name": "removeTaskReminders",
+			"clientMethod": "removeReminders",
+			"description": "Remove task reminders by ID.",
+			"endpoint": {
+				"method": "POST",
+				"path": "task/v2/tasks/{task_guid}/remove_reminders",
+				"risk": "write",
+				"identities": ["tenant", "user"],
+				"scopes": [["task:task:write", "task:task:writeonly"]]
+			},
+			"request": {
+				"path": { "task_guid": "taskGuid" },
+				"body": {
+					"reminder_ids": "reminderIds"
+				},
+				"response": { "kind": "record", "key": "task" }
+			},
+			"input": {
+				"fields": {
+					"taskGuid": { "ref": "taskGuid", "required": true },
+					"reminderIds": { "type": "stringArray", "itemRef": "id", "min": 1, "max": 10, "required": true },
+					"userIdType": { "ref": "userIdType" }
+				}
+			},
+			"output": "FeishuTaskOutputSchema",
+			"cli": {
+				"group": "task reminder",
+				"name": "remove",
+				"argument": "task-guid",
+				"description": "Remove reminders by ID (from the task's reminders)",
+				"examples": [{ "command": "woctl feishu task reminder remove <guid> --reminder 7000000000000000000 --yes" }],
+				"table": "task",
+				"userIdType": true,
+				"args": [{ "field": "taskGuid", "label": "Task GUID", "parser": "taskGuid" }],
+				"options": [
+					{
+						"name": "reminder",
+						"field": "reminderIds",
+						"description": "Reminder ID; repeatable",
+						"repeatable": true,
+						"required": true,
+						"missingMessage": "Provide at least one --reminder"
+					}
+				]
+			}
+		},
+		{
+			"name": "setTaskAncestor",
+			"clientMethod": "setAncestor",
+			"description": "Make a task a subtask of another, or independent without an ancestor.",
+			"endpoint": {
+				"method": "POST",
+				"path": "task/v2/tasks/{task_guid}/set_ancestor_task",
+				"risk": "write",
+				"identities": ["tenant", "user"],
+				"scopes": [["task:task:write"]]
+			},
+			"request": {
+				"path": { "task_guid": "taskGuid" },
+				"body": {
+					"ancestor_guid": "ancestorGuid"
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"taskGuid": { "ref": "taskGuid", "required": true },
+					"ancestorGuid": { "ref": "taskGuid" },
+					"userIdType": { "ref": "userIdType" }
+				}
+			},
+			"output": "FeishuSetTaskAncestorOutputSchema",
+			"cli": {
+				"group": "task",
+				"name": "set-ancestor",
+				"arguments": "<task-guid> [ancestor-guid]",
+				"description": "Make a task a subtask of another, or independent when no ancestor is given",
+				"examples": [{ "command": "woctl feishu task set-ancestor <guid> <parent-guid> --yes" }],
+				"userIdType": true,
+				"args": [
+					{ "field": "taskGuid", "label": "Task GUID", "parser": "taskGuid" },
+					{ "field": "ancestorGuid", "label": "Task GUID", "parser": "taskGuid", "required": false }
+				]
+			}
+		},
+		{
+			"name": "createTaskComment",
+			"clientMethod": "createComment",
+			"description": "Comment on a task, or reply to one of its comments.",
+			"endpoint": {
+				"method": "POST",
+				"path": "task/v2/comments",
+				"risk": "write",
+				"identities": ["tenant", "user"],
+				"scopes": [["task:comment:write", "task:comment:writeonly"]]
+			},
+			"request": {
+				"body": {
+					"content": "content",
+					"resource_type": { "const": "task" },
+					"resource_id": "taskGuid",
+					"reply_to_comment_id": "replyToCommentId"
+				},
+				"response": { "kind": "record", "key": "comment" }
+			},
+			"input": {
+				"fields": {
+					"taskGuid": { "ref": "taskGuid", "required": true },
+					"content": { "type": "string", "min": 1, "max": 3000, "required": true },
+					"replyToCommentId": { "ref": "id" },
+					"userIdType": { "ref": "userIdType" }
+				}
+			},
+			"output": "FeishuCreateTaskCommentOutputSchema",
+			"cli": {
+				"group": "task comment",
+				"name": "create",
+				"argument": "task-guid",
+				"description": "Comment on a task, or reply to one of its comments",
+				"examples": [{ "command": "woctl feishu task comment create <guid> --content \"Done, please check\" --yes" }],
+				"table": "taskComment",
+				"userIdType": true,
+				"args": [{ "field": "taskGuid", "label": "Task GUID", "parser": "taskGuid" }],
+				"options": [
+					{
+						"name": "content",
+						"field": "content",
+						"description": "Comment text: text, @file or - for stdin; at most 3000 characters",
+						"required": true,
+						"parser": "textOrFile",
+						"label": "Feishu task comment",
+						"maxBytes": 16384
+					},
+					{ "name": "reply-to", "field": "replyToCommentId", "description": "Comment ID to reply to" }
+				]
+			}
+		},
+		{
+			"name": "listTaskComments",
+			"clientMethod": "listComments",
+			"description": "List the comments of a task, paginated with pageToken.",
+			"endpoint": {
+				"method": "GET",
+				"path": "task/v2/comments",
+				"risk": "read",
+				"identities": ["tenant", "user"],
+				"scopes": [["task:comment:read", "task:comment:write"]]
+			},
+			"request": {
+				"query": {
+					"resource_type": { "const": "task" },
+					"resource_id": "taskGuid",
+					"direction": "direction",
+					"page_size": "pageSize",
+					"page_token": "pageToken"
+				},
+				"response": { "kind": "page", "key": "items" }
+			},
+			"input": {
+				"fields": {
+					"taskGuid": { "ref": "taskGuid", "required": true },
+					"direction": { "type": "enum", "values": ["asc", "desc"] },
+					"pageSize": { "type": "pageSize", "max": 100 },
+					"pageToken": { "ref": "pageToken" },
+					"userIdType": { "ref": "userIdType" }
+				}
+			},
+			"output": "FeishuListTaskCommentsOutputSchema",
+			"cli": {
+				"group": "task comment",
+				"name": "list",
+				"argument": "task-guid",
+				"description": "List the comments of a task",
+				"examples": [{ "command": "woctl feishu task comment list <guid> --direction desc --json" }],
+				"table": "taskComments",
+				"userIdType": true,
+				"pagination": { "maxPageSize": 100 },
+				"args": [{ "field": "taskGuid", "label": "Task GUID", "parser": "taskGuid" }],
+				"options": [
+					{
+						"name": "direction",
+						"field": "direction",
+						"description": "Order by creation time: asc (Feishu default) or desc",
+						"parser": "enum",
+						"values": ["asc", "desc"]
+					}
+				]
+			}
+		},
+		{
+			"name": "addTaskToTasklist",
+			"clientMethod": "addToTasklist",
+			"description": "Put a task into a tasklist (and section).",
+			"endpoint": {
+				"method": "POST",
+				"path": "task/v2/tasks/{task_guid}/add_tasklist",
+				"risk": "write",
+				"identities": ["tenant", "user"],
+				"scopes": [["task:task:write"]]
+			},
+			"request": {
+				"path": { "task_guid": "taskGuid" },
+				"body": {
+					"tasklist_guid": "tasklistGuid",
+					"section_guid": "sectionGuid"
+				},
+				"response": { "kind": "record", "key": "task" }
+			},
+			"input": {
+				"fields": {
+					"taskGuid": { "ref": "taskGuid", "required": true },
+					"tasklistGuid": { "ref": "tasklistGuid", "required": true },
+					"userIdType": { "ref": "userIdType" },
+					"sectionGuid": { "ref": "sectionGuid" }
+				}
+			},
+			"output": "FeishuTaskOutputSchema",
+			"cli": {
+				"group": "tasklist",
+				"name": "add-task",
+				"arguments": "<tasklist-guid> <task-guid>",
+				"description": "Put a task into a tasklist (and section)",
+				"examples": [{ "command": "woctl feishu tasklist add-task <tasklist-guid> <task-guid> --yes" }],
+				"table": "task",
+				"userIdType": true,
+				"args": [
+					{ "field": "tasklistGuid", "label": "Tasklist GUID", "parser": "taskGuid" },
+					{ "field": "taskGuid", "label": "Task GUID", "parser": "taskGuid" }
+				],
+				"options": [{ "name": "section", "field": "sectionGuid", "description": "Section GUID in the tasklist" }]
+			}
+		},
+		{
+			"name": "removeTaskFromTasklist",
+			"clientMethod": "removeFromTasklist",
+			"description": "Take a task out of a tasklist; the task itself is kept.",
+			"endpoint": {
+				"method": "POST",
+				"path": "task/v2/tasks/{task_guid}/remove_tasklist",
+				"risk": "write",
+				"identities": ["tenant", "user"],
+				"scopes": [["task:task:write", "task:task:writeonly"]]
+			},
+			"request": {
+				"path": { "task_guid": "taskGuid" },
+				"body": {
+					"tasklist_guid": "tasklistGuid"
+				},
+				"response": { "kind": "record", "key": "task" }
+			},
+			"input": {
+				"schemaName": "FeishuTaskTasklistInputSchema",
+				"fields": {
+					"taskGuid": { "ref": "taskGuid", "required": true },
+					"tasklistGuid": { "ref": "tasklistGuid", "required": true },
+					"userIdType": { "ref": "userIdType" }
+				}
+			},
+			"output": "FeishuTaskOutputSchema",
+			"cli": {
+				"group": "tasklist",
+				"name": "remove-task",
+				"arguments": "<tasklist-guid> <task-guid>",
+				"description": "Take a task out of a tasklist; the task itself is kept",
+				"examples": [{ "command": "woctl feishu tasklist remove-task <tasklist-guid> <task-guid> --yes" }],
+				"table": "task",
+				"userIdType": true,
+				"args": [
+					{ "field": "tasklistGuid", "label": "Tasklist GUID", "parser": "taskGuid" },
+					{ "field": "taskGuid", "label": "Task GUID", "parser": "taskGuid" }
+				]
+			}
+		},
+		{
+			"name": "listTasklists",
+			"description": "List the tasklists the caller can see, paginated with pageToken.",
+			"catalog": "task.tasklists.list",
+			"request": {
+				"query": {
+					"page_size": "pageSize",
+					"page_token": "pageToken"
+				},
+				"response": { "kind": "page", "key": "items" }
+			},
+			"input": {
+				"defaultEmpty": true,
+				"fields": {
+					"pageSize": { "type": "pageSize", "max": 100 },
+					"pageToken": { "ref": "pageToken" },
+					"userIdType": { "ref": "userIdType" }
+				}
+			},
+			"output": "FeishuTasklistPageOutputSchema",
+			"cli": {
+				"group": "tasklist",
+				"name": "list",
+				"description": "List the tasklists the caller can see",
+				"examples": [{ "command": "woctl feishu tasklist list --page-all --json" }],
+				"table": "tasklists",
+				"userIdType": true,
+				"pagination": { "maxPageSize": 100 }
+			}
+		},
+		{
+			"name": "getTasklist",
+			"description": "Get a tasklist by GUID.",
+			"catalog": "task.tasklists.get",
+			"request": {
+				"path": { "tasklist_guid": "tasklistGuid" },
+				"response": { "kind": "record", "key": "tasklist" }
+			},
+			"input": {
+				"fields": {
+					"tasklistGuid": { "ref": "tasklistGuid", "required": true },
+					"userIdType": { "ref": "userIdType" }
+				}
+			},
+			"output": "FeishuTasklistOutputSchema",
+			"cli": {
+				"group": "tasklist",
+				"name": "get",
+				"argument": "tasklist-guid",
+				"description": "Get a tasklist by GUID or applink",
+				"table": "tasklist",
+				"userIdType": true,
+				"args": [{ "field": "tasklistGuid", "label": "Tasklist GUID", "parser": "taskGuid" }]
+			}
+		},
+		{
+			"name": "createTasklist",
+			"description": "Create a tasklist owned by the caller, optionally with editors and viewers.",
+			"catalog": "task.tasklists.create",
+			"request": {
+				"body": {
+					"name": "name",
+					"members": { "fromFields": ["editors", "viewers"], "transform": "tasklistMembers", "omitEmpty": true }
+				},
+				"response": { "kind": "record", "key": "tasklist" }
+			},
+			"input": {
+				"fields": {
+					"name": { "type": "string", "trim": true, "min": 1, "max": 100, "required": true },
+					"editors": { "ref": "taskMemberIds" },
+					"viewers": { "ref": "taskMemberIds" },
+					"userIdType": { "ref": "userIdType" }
+				}
+			},
+			"output": "FeishuTasklistOutputSchema",
+			"cli": {
+				"group": "tasklist",
+				"name": "create",
+				"description": "Create a tasklist owned by the caller (the app as the bot), optionally with editors and viewers",
+				"examples": [{ "command": "woctl feishu --as user tasklist create --name \"Q4\" --editor ou_xxx --yes" }],
+				"table": "tasklist",
+				"userIdType": true,
+				"options": [
+					{ "name": "name", "field": "name", "description": "Tasklist name, at most 100 characters", "required": true },
+					{
+						"name": "editor",
+						"field": "editors",
+						"description": "Editor: a user in --user-id-type, or an app by cli_ app ID; repeat for each",
+						"repeatable": true
+					},
+					{
+						"name": "viewer",
+						"field": "viewers",
+						"description": "Viewer: a user in --user-id-type, or an app by cli_ app ID; repeat for each",
+						"repeatable": true
+					}
+				]
+			}
+		},
+		{
+			"name": "deleteTasklist",
+			"description": "Delete a tasklist (its tasks are kept); a high-risk write.",
+			"catalog": "task.tasklists.delete",
+			"request": {
+				"path": { "tasklist_guid": "tasklistGuid" },
+				"includeDefaultQuery": false,
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"tasklistGuid": { "ref": "tasklistGuid", "required": true }
+				}
+			},
+			"output": "FeishuTaskDeleteOutputSchema",
+			"cli": {
+				"group": "tasklist",
+				"name": "delete",
+				"argument": "tasklist-guid",
+				"description": "Delete a tasklist; its tasks are kept",
+				"examples": [{ "command": "woctl feishu tasklist delete <guid> --yes --confirm-high-risk" }],
+				"args": [{ "field": "tasklistGuid", "label": "Tasklist GUID", "parser": "taskGuid" }]
+			}
+		},
+		{
+			"name": "listTasklistTasks",
+			"description": "List the tasks of a tasklist, paginated with pageToken.",
+			"catalog": "task.tasklists.tasks",
+			"request": {
+				"path": { "tasklist_guid": "tasklistGuid" },
+				"query": {
+					"completed": "completed",
+					"page_size": "pageSize",
+					"page_token": "pageToken"
+				},
+				"response": { "kind": "page", "key": "items" }
+			},
+			"input": {
+				"fields": {
+					"tasklistGuid": { "ref": "tasklistGuid", "required": true },
+					"completed": { "type": "boolean" },
+					"pageSize": { "type": "pageSize", "max": 100 },
+					"pageToken": { "ref": "pageToken" },
+					"userIdType": { "ref": "userIdType" }
+				}
+			},
+			"output": "FeishuTaskPageOutputSchema",
+			"cli": {
+				"group": "tasklist",
+				"name": "tasks",
+				"argument": "tasklist-guid",
+				"description": "List the tasks of a tasklist",
+				"examples": [{ "command": "woctl feishu tasklist tasks <guid> --completed false --page-all --json" }],
+				"table": "tasks",
+				"userIdType": true,
+				"pagination": { "maxPageSize": 100 },
+				"args": [{ "field": "tasklistGuid", "label": "Tasklist GUID", "parser": "taskGuid" }],
+				"options": [
+					{
+						"name": "completed",
+						"field": "completed",
+						"description": "Only completed (true) or open (false) tasks",
+						"parser": "boolChoice"
+					}
+				]
+			}
+		},
+		{
+			"name": "searchTasklists",
+			"description": "Search tasklists by keyword and/or filters as the signed-in user, paginated with pageToken.",
+			"endpoint": {
+				"method": "POST",
+				"path": "task/v2/tasklists/search",
+				"risk": "read",
+				"identities": ["user"],
+				"scopes": [["task:tasklist:read"]]
+			},
+			"request": {
+				"includeDefaultQuery": false,
+				"query": {
+					"page_size": "pageSize",
+					"page_token": "pageToken"
+				},
+				"body": {
+					"query": { "from": "query", "default": "" },
+					"filter": {
+						"object": {
+							"user_id": "creatorIds",
+							"create_time": { "args": { "from": "createdFrom", "to": "createdTo" }, "transform": "taskTimeRange" }
+						},
+						"omitEmpty": true
+					}
+				},
+				"response": { "kind": "page", "key": "items" }
+			},
+			"input": {
+				"fields": {
+					"query": { "type": "string", "trim": true, "min": 1, "max": 200 },
+					"creatorIds": { "ref": "taskMemberIds" },
+					"createdFrom": { "ref": "taskTime" },
+					"createdTo": { "ref": "taskTime" },
+					"pageSize": { "type": "pageSize", "max": 100 },
+					"pageToken": { "ref": "pageToken" }
+				},
+				"checks": [
+					{
+						"ref": "requireAny",
+						"fields": ["query", "creatorIds", "createdFrom", "createdTo"],
+						"message": "Provide a query or at least one filter"
+					}
+				]
+			},
+			"output": "FeishuTaskSearchOutputSchema",
+			"cli": {
+				"group": "tasklist",
+				"name": "search",
+				"arguments": "[query]",
+				"description": "Search tasklists by keyword and/or filters; user identity only",
+				"examples": [{ "command": "woctl feishu tasklist search 'Q4' --json" }],
+				"table": "taskSearch",
+				"pagination": { "maxPageSize": 100 },
+				"maxArgs": { "max": 1, "message": "Quote a query with spaces as one argument" },
+				"args": [{ "field": "query", "label": "Query", "required": false }],
+				"options": [
+					{ "name": "creator", "field": "creatorIds", "description": "Creator open_id; repeatable", "repeatable": true },
+					{
+						"name": "created-from",
+						"field": "createdFrom",
+						"description": "Created on or after: epoch seconds (10 digits) or milliseconds (13 digits), an RFC 3339 date-time with a UTC offset, or YYYY-MM-DD (from 00:00:00Z of that day)",
+						"parser": "taskTime"
+					},
+					{
+						"name": "created-to",
+						"field": "createdTo",
+						"description": "Created on or before, in the same form; a date includes that whole UTC day (until 23:59:59Z)",
+						"parser": "taskTime"
+					}
+				],
+				"checks": [
+					{
+						"ref": "requireAny",
+						"options": ["creator", "created-from", "created-to"],
+						"includeArgs": ["query"],
+						"message": "Provide a query or at least one filter"
+					}
+				]
+			}
+		},
+		{
+			"name": "addTasklistMembers",
+			"description": "Add editors and/or viewers to a tasklist.",
+			"catalog": "task.tasklists.add_members",
+			"request": {
+				"path": { "tasklist_guid": "tasklistGuid" },
+				"body": {
+					"members": { "fromFields": ["editors", "viewers"], "transform": "tasklistMembers" }
+				},
+				"response": { "kind": "record", "key": "tasklist" }
+			},
+			"input": {
+				"schemaName": "FeishuAddTasklistMembersInputSchema",
+				"fields": {
+					"tasklistGuid": { "ref": "tasklistGuid", "required": true },
+					"editors": { "ref": "taskMemberIds" },
+					"viewers": { "ref": "taskMemberIds" },
+					"userIdType": { "ref": "userIdType" }
+				},
+				"checks": [
+					{ "ref": "requireAny", "fields": ["editors", "viewers"], "message": "Provide at least one editor or viewer" }
+				]
+			},
+			"output": "FeishuTasklistOutputSchema",
+			"cli": {
+				"group": "tasklist member",
+				"name": "add",
+				"argument": "tasklist-guid",
+				"description": "Add editors and/or viewers to a tasklist",
+				"examples": [{ "command": "woctl feishu tasklist member add <guid> --viewer ou_xxx --yes" }],
+				"table": "tasklist",
+				"userIdType": true,
+				"args": [{ "field": "tasklistGuid", "label": "Tasklist GUID", "parser": "taskGuid" }],
+				"options": [
+					{
+						"name": "editor",
+						"field": "editors",
+						"description": "Editor: a user in --user-id-type, or an app by cli_ app ID; repeat for each",
+						"repeatable": true
+					},
+					{
+						"name": "viewer",
+						"field": "viewers",
+						"description": "Viewer: a user in --user-id-type, or an app by cli_ app ID; repeat for each",
+						"repeatable": true
+					}
+				],
+				"checks": [{ "ref": "requireAny", "options": ["editor", "viewer"] }]
+			}
+		},
+		{
+			"name": "removeTasklistMembers",
+			"description": "Remove editors and/or viewers from a tasklist; a high-risk write.",
+			"catalog": "task.tasklists.remove_members",
+			"riskOverride": {
+				"risk": "high-risk-write",
+				"reason": "Removing tasklist members takes away their access to the tasklist, like removing chat members or Drive collaborators."
+			},
+			"request": {
+				"path": { "tasklist_guid": "tasklistGuid" },
+				"body": {
+					"members": { "fromFields": ["editors", "viewers"], "transform": "tasklistMembers" }
+				},
+				"response": { "kind": "record", "key": "tasklist" }
+			},
+			"input": {
+				"schemaName": "FeishuRemoveTasklistMembersInputSchema",
+				"fields": {
+					"tasklistGuid": { "ref": "tasklistGuid", "required": true },
+					"editors": { "ref": "taskMemberIds" },
+					"viewers": { "ref": "taskMemberIds" },
+					"userIdType": { "ref": "userIdType" }
+				},
+				"checks": [
+					{ "ref": "requireAny", "fields": ["editors", "viewers"], "message": "Provide at least one editor or viewer" }
+				]
+			},
+			"output": "FeishuTasklistOutputSchema",
+			"cli": {
+				"group": "tasklist member",
+				"name": "remove",
+				"argument": "tasklist-guid",
+				"description": "Remove editors and/or viewers from a tasklist",
+				"examples": [{ "command": "woctl feishu tasklist member remove <guid> --viewer ou_xxx --yes --confirm-high-risk" }],
+				"table": "tasklist",
+				"userIdType": true,
+				"args": [{ "field": "tasklistGuid", "label": "Tasklist GUID", "parser": "taskGuid" }],
+				"options": [
+					{
+						"name": "editor",
+						"field": "editors",
+						"description": "Editor: a user in --user-id-type, or an app by cli_ app ID; repeat for each",
+						"repeatable": true
+					},
+					{
+						"name": "viewer",
+						"field": "viewers",
+						"description": "Viewer: a user in --user-id-type, or an app by cli_ app ID; repeat for each",
+						"repeatable": true
+					}
+				],
+				"checks": [{ "ref": "requireAny", "options": ["editor", "viewer"] }]
+			}
+		}
+	]
+}

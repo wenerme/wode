@@ -128,15 +128,14 @@ describe('buildMarkdownFromDocBlock', () => {
 		expect(md).toContain('~~**deleted bold text**~~');
 	});
 
-	it('should render callout with emoji', () => {
+	it('should render a callout as a quote led by its marker, its blocks as a body', () => {
 		const blocks: FeishuBlock[] = [
 			makeBlock('page', 1, { page: textElements('') }, '', ['c1']),
 			makeBlock('c1', 19, { callout: { emoji_id: 'warning' } }, 'page', ['t1']),
 			makeBlock('t1', 2, { text: textElements('Watch out!') }, 'c1'),
 		];
 		const md = buildMarkdownFromDocBlock(blocks, { includeTitle: false });
-		expect(md).toContain('> **warning**');
-		expect(md).toContain('Watch out!');
+		expect(md).toBe('> [!callout emoji_id=warning]\n> Watch out!\n');
 	});
 
 	it('should render table with correct structure', () => {
@@ -242,6 +241,43 @@ describe('buildMarkdownFromDocBlock', () => {
 			entityInfo: { 'user:ou_abc123': { label: '张三' } },
 		});
 		expect(md).toContain('联系 [@张三]');
+	});
+
+	it('should set a list item holding a mention apart, keep the other items tight, and leave code as it is', () => {
+		const mention = { mention_user: { user_id: 'ou_0123456789abcdef0123456789abcdef' } };
+		const blocks: FeishuBlock[] = [
+			makeBlock('page', 1, { page: textElements('') }, '', ['b1', 'b2', 'b3', 'b4', 'o1', 'o2', 'c1']),
+			makeBlock('b1', 12, { bullet: textElements('One') }, 'page'),
+			makeBlock('b2', 12, { bullet: { elements: [{ text_run: { content: 'Two ' } }, mention] } }, 'page'),
+			makeBlock('b3', 12, { bullet: textElements('Three') }, 'page'),
+			makeBlock('b4', 17, { todo: textElements('Four') }, 'page'),
+			makeBlock('o1', 13, { ordered: { elements: [mention] } }, 'page'),
+			makeBlock('o2', 13, { ordered: textElements('Six') }, 'page'),
+			// List-like lines with blank lines between them inside code stay exactly as they are.
+			makeBlock('c1', 14, { code: textElements('- a\n\n- b') }, 'page'),
+		];
+		const md = buildMarkdownFromDocBlock(blocks, { includeTitle: false });
+		expect(md).toBe(
+			[
+				'- One',
+				'',
+				'- Two [@ou_0123456789abcdef0123456789abcdef]',
+				'',
+				'- Three',
+				'- [ ] Four',
+				'',
+				'1. [@ou_0123456789abcdef0123456789abcdef]',
+				'',
+				'2. Six',
+				'',
+				'```text',
+				'- a',
+				'',
+				'- b',
+				'```',
+				'',
+			].join('\n'),
+		);
 	});
 
 	it('should keep blank line before first list item after text', () => {

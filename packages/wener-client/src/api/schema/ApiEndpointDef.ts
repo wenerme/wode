@@ -11,10 +11,12 @@ export type ApiHttpMethod = (typeof ApiHttpMethod)[keyof typeof ApiHttpMethod];
 
 export interface ApiEndpointDef {
 	readonly type: ApiType;
-	/** Canonical endpoint path. Dynamic parts use `{name}`; `{version}` is optional during matching. */
+	/** Canonical endpoint path. Dynamic parts use `{name}`; a standalone `{version}` segment may be omitted. */
 	readonly path: string;
 	readonly operation: string;
 	readonly methods?: readonly ApiHttpMethod[];
+	/** WebSocket endpoints use HTTP GET only for the upgrade handshake. */
+	readonly transport?: 'websocket';
 }
 
 export interface ApiEndpoint {
@@ -27,12 +29,27 @@ export interface ApiEndpoint {
 	readonly operation: string;
 	/** Model identifier embedded in the endpoint path, when present. */
 	readonly model: string;
+	readonly transport?: ApiEndpointDef['transport'];
 }
 
 const versionPattern = /^v[0-9]+(?:[a-z]+[0-9]*)?$/;
+const googleLivePath = '/ws/google.ai.generativelanguage.{version}.GenerativeService.';
+const googleLiveOperations = ['BidiGenerateContent', 'BidiGenerateContentConstrained'] as const;
 
-function endpoint(type: ApiType, path: string, operation: string, methods?: readonly ApiHttpMethod[]): ApiEndpointDef {
-	return Object.freeze({ type, path, operation, ...(methods ? { methods: Object.freeze([...methods]) } : {}) });
+function endpoint(
+	type: ApiType,
+	path: string,
+	operation: string,
+	methods?: readonly ApiHttpMethod[],
+	transport?: ApiEndpointDef['transport'],
+): ApiEndpointDef {
+	return Object.freeze({
+		type,
+		path,
+		operation,
+		...(methods ? { methods: Object.freeze([...methods]) } : {}),
+		...(transport ? { transport } : {}),
+	});
 }
 
 export const ApiEndpointDefs: readonly ApiEndpointDef[] = Object.freeze([
@@ -67,8 +84,8 @@ export const ApiEndpointDefs: readonly ApiEndpointDef[] = Object.freeze([
 		ApiHttpMethod.POST,
 	]),
 	endpoint(ApiType.AnthropicMessagesBatches, '/{version}/messages/batches', 'messages/batches'),
-	endpoint(ApiType.Rerank, '/{version}/rerank', 'rerank', [ApiHttpMethod.POST]),
-	endpoint(ApiType.Rerank, '/{version}/reranking', 'reranking', [ApiHttpMethod.POST]),
+	endpoint(ApiType.JinaRerank, '/{version}/rerank', 'rerank', [ApiHttpMethod.POST]),
+	endpoint(ApiType.JinaRerank, '/{version}/reranking', 'reranking', [ApiHttpMethod.POST]),
 	endpoint(ApiType.SystemOneDecision, '/{version}/systemone', 'systemone', [ApiHttpMethod.POST]),
 	endpoint(ApiType.GoogleGenerativeAI, '/{version}/models/{model}:generateContent', 'generateContent', [
 		ApiHttpMethod.POST,
@@ -76,6 +93,15 @@ export const ApiEndpointDefs: readonly ApiEndpointDef[] = Object.freeze([
 	endpoint(ApiType.GoogleGenerativeAI, '/{version}/models/{model}:streamGenerateContent', 'streamGenerateContent', [
 		ApiHttpMethod.POST,
 	]),
+	...googleLiveOperations.map((operation) =>
+		endpoint(
+			ApiType.GoogleGenerativeAILive,
+			`${googleLivePath}${operation}`,
+			operation,
+			[ApiHttpMethod.GET],
+			'websocket',
+		),
+	),
 	endpoint(
 		ApiType.GoogleVertex,
 		'/{version}/projects/{project}/locations/{location}/publishers/google/models/{model}:generateContent',
@@ -181,6 +207,27 @@ function splitVersion(parts: readonly string[]): { version: string; prefix: stri
 	return { version: '', prefix: parts.join('/') };
 }
 
+function parseGoogleLive(parts: readonly string[], method?: ApiHttpMethod): ApiEndpoint | undefined {
+	const service = parts.at(-1);
+	const version = service?.split('.')[3];
+	if (!service || !version || !versionPattern.test(version) || parts.at(-2) !== 'ws') return undefined;
+	const raw = `/ws/${service}`;
+	const definition = getApiEndpointDefs(ApiType.GoogleGenerativeAILive).find(
+		(endpoint) =>
+			endpoint.path.replace('{version}', version) === raw && (!method || endpoint.methods?.includes(method)),
+	);
+	if (!definition) return undefined;
+	return {
+		raw,
+		type: definition.type,
+		version,
+		prefix: parts.slice(0, -2).join('/'),
+		operation: definition.operation,
+		model: '',
+		transport: definition.transport,
+	};
+}
+
 function parseGoogle(parts: readonly string[]): ApiEndpoint | undefined {
 	const index = parts.findIndex(
 		(part, position) => position > 0 && parts[position - 1] === 'models' && part.includes(':'),
@@ -220,7 +267,8 @@ function parseBedrock(parts: readonly string[]): ApiEndpoint | undefined {
 
 function parseGeneric(parts: readonly string[], method?: ApiHttpMethod): ApiEndpoint | undefined {
 	for (const definition of ApiEndpointDefs) {
-		if (definition.path.includes(':') || definition.path.startsWith('/model/')) continue;
+		if (definition.transport === 'websocket' || definition.path.includes(':') || definition.path.startsWith('/model/'))
+			continue;
 		const templateParts = definition.path.split('/').filter(Boolean);
 		const versionIndex = templateParts.indexOf('{version}');
 		const candidates =
@@ -277,7 +325,8 @@ export function parseApiEndpoint(pathOrUrl: string, method?: ApiHttpMethod): Api
 	const raw = normalizePath(pathOrUrl);
 	const parts = segments(raw);
 	if (!parts.length) return undefined;
-	const parsed = parseBedrock(parts) ?? parseGoogle(parts) ?? parseGeneric(parts, method);
+	const parsed =
+		parseGoogleLive(parts, method) ?? parseBedrock(parts) ?? parseGoogle(parts) ?? parseGeneric(parts, method);
 	return parsed ? { ...parsed, raw } : undefined;
 }
 

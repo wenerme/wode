@@ -1,13 +1,12 @@
 import { describe, expect, test } from 'vitest';
-import * as publicEntry from '..';
+import * as publicEntry from '../../index';
 import {
+	GenerateMessageRawUsageSchema,
 	GenerateMessageWireContentPartSchema,
 	GenerateMessageWireRequestSchema,
 	GenerateMessageWireResponseSchema,
 	GenerateMessageWireSchema,
 	GenerateMessageWireStreamEventSchema,
-	GenerateMessageWireUsageSchema,
-	GenericUsageSchema,
 } from './index';
 
 const extension = { future: { enabled: false, values: [null, 0, ''] } };
@@ -63,7 +62,7 @@ describe('GenerateMessage 原生 wire 联合', () => {
 	test('保留公开模块入口并导出同一组 schemas', () => {
 		expect(publicEntry.GenerateMessageWireRequestSchema).toBe(GenerateMessageWireRequestSchema);
 		expect(publicEntry.GenerateMessageWireContentPartSchema).toBe(GenerateMessageWireContentPartSchema);
-		expect(publicEntry.GenericUsageSchema).toBe(GenericUsageSchema);
+		expect(publicEntry.GenerateMessageRawUsageSchema).toBe(GenerateMessageRawUsageSchema);
 	});
 
 	test.each([
@@ -113,9 +112,25 @@ describe('GenerateMessage 原生 wire 联合', () => {
 		{ cache_creation: {}, input_tokens_details: {}, output_tokens_details: {}, ...extension },
 		{ cache_creation_input_tokens: null, cache_read_input_tokens: 0 },
 		{ input_tokens: null, output_tokens: 0, output_tokens_details: null },
+		{
+			prompt_cache_hit_tokens: 6,
+			prompt_cache_miss_tokens: 9,
+			completion_tokens_details: { reasoning_tokens: 3, safety_tokens: 1 },
+			server_tool_use: { tool_search: 1, tool_fetch: 0, tool_image_search: 2 },
+		},
+		{ server_tool_use: { web_search_requests: 1, web_fetch_requests: 0, future_count: 2 } },
+		{ server_tool_use: null },
+		{ toolUsePromptTokenCount: 14, toolUsePromptTokensDetails: [{ modality: 'TEXT', tokenCount: 14 }] },
 	])('usage 不注入计数或缓存默认值：%j', (input) => {
-		expect(GenerateMessageWireUsageSchema).toBe(GenericUsageSchema);
-		expect(GenerateMessageWireUsageSchema.parse(input)).toStrictEqual(input);
+		expect(GenerateMessageRawUsageSchema.parse(input)).toStrictEqual(input);
+	});
+
+	test.each([
+		{ server_tool_use: { tool_search: -1 } },
+		{ server_tool_use: { web_fetch_requests: 1.5 } },
+		{ toolUsePromptTokensDetails: [{ tokenCount: '14' }] },
+	])('拒绝类型错误的工具用量：%j', (input) => {
+		expect(GenerateMessageRawUsageSchema.safeParse(input).success).toBe(false);
 	});
 
 	test.each([chatMessage, responseMessage, anthropicMessage, geminiContent])('消息保留原结构：%j', (input) => {

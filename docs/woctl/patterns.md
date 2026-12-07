@@ -110,3 +110,5 @@ Native CLI 的成功退出码通常为 0。错误文本写到 stderr，前缀为
 Node prompt 在 `--stream --output text` 且宿主提供 `write` 时逐块输出；其他输出通常等待完整结果。CliIO 已有基础 WebStream adapter，但当前不能承诺完善的 drain、背压、取消和 abort 传播保障。fetch 先读取响应文本再截取内容，SQL 返回分页结果，不属于终端流式结果协议。
 
 远程 runtime 可注入应用宿主；内置 `http` 服务使用 `GET /service/{id}/schema` 和 `POST /service/{id}/call`，与 MCP HTTP transport 独立。客户端的本地只读检查不能替代服务端授权。浏览器还受 CORS、网络可达性和宿主注入能力约束。
+
+声明 `principalBinding: true` 的宿主必须显式挂载 `POST /service/{id}/call-bound`。请求沿用普通 call 的 JSON 结构；该路由必须拒绝缺失、非字符串或仅含空白的顶层 `principal`，并将完整 body 交给现有 `createServiceRuntime().call` 和 provider 在实际执行时校验。不能把未知路径转给普通 `/call`，也不能将新路径重定向到它。schema 与执行可能落在不同实例：客户端对绑定调用不跟随重定向，也不重试普通 `/call`。未提供 principal 的调用仍使用 `/call`。

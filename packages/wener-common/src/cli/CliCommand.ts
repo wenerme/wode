@@ -57,6 +57,11 @@ export type CliCommandHandler<C> = (
 export interface CliCommand<C> extends Omit<CliCommandDefinition, 'commands'> {
 	commands?: readonly CliCommand<C>[];
 	run?: CliCommandHandler<C>;
+	/**
+	 * Its options apply to itself only, never to its subcommands: for a command that runs with arguments and also holds
+	 * subcommands of its own. By default a subcommand also parses every ancestor's options.
+	 */
+	ownOptions?: boolean;
 	/** 顶层argv适配器；raw:false时同时接收命令名前的全局选项，并允许宿主提取自身参数。 */
 	runRaw?(argv: readonly string[], context: C): void | CliCommandResult | Promise<void | CliCommandResult>;
 }

@@ -17,6 +17,11 @@
 		"./doc": "./src/doc/index.ts",
 		"./mikro-orm": "./src/mikro-orm/index.ts",
 		"./mysql": "./src/mysql/index.ts",
+		"./mysql/ast": "./src/mysql/ast/index.ts",
+		"./mysql/query": "./src/mysql/query/index.ts",
+		"./postgres": "./src/postgres/index.ts",
+		"./postgres/ast": "./src/postgres/ast/index.ts",
+		"./postgres/query": "./src/postgres/query/index.ts",
 		"./search": "./src/search/index.ts",
 		"./package.json": "./package.json"
 	},
@@ -35,7 +40,7 @@
 		"typecheck": "tsc --noEmit",
 		"build": "just build",
 		"test": "just package::test",
-		"test:sql": "vitest run tests/sql.test.ts"
+		"test:sql": "vitest run tests/sql.test.ts tests/postgres.test.ts tests/sql-entry-points.test.ts src/mysql/ddl.test.ts src/postgres/ddl"
 	},
 	"dependencies": {
 		"@wener/utils": "workspace:^1.1.59",
@@ -72,6 +77,26 @@
 			"./mysql": {
 				"types": "./src/mysql/index.ts",
 				"default": "./lib/mysql/index.js"
+			},
+			"./mysql/ast": {
+				"types": "./src/mysql/ast/index.ts",
+				"default": "./lib/mysql/ast/index.js"
+			},
+			"./mysql/query": {
+				"types": "./src/mysql/query/index.ts",
+				"default": "./lib/mysql/query/index.js"
+			},
+			"./postgres": {
+				"types": "./src/postgres/index.ts",
+				"default": "./lib/postgres/index.js"
+			},
+			"./postgres/ast": {
+				"types": "./src/postgres/ast/index.ts",
+				"default": "./lib/postgres/ast/index.js"
+			},
+			"./postgres/query": {
+				"types": "./src/postgres/query/index.ts",
+				"default": "./lib/postgres/query/index.js"
 			},
 			"./search": {
 				"types": "./src/search/index.ts",

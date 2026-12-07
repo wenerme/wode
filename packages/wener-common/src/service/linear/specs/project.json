@@ -1,0 +1,331 @@
+{
+	"domain": "project",
+	"description": "Linear projects: create, update, archive, unarchive, delete, search, statuses, and labels.",
+	"operations": [
+		{
+			"name": "createProject",
+			"description": "Create a project; requires a writable service.",
+			"risk": "write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearProjectCreate",
+				"rootField": "projectCreate",
+				"variables": { "input": "ProjectCreateInput!" },
+				"args": { "input": "$input" },
+				"selection": "success project { ...project }",
+				"unwrap": { "path": "projectCreate.project", "requireSuccess": true },
+				"variablesBuilder": "mutationInput"
+			},
+			"input": { "ref": "createProject" },
+			"output": "LinearProjectSchema",
+			"cli": {
+				"group": "project",
+				"name": "create",
+				"description": "Create a project",
+				"argument": "name",
+				"table": "project",
+				"args": [{ "field": "name", "label": "Project name", "required": true }],
+				"options": [
+					{ "name": "team", "field": "teamIds", "description": "Team ID; repeatable", "repeatable": true },
+					{
+						"name": "description",
+						"field": "description",
+						"description": "Project description or @file",
+						"parser": "textOrFile",
+						"label": "Linear project description"
+					},
+					{
+						"name": "content",
+						"field": "content",
+						"description": "Project markdown content or @file",
+						"parser": "textOrFile",
+						"label": "Linear project content"
+					},
+					{ "name": "status", "field": "statusId", "description": "Project status ID" },
+					{ "name": "lead", "field": "leadId", "description": "Project lead user ID" },
+					{ "name": "member", "field": "memberIds", "description": "Member user ID; repeatable", "repeatable": true },
+					{ "name": "label", "field": "labelIds", "description": "Project label ID; repeatable", "repeatable": true },
+					{ "name": "priority", "field": "priority", "description": "Priority 0..4", "parser": "integer", "min": 0, "max": 4 },
+					{ "name": "start-date", "field": "startDate", "description": "Planned start date YYYY-MM-DD" },
+					{ "name": "target-date", "field": "targetDate", "description": "Planned target date YYYY-MM-DD" },
+					{ "name": "color", "field": "color", "description": "HEX color" },
+					{ "name": "icon", "field": "icon", "description": "Project icon name" }
+				]
+			}
+		},
+		{
+			"name": "updateProject",
+			"description": "Update project fields; requires a writable service and at least one change.",
+			"risk": "write",
+			"destructiveHint": true,
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearProjectUpdate",
+				"rootField": "projectUpdate",
+				"variables": { "id": "String!", "input": "ProjectUpdateInput!" },
+				"args": { "id": "$id", "input": "$input" },
+				"selection": "success project { ...project }",
+				"unwrap": { "path": "projectUpdate.project", "requireSuccess": true },
+				"variablesBuilder": "updateById"
+			},
+			"input": { "ref": "updateProject", "requireChangeExcluding": ["id", "dryRun"] },
+			"output": "LinearProjectSchema",
+			"cli": {
+				"group": "project",
+				"name": "update",
+				"description": "Update a project",
+				"argument": "id",
+				"table": "project",
+				"args": [{ "field": "id", "label": "Project ID", "required": true }],
+				"options": [
+					{ "name": "name", "field": "name", "description": "Project name" },
+					{
+						"name": "description",
+						"field": "description",
+						"description": "Project description or @file",
+						"parser": "textOrFile",
+						"label": "Linear project description"
+					},
+					{
+						"name": "content",
+						"field": "content",
+						"description": "Project markdown content or @file",
+						"parser": "textOrFile",
+						"label": "Linear project content"
+					},
+					{ "name": "status", "field": "statusId", "description": "Project status ID" },
+					{ "name": "team", "field": "teamIds", "description": "Team ID; repeatable", "repeatable": true },
+					{
+						"name": "lead",
+						"field": "leadId",
+						"description": "Project lead user ID",
+						"clearOption": "clear-lead",
+						"clearDescription": "Clear project lead"
+					},
+					{ "name": "member", "field": "memberIds", "description": "Member user ID; repeatable", "repeatable": true },
+					{ "name": "label", "field": "labelIds", "description": "Project label ID; repeatable", "repeatable": true },
+					{ "name": "priority", "field": "priority", "description": "Priority 0..4", "parser": "integer", "min": 0, "max": 4 },
+					{
+						"name": "start-date",
+						"field": "startDate",
+						"description": "Planned start date YYYY-MM-DD",
+						"clearOption": "clear-start-date",
+						"clearDescription": "Clear start date"
+					},
+					{
+						"name": "target-date",
+						"field": "targetDate",
+						"description": "Planned target date YYYY-MM-DD",
+						"clearOption": "clear-target-date",
+						"clearDescription": "Clear target date"
+					},
+					{ "name": "color", "field": "color", "description": "HEX color" },
+					{
+						"name": "icon",
+						"field": "icon",
+						"description": "Project icon name",
+						"clearOption": "clear-icon",
+						"clearDescription": "Clear project icon"
+					}
+				]
+			}
+		},
+		{
+			"name": "archiveProject",
+			"description": "Archive a project; high-risk write requiring confirmation.",
+			"risk": "high-risk-write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearProjectArchive",
+				"rootField": "projectArchive",
+				"variables": { "id": "String!", "trash": "Boolean" },
+				"args": { "id": "$id", "trash": "$trash" },
+				"selection": "success entity { ...project }",
+				"unwrap": { "path": "projectArchive", "requireSuccess": true },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "archiveProject" },
+			"output": "LinearProjectArchiveResultSchema",
+			"cli": {
+				"group": "project",
+				"name": "archive",
+				"description": "Archive a project",
+				"argument": "id",
+				"table": "entityArchiveResult",
+				"args": [{ "field": "id", "label": "Project ID", "required": true }],
+				"options": [{ "name": "trash", "field": "trash", "description": "Move project to trash", "type": "boolean" }]
+			}
+		},
+		{
+			"name": "unarchiveProject",
+			"description": "Unarchive a project; high-risk write requiring confirmation.",
+			"risk": "high-risk-write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearProjectUnarchive",
+				"rootField": "projectUnarchive",
+				"variables": { "id": "String!" },
+				"args": { "id": "$id" },
+				"selection": "success entity { ...project }",
+				"unwrap": { "path": "projectUnarchive", "requireSuccess": true },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "unarchiveProject" },
+			"output": "LinearProjectArchiveResultSchema",
+			"cli": {
+				"group": "project",
+				"name": "unarchive",
+				"description": "Unarchive a project",
+				"argument": "id",
+				"table": "entityArchiveResult",
+				"args": [{ "field": "id", "label": "Project ID", "required": true }]
+			}
+		},
+		{
+			"name": "deleteProject",
+			"description": "Delete a project; high-risk write requiring confirmation.",
+			"risk": "high-risk-write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearProjectDelete",
+				"rootField": "projectDelete",
+				"variables": { "id": "String!" },
+				"args": { "id": "$id" },
+				"selection": "success entity { ...project }",
+				"unwrap": { "path": "projectDelete", "requireSuccess": true },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "deleteProject" },
+			"output": "LinearProjectArchiveResultSchema",
+			"cli": {
+				"group": "project",
+				"name": "delete",
+				"description": "Delete a project",
+				"argument": "id",
+				"table": "entityArchiveResult",
+				"args": [{ "field": "id", "label": "Project ID", "required": true }]
+			}
+		},
+		{
+			"name": "searchProjects",
+			"description": "Search projects with full-text relevance and cursor pagination.",
+			"risk": "read",
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearSearchProjects",
+				"rootField": "searchProjects",
+				"variables": {
+					"term": "String!",
+					"first": "Int!",
+					"after": "String",
+					"includeArchived": "Boolean!",
+					"includeComments": "Boolean",
+					"teamId": "String"
+				},
+				"args": {
+					"term": "$term",
+					"first": "$first",
+					"after": "$after",
+					"includeArchived": "$includeArchived",
+					"includeComments": "$includeComments",
+					"teamId": "$teamId"
+				},
+				"selection": "nodes { ...project } pageInfo { hasNextPage endCursor } totalCount",
+				"unwrap": { "path": "searchProjects" },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "searchProjects" },
+			"output": "LinearProjectConnectionSchema",
+			"cli": {
+				"group": "project",
+				"name": "search",
+				"description": "Search projects by text",
+				"argument": "query",
+				"table": "projects",
+				"pagination": true,
+				"includeArchived": true,
+				"args": [{ "field": "term", "label": "Search query", "required": true }],
+				"options": [
+					{ "name": "team", "field": "teamId", "description": "Team ID to boost results" },
+					{
+						"name": "include-comments",
+						"field": "includeComments",
+						"description": "Search inside project comments",
+						"type": "boolean"
+					}
+				]
+			}
+		},
+		{
+			"name": "listProjectStatuses",
+			"description": "List workspace project statuses with cursor pagination.",
+			"risk": "read",
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearProjectStatuses",
+				"rootField": "projectStatuses",
+				"variables": {
+					"first": "Int!",
+					"after": "String",
+					"includeArchived": "Boolean!"
+				},
+				"args": {
+					"first": "$first",
+					"after": "$after",
+					"includeArchived": "$includeArchived"
+				},
+				"selection": "nodes { ...projectStatus } pageInfo { hasNextPage endCursor }",
+				"unwrap": { "path": "projectStatuses" },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "listProjectStatuses", "defaultPage": true },
+			"output": "LinearProjectStatusConnectionSchema",
+			"cli": {
+				"group": "project status",
+				"name": "list",
+				"aliases": ["ls"],
+				"description": "List project statuses",
+				"table": "projectStatuses",
+				"pagination": true,
+				"includeArchived": true
+			}
+		},
+		{
+			"name": "listProjectLabels",
+			"description": "List workspace project labels with cursor pagination.",
+			"risk": "read",
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearProjectLabels",
+				"rootField": "projectLabels",
+				"variables": {
+					"first": "Int!",
+					"after": "String",
+					"includeArchived": "Boolean!",
+					"filter": "ProjectLabelFilter"
+				},
+				"args": {
+					"first": "$first",
+					"after": "$after",
+					"includeArchived": "$includeArchived",
+					"filter": "$filter"
+				},
+				"selection": "nodes { ...projectLabel } pageInfo { hasNextPage endCursor }",
+				"unwrap": { "path": "projectLabels" },
+				"variablesBuilder": "projectLabelList"
+			},
+			"input": { "ref": "listProjectLabels", "defaultPage": true },
+			"output": "LinearProjectLabelConnectionSchema",
+			"cli": {
+				"group": "project label",
+				"name": "list",
+				"aliases": ["ls"],
+				"description": "List project labels",
+				"table": "projectLabels",
+				"pagination": true,
+				"includeArchived": true,
+				"options": [{ "name": "query", "field": "query", "description": "Filter by label name" }]
+			}
+		}
+	]
+}

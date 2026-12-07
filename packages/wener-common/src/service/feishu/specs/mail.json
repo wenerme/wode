@@ -1,0 +1,1640 @@
+{
+	"domain": "mail",
+	"className": "FeishuMailGeneratedApi",
+	"clientProperty": "mail",
+	"description": "Mail v1: mailbox profile, folders, labels, messages, threads, rules and signatures.",
+	"userScopes": [
+		{ "scope": "mail:user_mailbox:readonly", "reason": "Mailbox profile, accessible mailboxes and signatures." },
+		{ "scope": "mail:user_mailbox.folder:read", "reason": "List and inspect mailbox folders." },
+		{ "scope": "mail:user_mailbox.folder:write", "reason": "Create, update and delete mailbox folders." },
+		{ "scope": "mail:user_mailbox.message:readonly", "reason": "Read, list, search and inspect mail messages, threads, drafts and labels." },
+		{ "scope": "mail:user_mailbox.message:modify", "reason": "Modify labels, move folders, trash messages/threads, manage labels and create/update/delete drafts." },
+		{ "scope": "mail:user_mailbox.message:send", "reason": "Send mail drafts and cancel scheduled mail." },
+		{ "scope": "mail:user_mailbox.message.body:read", "reason": "Resolve message attachment download URLs." },
+		{ "scope": "mail:user_mailbox.rule:read", "reason": "List mailbox inbox rules." },
+		{ "scope": "mail:user_mailbox.rule:write", "reason": "Create, update and delete mailbox inbox rules." }
+	],
+	"outputs": {
+		"FeishuMailProfileOutputSchema": {
+			"fields": {
+				"primary_email_address": "string",
+				"not_found_reason": "string"
+			}
+		},
+		"FeishuMailAccessibleMailboxesOutputSchema": {
+			"fields": {
+				"accessible_mailboxes": "unknown"
+			}
+		},
+		"FeishuMailFolderSchema": {
+			"fields": {
+				"id": "string",
+				"name": "string",
+				"parent_folder_id": "string",
+				"folder_type": "integer",
+				"unread_message_count": "count",
+				"unread_thread_count": "count"
+			}
+		},
+		"FeishuMailFolderOutputSchema": {
+			"fields": {
+				"folder": { "ref": "FeishuMailFolderSchema" }
+			}
+		},
+		"FeishuMailFolderListOutputSchema": {
+			"fields": {
+				"items": "unknown"
+			}
+		},
+		"FeishuMailLabelSchema": {
+			"fields": {
+				"id": "string",
+				"name": "string",
+				"background_color": "string",
+				"messages_unread": "count"
+			}
+		},
+		"FeishuMailLabelOutputSchema": {
+			"fields": {
+				"label": { "ref": "FeishuMailLabelSchema" }
+			}
+		},
+		"FeishuMailLabelListOutputSchema": {
+			"fields": {
+				"items": "unknown"
+			}
+		},
+		"FeishuMailMessageSchema": {
+			"fields": {
+				"message_id": "string",
+				"thread_id": "string",
+				"subject": "string",
+				"internal_date": "timestamp",
+				"message_state": "integer",
+				"smtp_message_id": "string",
+				"folder_id": "string",
+				"body_preview": "string",
+				"body_plain_text": "string",
+				"body_html": "string",
+				"head_from": "object",
+				"to": "unknown",
+				"cc": "unknown",
+				"bcc": "unknown",
+				"label_ids": "unknown",
+				"attachments": "unknown",
+				"in_reply_to": "string",
+				"references": "string",
+				"reply_to": "string"
+			}
+		},
+		"FeishuMailMessageOutputSchema": {
+			"fields": {
+				"message": { "ref": "FeishuMailMessageSchema" }
+			}
+		},
+		"FeishuMailMessageListOutputSchema": {
+			"fields": {
+				"items": "unknown",
+				"hasMore": "boolean",
+				"pageToken": "string",
+				"has_more": "boolean",
+				"page_token": "string"
+			}
+		},
+		"FeishuMailBatchMessagesOutputSchema": {
+			"fields": {
+				"messages": "unknown"
+			}
+		},
+		"FeishuMailSearchHitSchema": {
+			"fields": {
+				"id": "string",
+				"display_info": "string",
+				"meta_data": "object"
+			}
+		},
+		"FeishuMailSearchOutputSchema": {
+			"pageOf": "FeishuMailSearchHitSchema"
+		},
+		"FeishuMailAttachmentUrlsOutputSchema": {
+			"fields": {
+				"download_urls": "unknown",
+				"failed_ids": "unknown",
+				"failed_reasons": "unknown"
+			}
+		},
+		"FeishuMailThreadSummarySchema": {
+			"fields": {
+				"id": "string",
+				"body_preview": "string"
+			}
+		},
+		"FeishuMailThreadPageOutputSchema": {
+			"pageOf": "FeishuMailThreadSummarySchema"
+		},
+		"FeishuMailThreadSchema": {
+			"fields": {
+				"id": "string",
+				"body_preview": "string",
+				"messages": "unknown"
+			}
+		},
+		"FeishuMailThreadOutputSchema": {
+			"fields": {
+				"thread": { "ref": "FeishuMailThreadSchema" }
+			}
+		},
+		"FeishuMailRuleSchema": {
+			"fields": {
+				"id": "string",
+				"name": "string",
+				"is_enable": "boolean",
+				"ignore_the_rest_of_rules": "boolean",
+				"condition": "object",
+				"action": "object"
+			}
+		},
+		"FeishuMailRuleOutputSchema": {
+			"fields": {
+				"rule": { "ref": "FeishuMailRuleSchema" }
+			}
+		},
+		"FeishuMailRuleListOutputSchema": {
+			"fields": {
+				"items": "unknown"
+			}
+		},
+		"FeishuMailSignatureListOutputSchema": {
+			"fields": {
+				"signatures": "unknown",
+				"usages": "unknown"
+			}
+		},
+		"FeishuMailDraftSummarySchema": {
+			"fields": {
+				"id": "string"
+			}
+		},
+		"FeishuMailDraftPageOutputSchema": {
+			"pageOf": "FeishuMailDraftSummarySchema"
+		},
+		"FeishuMailDraftSchema": {
+			"fields": {
+				"id": "string",
+				"message": { "ref": "FeishuMailMessageSchema", "optional": true }
+			}
+		},
+		"FeishuMailDraftOutputSchema": {
+			"fields": {
+				"draft": { "ref": "FeishuMailDraftSchema" },
+				"reference": "unknown"
+			}
+		},
+		"FeishuMailSendDraftOutputSchema": {
+			"fields": {
+				"message_id": "string",
+				"thread_id": "string",
+				"recall_status": "unknown",
+				"automation_send_disable": "boolean"
+			}
+		},
+		"FeishuMailSendStatusOutputSchema": {
+			"fields": {
+				"message_id": "string",
+				"details": "unknown"
+			}
+		},
+		"FeishuMailEmptyOutputSchema": {
+			"fields": {}
+		}
+	},
+	"customCommands": ["mailDraftCreate", "mailDraftUpdate", "mailSend"],
+	"cliOrder": [
+		"getMailProfile",
+		"listAccessibleMailboxes",
+		"listMailFolders",
+		"createMailFolder",
+		"updateMailFolder",
+		"deleteMailFolder",
+		"listMailLabels",
+		"createMailLabel",
+		"updateMailLabel",
+		"deleteMailLabel",
+		"listMailMessages",
+		"getMailMessage",
+		"batchGetMailMessages",
+		"searchMail",
+		"getMailAttachmentUrls",
+		"modifyMailMessages",
+		"trashMailMessages",
+		"getMailSendStatus",
+		"cancelScheduledMail",
+		"listMailThreads",
+		"getMailThread",
+		"modifyMailThreads",
+		"trashMailThreads",
+		"listMailRules",
+		"createMailRule",
+		"updateMailRule",
+		"deleteMailRule",
+		"listMailSignatures",
+		"listMailDrafts",
+		"getMailDraft",
+		"custom:mailDraftCreate",
+		"custom:mailDraftUpdate",
+		"deleteMailDraft",
+		"sendMailDraft",
+		"custom:mailSend"
+	],
+	"operations": [
+		{
+			"name": "getMailProfile",
+			"description": "Get the signed-in user's primary Feishu Mail address (user identity only; mailbox is me).",
+			"catalog": "mail.user_mailboxes.profile",
+			"request": {
+				"path": { "user_mailbox_id": "mailboxId" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"mailboxId": { "ref": "mailMailboxId", "required": true }
+				}
+			},
+			"output": "FeishuMailProfileOutputSchema",
+			"cli": {
+				"group": "mail",
+				"name": "profile",
+				"description": "Show the signed-in user's Feishu Mail primary email address (--as user)",
+				"examples": [{ "command": "woctl feishu --as user mail profile" }],
+				"table": "mailProfile",
+				"options": [
+					{ "name": "mailbox", "field": "mailboxId", "description": "Mailbox identifier (default: me)" }
+				]
+			}
+		},
+		{
+			"name": "listAccessibleMailboxes",
+			"description": "List mailboxes accessible to a user (primary, alias and public mailboxes).",
+			"catalog": "mail.user_mailboxes.accessible_mailboxes",
+			"request": {
+				"path": { "user_mailbox_id": "mailboxId" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"mailboxId": { "ref": "mailMailboxId", "required": true }
+				}
+			},
+			"output": "FeishuMailAccessibleMailboxesOutputSchema",
+			"cli": {
+				"group": "mail mailbox",
+				"name": "list",
+				"description": "List mailboxes accessible to the user or target mailbox",
+				"examples": [{ "command": "woctl feishu --as user mail mailbox list" }],
+				"options": [
+					{ "name": "mailbox", "field": "mailboxId", "description": "Mailbox email address or me (default: me)" }
+				]
+			}
+		},
+		{
+			"name": "listMailFolders",
+			"description": "List system and custom folders of a mailbox with unread message/thread counts.",
+			"catalog": "mail.user_mailbox.folders.list",
+			"request": {
+				"path": { "user_mailbox_id": "mailboxId" },
+				"query": { "folder_type": "folderType" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"mailboxId": { "ref": "mailMailboxId", "required": true },
+					"folderType": { "type": "integer", "min": 1, "max": 2 }
+				}
+			},
+			"output": "FeishuMailFolderListOutputSchema",
+			"cli": {
+				"group": "mail folder",
+				"name": "list",
+				"description": "List folders in a mailbox (1 = system, 2 = custom)",
+				"examples": [{ "command": "woctl feishu --as user mail folder list" }],
+				"table": "mailFolders",
+				"options": [
+					{ "name": "mailbox", "field": "mailboxId", "description": "Mailbox email address or me (default: me)" },
+					{
+						"name": "folder-type",
+						"field": "folderType",
+						"description": "Filter by folder type: 1 (system) or 2 (custom)",
+						"parser": "integer",
+						"min": 1,
+						"max": 2
+					}
+				]
+			}
+		},
+		{
+			"name": "createMailFolder",
+			"description": "Create a custom mail folder under the root or a parent folder.",
+			"catalog": "mail.user_mailbox.folders.create",
+			"request": {
+				"path": { "user_mailbox_id": "mailboxId" },
+				"body": {
+					"name": "name",
+					"parent_folder_id": { "from": "parentFolderId", "default": "0" }
+				},
+				"response": { "kind": "record", "key": "folder" }
+			},
+			"input": {
+				"fields": {
+					"mailboxId": { "ref": "mailMailboxId", "required": true },
+					"name": { "type": "string", "trim": true, "min": 1, "max": 255, "required": true },
+					"parentFolderId": { "ref": "mailFolderId" }
+				}
+			},
+			"output": "FeishuMailFolderOutputSchema",
+			"cli": {
+				"group": "mail folder",
+				"name": "create",
+				"description": "Create a custom folder in a mailbox",
+				"examples": [{ "command": "woctl feishu --as user mail folder create --name Receipts --yes" }],
+				"table": "mailFolder",
+				"options": [
+					{ "name": "mailbox", "field": "mailboxId", "description": "Mailbox email address or me (default: me)" },
+					{ "name": "name", "field": "name", "description": "Folder name", "required": true },
+					{ "name": "parent-folder", "field": "parentFolderId", "description": "Parent folder ID (default: 0 for root)" }
+				]
+			}
+		},
+		{
+			"name": "updateMailFolder",
+			"description": "Rename or move a custom mail folder.",
+			"catalog": "mail.user_mailbox.folders.patch",
+			"request": {
+				"path": { "user_mailbox_id": "mailboxId", "folder_id": "folderId" },
+				"body": {
+					"name": "name",
+					"parent_folder_id": "parentFolderId"
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"mailboxId": { "ref": "mailMailboxId", "required": true },
+					"folderId": { "ref": "mailFolderId", "required": true },
+					"name": { "type": "string", "trim": true, "min": 1, "max": 255 },
+					"parentFolderId": { "ref": "mailFolderId" }
+				},
+				"checks": [
+					{
+						"ref": "requireAny",
+						"fields": ["name", "parentFolderId"],
+						"message": "Provide name or parentFolderId to update"
+					}
+				]
+			},
+			"output": "FeishuMailEmptyOutputSchema",
+			"cli": {
+				"group": "mail folder",
+				"name": "update",
+				"argument": "folder-id",
+				"description": "Rename or move a custom mail folder",
+				"examples": [{ "command": "woctl feishu --as user mail folder update <folder-id> --name Archive2026 --yes" }],
+				"args": [{ "field": "folderId", "label": "Folder ID" }],
+				"options": [
+					{ "name": "mailbox", "field": "mailboxId", "description": "Mailbox email address or me (default: me)" },
+					{ "name": "name", "field": "name", "description": "New folder name" },
+					{ "name": "parent-folder", "field": "parentFolderId", "description": "New parent folder ID" }
+				],
+				"checks": [{ "ref": "requireAny", "options": ["name", "parent-folder"] }]
+			}
+		},
+		{
+			"name": "deleteMailFolder",
+			"description": "Delete a custom mail folder.",
+			"catalog": "mail.user_mailbox.folders.delete",
+			"request": {
+				"path": { "user_mailbox_id": "mailboxId", "folder_id": "folderId" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"mailboxId": { "ref": "mailMailboxId", "required": true },
+					"folderId": { "ref": "mailFolderId", "required": true }
+				}
+			},
+			"output": "FeishuMailEmptyOutputSchema",
+			"cli": {
+				"group": "mail folder",
+				"name": "delete",
+				"argument": "folder-id",
+				"description": "Delete a custom mail folder",
+				"examples": [
+					{ "command": "woctl feishu --as user mail folder delete <folder-id> --yes --confirm-high-risk" }
+				],
+				"args": [{ "field": "folderId", "label": "Folder ID" }],
+				"options": [
+					{ "name": "mailbox", "field": "mailboxId", "description": "Mailbox email address or me (default: me)" }
+				]
+			}
+		},
+		{
+			"name": "listMailLabels",
+			"description": "List custom and system labels of a mailbox.",
+			"catalog": "mail.user_mailbox.labels.list",
+			"request": {
+				"path": { "user_mailbox_id": "mailboxId" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"mailboxId": { "ref": "mailMailboxId", "required": true }
+				}
+			},
+			"output": "FeishuMailLabelListOutputSchema",
+			"cli": {
+				"group": "mail label",
+				"name": "list",
+				"description": "List labels in a mailbox",
+				"examples": [{ "command": "woctl feishu --as user mail label list" }],
+				"table": "mailLabels",
+				"options": [
+					{ "name": "mailbox", "field": "mailboxId", "description": "Mailbox email address or me (default: me)" }
+				]
+			}
+		},
+		{
+			"name": "createMailLabel",
+			"description": "Create a custom label in a mailbox.",
+			"catalog": "mail.user_mailbox.labels.create",
+			"request": {
+				"path": { "user_mailbox_id": "mailboxId" },
+				"body": {
+					"label": {
+						"object": {
+							"name": "name",
+							"background_color": "backgroundColor"
+						}
+					}
+				},
+				"response": { "kind": "record", "key": "label" }
+			},
+			"input": {
+				"fields": {
+					"mailboxId": { "ref": "mailMailboxId", "required": true },
+					"name": { "type": "string", "trim": true, "min": 1, "max": 255, "required": true },
+					"backgroundColor": { "type": "string", "trim": true, "min": 1, "max": 64 }
+				}
+			},
+			"output": "FeishuMailLabelOutputSchema",
+			"cli": {
+				"group": "mail label",
+				"name": "create",
+				"description": "Create a custom label in a mailbox",
+				"examples": [{ "command": "woctl feishu --as user mail label create --name Urgent --color red --yes" }],
+				"table": "mailLabel",
+				"options": [
+					{ "name": "mailbox", "field": "mailboxId", "description": "Mailbox email address or me (default: me)" },
+					{ "name": "name", "field": "name", "description": "Label name", "required": true },
+					{ "name": "color", "field": "backgroundColor", "description": "Label background color" }
+				]
+			}
+		},
+		{
+			"name": "updateMailLabel",
+			"description": "Update a custom label's name or background color.",
+			"catalog": "mail.user_mailbox.labels.patch",
+			"request": {
+				"path": { "user_mailbox_id": "mailboxId", "label_id": "labelId" },
+				"body": {
+					"label": {
+						"object": {
+							"name": "name",
+							"background_color": "backgroundColor"
+						}
+					}
+				},
+				"response": { "kind": "record", "key": "label" }
+			},
+			"input": {
+				"fields": {
+					"mailboxId": { "ref": "mailMailboxId", "required": true },
+					"labelId": { "ref": "mailLabelId", "required": true },
+					"name": { "type": "string", "trim": true, "min": 1, "max": 255 },
+					"backgroundColor": { "type": "string", "trim": true, "min": 1, "max": 64 }
+				},
+				"checks": [
+					{
+						"ref": "requireAny",
+						"fields": ["name", "backgroundColor"],
+						"message": "Provide name or backgroundColor to update"
+					}
+				]
+			},
+			"output": "FeishuMailLabelOutputSchema",
+			"cli": {
+				"group": "mail label",
+				"name": "update",
+				"argument": "label-id",
+				"description": "Update a custom mail label",
+				"examples": [{ "command": "woctl feishu --as user mail label update <label-id> --name VIP --yes" }],
+				"table": "mailLabel",
+				"args": [{ "field": "labelId", "label": "Label ID" }],
+				"options": [
+					{ "name": "mailbox", "field": "mailboxId", "description": "Mailbox email address or me (default: me)" },
+					{ "name": "name", "field": "name", "description": "New label name" },
+					{ "name": "color", "field": "backgroundColor", "description": "New label background color" }
+				],
+				"checks": [{ "ref": "requireAny", "options": ["name", "color"] }]
+			}
+		},
+		{
+			"name": "deleteMailLabel",
+			"description": "Delete a custom mail label.",
+			"catalog": "mail.user_mailbox.labels.delete",
+			"request": {
+				"path": { "user_mailbox_id": "mailboxId", "label_id": "labelId" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"mailboxId": { "ref": "mailMailboxId", "required": true },
+					"labelId": { "ref": "mailLabelId", "required": true }
+				}
+			},
+			"output": "FeishuMailEmptyOutputSchema",
+			"cli": {
+				"group": "mail label",
+				"name": "delete",
+				"argument": "label-id",
+				"description": "Delete a custom mail label",
+				"examples": [
+					{ "command": "woctl feishu --as user mail label delete <label-id> --yes --confirm-high-risk" }
+				],
+				"args": [{ "field": "labelId", "label": "Label ID" }],
+				"options": [
+					{ "name": "mailbox", "field": "mailboxId", "description": "Mailbox email address or me (default: me)" }
+				]
+			}
+		},
+		{
+			"name": "listMailMessages",
+			"description": "List mail message IDs in a mailbox, filtered by folder, label or unread status, paginated with pageToken.",
+			"catalog": "mail.user_mailbox.messages.list",
+			"handler": "custom",
+			"request": {
+				"path": { "user_mailbox_id": "mailboxId" },
+				"query": {
+					"page_size": { "from": "pageSize", "default": 20 },
+					"page_token": "pageToken",
+					"folder_id": "folderId",
+					"only_unread": "onlyUnread",
+					"label_id": "labelId"
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"mailboxId": { "ref": "mailMailboxId", "required": true },
+					"folderId": { "ref": "mailFolderId" },
+					"labelId": { "ref": "mailLabelId" },
+					"onlyUnread": { "type": "boolean" },
+					"pageSize": { "type": "pageSize", "max": 20 },
+					"pageToken": { "ref": "pageToken" }
+				}
+			},
+			"output": "FeishuMailMessageListOutputSchema",
+			"cli": {
+				"group": "mail message",
+				"name": "list",
+				"description": "List mail message IDs in a mailbox (supports --page-all)",
+				"examples": [
+					{ "command": "woctl feishu --as user mail message list --folder INBOX --only-unread" },
+					{ "command": "woctl feishu --as user mail message list --page-size 20 --page-all" }
+				],
+				"pagination": { "maxPageSize": 20 },
+				"options": [
+					{ "name": "mailbox", "field": "mailboxId", "description": "Mailbox email address or me (default: me)" },
+					{ "name": "folder", "field": "folderId", "description": "Folder ID (e.g. INBOX or custom folder ID)" },
+					{ "name": "label", "field": "labelId", "description": "Label ID (e.g. FLAGGED or custom label ID)" },
+					{ "name": "only-unread", "field": "onlyUnread", "type": "boolean", "description": "Return only unread messages" }
+				]
+			}
+		},
+		{
+			"name": "getMailMessage",
+			"description": "Get one mail message by ID (headers, base64url body and attachment metadata).",
+			"catalog": "mail.user_mailbox.messages.get",
+			"request": {
+				"path": { "user_mailbox_id": "mailboxId", "message_id": "messageId" },
+				"query": { "format": "format" },
+				"response": { "kind": "record", "key": "message" }
+			},
+			"input": {
+				"fields": {
+					"mailboxId": { "ref": "mailMailboxId", "required": true },
+					"messageId": { "ref": "mailEntityId", "required": true },
+					"format": { "type": "enum", "values": ["full", "plain_text_full", "metadata"] }
+				}
+			},
+			"output": "FeishuMailMessageOutputSchema",
+			"cli": {
+				"group": "mail message",
+				"name": "get",
+				"argument": "message-id",
+				"description": "Get a single mail message by ID",
+				"examples": [{ "command": "woctl feishu --as user mail message get <message-id> --format full" }],
+				"table": "mailMessage",
+				"args": [{ "field": "messageId", "label": "Message ID" }],
+				"options": [
+					{ "name": "mailbox", "field": "mailboxId", "description": "Mailbox email address or me (default: me)" },
+					{
+						"name": "format",
+						"field": "format",
+						"description": "Message format: full, plain_text_full or metadata",
+						"parser": "enum",
+						"values": ["full", "plain_text_full", "metadata"]
+					}
+				]
+			}
+		},
+		{
+			"name": "batchGetMailMessages",
+			"description": "Batch get up to 20 mail messages by ID (POST; keeps upstream catalog write risk).",
+			"catalog": "mail.user_mailbox.messages.batch_get",
+			"request": {
+				"path": { "user_mailbox_id": "mailboxId" },
+				"body": {
+					"message_ids": "messageIds",
+					"format": "format"
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"mailboxId": { "ref": "mailMailboxId", "required": true },
+					"messageIds": { "ref": "mailMessageIds", "required": true },
+					"format": { "type": "enum", "values": ["full", "plain_text_full", "metadata"] }
+				}
+			},
+			"output": "FeishuMailBatchMessagesOutputSchema",
+			"cli": {
+				"group": "mail message",
+				"name": "batch-get",
+				"description": "Batch fetch up to 20 mail messages by ID",
+				"examples": [
+					{ "command": "woctl feishu --as user mail message batch-get --id msg_1 --id msg_2 --yes" }
+				],
+				"options": [
+					{ "name": "mailbox", "field": "mailboxId", "description": "Mailbox email address or me (default: me)" },
+					{
+						"name": "id",
+						"field": "messageIds",
+						"description": "Message ID to fetch (repeat up to 20 times)",
+						"repeatable": true,
+						"required": true
+					},
+					{
+						"name": "format",
+						"field": "format",
+						"description": "Message format: full, plain_text_full or metadata",
+						"parser": "enum",
+						"values": ["full", "plain_text_full", "metadata"]
+					}
+				]
+			}
+		},
+		{
+			"name": "searchMail",
+			"description": "Search mail messages by keyword and filters (POST; keeps upstream catalog write risk).",
+			"catalog": "mail.user_mailboxes.search",
+			"request": {
+				"path": { "user_mailbox_id": "mailboxId" },
+				"query": {
+					"page_size": "pageSize",
+					"page_token": "pageToken"
+				},
+				"body": {
+					"query": "query",
+					"filter": {
+						"fromFields": [
+							"from",
+							"to",
+							"cc",
+							"bcc",
+							"subject",
+							"folder",
+							"label",
+							"hasAttachment",
+							"isUnread",
+							"startTime",
+							"endTime"
+						],
+						"transform": "mailSearchFilter",
+						"omitEmpty": true
+					}
+				},
+				"response": { "kind": "page" }
+			},
+			"input": {
+				"fields": {
+					"mailboxId": { "ref": "mailMailboxId", "required": true },
+					"query": { "type": "string", "trim": true, "min": 1, "max": 50 },
+					"from": { "type": "stringArray", "min": 1, "max": 20 },
+					"to": { "type": "stringArray", "min": 1, "max": 20 },
+					"cc": { "type": "stringArray", "min": 1, "max": 20 },
+					"bcc": { "type": "stringArray", "min": 1, "max": 20 },
+					"subject": { "type": "string", "trim": true, "min": 1, "max": 200 },
+					"folder": { "type": "stringArray", "min": 1, "max": 20 },
+					"label": { "type": "stringArray", "min": 1, "max": 20 },
+					"hasAttachment": { "type": "boolean" },
+					"isUnread": { "type": "boolean" },
+					"startTime": { "ref": "taskTime" },
+					"endTime": { "ref": "taskTime" },
+					"pageSize": { "type": "pageSize", "max": 15 },
+					"pageToken": { "ref": "pageToken" }
+				},
+				"checks": [{ "ref": "mailSearchHasCriteria" }]
+			},
+			"output": "FeishuMailSearchOutputSchema",
+			"cli": {
+				"group": "mail message",
+				"name": "search",
+				"argument": "query?",
+				"description": "Search mail messages by keyword or filters (page size 1..15)",
+				"examples": [
+					{ "command": "woctl feishu --as user mail message search \"invoice\" --unread --yes" },
+					{ "command": "woctl feishu --as user mail message search --from alice@example.com --has-attachment --yes" }
+				],
+				"table": "mailSearch",
+				"args": [{ "field": "query", "label": "Query", "required": false }],
+				"options": [
+					{ "name": "mailbox", "field": "mailboxId", "description": "Mailbox email address or me (default: me)" },
+					{ "name": "from", "field": "from", "description": "Filter by sender (repeatable)", "repeatable": true },
+					{ "name": "to", "field": "to", "description": "Filter by To recipient (repeatable)", "repeatable": true },
+					{ "name": "cc", "field": "cc", "description": "Filter by CC recipient (repeatable)", "repeatable": true },
+					{ "name": "bcc", "field": "bcc", "description": "Filter by BCC recipient (repeatable)", "repeatable": true },
+					{ "name": "subject", "field": "subject", "description": "Filter by subject text" },
+					{ "name": "folder", "field": "folder", "description": "Filter by folder name (repeatable)", "repeatable": true },
+					{ "name": "label", "field": "label", "description": "Filter by custom label name (repeatable)", "repeatable": true },
+					{ "name": "has-attachment", "field": "hasAttachment", "type": "boolean", "description": "Only messages with attachments" },
+					{ "name": "unread", "field": "isUnread", "type": "boolean", "description": "Only unread messages" },
+					{
+						"name": "start-time",
+						"field": "startTime",
+						"description": "Receive time lower bound (RFC 3339, YYYY-MM-DD or epoch)",
+						"parser": "taskTime"
+					},
+					{
+						"name": "end-time",
+						"field": "endTime",
+						"description": "Receive time upper bound (RFC 3339, YYYY-MM-DD or epoch)",
+						"parser": "taskTime"
+					},
+					{
+						"name": "page-size",
+						"field": "pageSize",
+						"description": "Page size (1..15)",
+						"parser": "integer",
+						"min": 1,
+						"max": 15
+					},
+					{ "name": "page-token", "field": "pageToken", "description": "Page cursor from the previous response" }
+				],
+				"checks": [
+					{
+						"ref": "requireAny",
+						"includeArgs": ["query"],
+						"options": [
+							"from",
+							"to",
+							"cc",
+							"bcc",
+							"subject",
+							"folder",
+							"label",
+							"has-attachment",
+							"unread",
+							"start-time",
+							"end-time"
+						],
+						"message": "Provide a search query or at least one filter option"
+					}
+				]
+			}
+		},
+		{
+			"name": "getMailAttachmentUrls",
+			"description": "Get time-limited download URLs for up to 20 attachments of a mail message.",
+			"catalog": "mail.user_mailbox.message.attachments.download_url",
+			"handler": "custom",
+			"request": {
+				"path": { "user_mailbox_id": "mailboxId", "message_id": "messageId" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"mailboxId": { "ref": "mailMailboxId", "required": true },
+					"messageId": { "ref": "mailEntityId", "required": true },
+					"attachmentIds": { "ref": "mailAttachmentIds", "required": true }
+				}
+			},
+			"output": "FeishuMailAttachmentUrlsOutputSchema",
+			"cli": {
+				"group": "mail message",
+				"name": "attachments",
+				"argument": "message-id",
+				"description": "Get time-limited download URLs for message attachments",
+				"examples": [
+					{ "command": "woctl feishu --as user mail message attachments <message-id> --attachment-id <att-id>" }
+				],
+				"args": [{ "field": "messageId", "label": "Message ID" }],
+				"options": [
+					{ "name": "mailbox", "field": "mailboxId", "description": "Mailbox email address or me (default: me)" },
+					{
+						"name": "attachment-id",
+						"field": "attachmentIds",
+						"description": "Attachment ID (repeat up to 20 times)",
+						"repeatable": true,
+						"required": true
+					}
+				]
+			}
+		},
+		{
+			"name": "modifyMailMessages",
+			"description": "Batch modify up to 20 mail messages: mark read/unread, add/remove labels or move to a folder.",
+			"catalog": "mail.user_mailbox.messages.batch_modify",
+			"request": {
+				"path": { "user_mailbox_id": "mailboxId" },
+				"body": {
+					"message_ids": "messageIds",
+					"add_label_ids": {
+						"fromFields": ["addLabelIds", "markUnread"],
+						"transform": "mailAddLabels",
+						"omitEmpty": true
+					},
+					"remove_label_ids": {
+						"fromFields": ["removeLabelIds", "markRead"],
+						"transform": "mailRemoveLabels",
+						"omitEmpty": true
+					},
+					"add_folder": {
+						"from": "addFolder",
+						"transform": "mailFolderNormalize"
+					}
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"mailboxId": { "ref": "mailMailboxId", "required": true },
+					"messageIds": { "ref": "mailMessageIds", "required": true },
+					"addLabelIds": { "ref": "mailLabelIds" },
+					"removeLabelIds": { "ref": "mailLabelIds" },
+					"addFolder": { "ref": "mailFolderTarget" },
+					"markRead": { "type": "boolean" },
+					"markUnread": { "type": "boolean" }
+				},
+				"checks": [{ "ref": "mailModifyHasChange" }]
+			},
+			"output": "FeishuMailEmptyOutputSchema",
+			"cli": {
+				"group": "mail message",
+				"name": "modify",
+				"description": "Mark messages read/unread, add/remove labels or move to a folder (up to 20 messages)",
+				"examples": [
+					{ "command": "woctl feishu --as user mail message modify --id msg_1 --read --yes" },
+					{ "command": "woctl feishu --as user mail message modify --id msg_1 --add-label FLAGGED --folder ARCHIVE --yes" }
+				],
+				"options": [
+					{ "name": "mailbox", "field": "mailboxId", "description": "Mailbox email address or me (default: me)" },
+					{
+						"name": "id",
+						"field": "messageIds",
+						"description": "Message ID to modify (repeat up to 20 times)",
+						"repeatable": true,
+						"required": true
+					},
+					{
+						"name": "add-label",
+						"field": "addLabelIds",
+						"description": "Label ID to add (system labels unread/important/other/flagged normalized; repeatable)",
+						"repeatable": true
+					},
+					{
+						"name": "remove-label",
+						"field": "removeLabelIds",
+						"description": "Label ID to remove (repeatable)",
+						"repeatable": true
+					},
+					{
+						"name": "folder",
+						"field": "addFolder",
+						"description": "Destination folder ID (inbox/sent/spam/archive normalized; TRASH refused, use trash)"
+					},
+					{ "name": "read", "field": "markRead", "type": "boolean", "description": "Mark messages as read (removes UNREAD)" },
+					{ "name": "unread", "field": "markUnread", "type": "boolean", "description": "Mark messages as unread (adds UNREAD)" }
+				],
+				"checks": [
+					{
+						"ref": "requireAny",
+						"options": ["add-label", "remove-label", "folder", "read", "unread"],
+						"message": "Provide at least one change: --add-label, --remove-label, --folder, --read or --unread"
+					}
+				]
+			}
+		},
+		{
+			"name": "trashMailMessages",
+			"description": "Move up to 20 mail messages to the trash.",
+			"catalog": "mail.user_mailbox.messages.batch_trash",
+			"riskOverride": {
+				"risk": "high-risk-write",
+				"reason": "Matches lark-cli mail +message-trash high-risk-write: batch trashing hides messages from active folders and starts permanent deletion timer."
+			},
+			"request": {
+				"path": { "user_mailbox_id": "mailboxId" },
+				"body": { "message_ids": "messageIds" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"mailboxId": { "ref": "mailMailboxId", "required": true },
+					"messageIds": { "ref": "mailMessageIds", "required": true }
+				}
+			},
+			"output": "FeishuMailEmptyOutputSchema",
+			"cli": {
+				"group": "mail message",
+				"name": "trash",
+				"description": "Move up to 20 mail messages to trash",
+				"examples": [
+					{ "command": "woctl feishu --as user mail message trash --id msg_1 --yes --confirm-high-risk" }
+				],
+				"options": [
+					{ "name": "mailbox", "field": "mailboxId", "description": "Mailbox email address or me (default: me)" },
+					{
+						"name": "id",
+						"field": "messageIds",
+						"description": "Message ID to trash (repeat up to 20 times)",
+						"repeatable": true,
+						"required": true
+					}
+				]
+			}
+		},
+		{
+			"name": "listMailThreads",
+			"description": "List mail threads in a mailbox, paginated with pageToken.",
+			"catalog": "mail.user_mailbox.threads.list",
+			"request": {
+				"path": { "user_mailbox_id": "mailboxId" },
+				"query": {
+					"page_size": { "from": "pageSize", "default": 20 },
+					"page_token": "pageToken",
+					"folder_id": "folderId",
+					"only_unread": "onlyUnread",
+					"label_id": "labelId"
+				},
+				"response": { "kind": "page" }
+			},
+			"input": {
+				"fields": {
+					"mailboxId": { "ref": "mailMailboxId", "required": true },
+					"folderId": { "ref": "mailFolderId" },
+					"labelId": { "ref": "mailLabelId" },
+					"onlyUnread": { "type": "boolean" },
+					"pageSize": { "type": "pageSize", "max": 20 },
+					"pageToken": { "ref": "pageToken" }
+				}
+			},
+			"output": "FeishuMailThreadPageOutputSchema",
+			"cli": {
+				"group": "mail thread",
+				"name": "list",
+				"description": "List mail threads in a mailbox (supports --page-all)",
+				"examples": [{ "command": "woctl feishu --as user mail thread list --folder INBOX --page-all" }],
+				"table": "mailThreads",
+				"pagination": { "maxPageSize": 20 },
+				"options": [
+					{ "name": "mailbox", "field": "mailboxId", "description": "Mailbox email address or me (default: me)" },
+					{ "name": "folder", "field": "folderId", "description": "Folder ID (e.g. INBOX)" },
+					{ "name": "label", "field": "labelId", "description": "Label ID" },
+					{ "name": "only-unread", "field": "onlyUnread", "type": "boolean", "description": "Return only unread threads" }
+				]
+			}
+		},
+		{
+			"name": "getMailThread",
+			"description": "Get all messages in a mail thread by thread ID.",
+			"catalog": "mail.user_mailbox.threads.get",
+			"request": {
+				"path": { "user_mailbox_id": "mailboxId", "thread_id": "threadId" },
+				"query": {
+					"format": "format",
+					"include_spam_trash": "includeSpamTrash"
+				},
+				"response": { "kind": "record", "key": "thread" }
+			},
+			"input": {
+				"fields": {
+					"mailboxId": { "ref": "mailMailboxId", "required": true },
+					"threadId": { "ref": "mailEntityId", "required": true },
+					"format": { "type": "enum", "values": ["full", "plain_text_full", "metadata"] },
+					"includeSpamTrash": { "type": "boolean" }
+				}
+			},
+			"output": "FeishuMailThreadOutputSchema",
+			"cli": {
+				"group": "mail thread",
+				"name": "get",
+				"argument": "thread-id",
+				"description": "Get a mail thread and its messages",
+				"examples": [{ "command": "woctl feishu --as user mail thread get <thread-id>" }],
+				"table": "mailThread",
+				"args": [{ "field": "threadId", "label": "Thread ID" }],
+				"options": [
+					{ "name": "mailbox", "field": "mailboxId", "description": "Mailbox email address or me (default: me)" },
+					{
+						"name": "format",
+						"field": "format",
+						"description": "Message format: full, plain_text_full or metadata",
+						"parser": "enum",
+						"values": ["full", "plain_text_full", "metadata"]
+					},
+					{
+						"name": "include-spam-trash",
+						"field": "includeSpamTrash",
+						"type": "boolean",
+						"description": "Include messages in spam and trash"
+					}
+				]
+			}
+		},
+		{
+			"name": "modifyMailThreads",
+			"description": "Batch modify up to 20 mail threads: mark read/unread, add/remove labels or move to a folder.",
+			"catalog": "mail.user_mailbox.threads.batch_modify",
+			"request": {
+				"path": { "user_mailbox_id": "mailboxId" },
+				"body": {
+					"thread_ids": "threadIds",
+					"add_label_ids": {
+						"fromFields": ["addLabelIds", "markUnread"],
+						"transform": "mailAddLabels",
+						"omitEmpty": true
+					},
+					"remove_label_ids": {
+						"fromFields": ["removeLabelIds", "markRead"],
+						"transform": "mailRemoveLabels",
+						"omitEmpty": true
+					},
+					"add_folder": {
+						"from": "addFolder",
+						"transform": "mailFolderNormalize"
+					}
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"mailboxId": { "ref": "mailMailboxId", "required": true },
+					"threadIds": { "ref": "mailThreadIds", "required": true },
+					"addLabelIds": { "ref": "mailLabelIds" },
+					"removeLabelIds": { "ref": "mailLabelIds" },
+					"addFolder": { "ref": "mailFolderTarget" },
+					"markRead": { "type": "boolean" },
+					"markUnread": { "type": "boolean" }
+				},
+				"checks": [{ "ref": "mailModifyHasChange" }]
+			},
+			"output": "FeishuMailEmptyOutputSchema",
+			"cli": {
+				"group": "mail thread",
+				"name": "modify",
+				"description": "Modify labels, read state or folder of up to 20 mail threads",
+				"examples": [
+					{ "command": "woctl feishu --as user mail thread modify --id th_1 --read --folder ARCHIVE --yes" }
+				],
+				"options": [
+					{ "name": "mailbox", "field": "mailboxId", "description": "Mailbox email address or me (default: me)" },
+					{
+						"name": "id",
+						"field": "threadIds",
+						"description": "Thread ID to modify (repeat up to 20 times)",
+						"repeatable": true,
+						"required": true
+					},
+					{ "name": "add-label", "field": "addLabelIds", "description": "Label ID to add (repeatable)", "repeatable": true },
+					{ "name": "remove-label", "field": "removeLabelIds", "description": "Label ID to remove (repeatable)", "repeatable": true },
+					{ "name": "folder", "field": "addFolder", "description": "Destination folder ID (TRASH refused, use trash)" },
+					{ "name": "read", "field": "markRead", "type": "boolean", "description": "Mark threads as read (removes UNREAD)" },
+					{ "name": "unread", "field": "markUnread", "type": "boolean", "description": "Mark threads as unread (adds UNREAD)" }
+				],
+				"checks": [
+					{
+						"ref": "requireAny",
+						"options": ["add-label", "remove-label", "folder", "read", "unread"],
+						"message": "Provide at least one change: --add-label, --remove-label, --folder, --read or --unread"
+					}
+				]
+			}
+		},
+		{
+			"name": "trashMailThreads",
+			"description": "Move up to 20 mail threads to the trash.",
+			"catalog": "mail.user_mailbox.threads.batch_trash",
+			"riskOverride": {
+				"risk": "high-risk-write",
+				"reason": "Matches lark-cli mail +thread-trash high-risk-write: batch trashing moves entire conversations into trash."
+			},
+			"request": {
+				"path": { "user_mailbox_id": "mailboxId" },
+				"body": { "thread_ids": "threadIds" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"mailboxId": { "ref": "mailMailboxId", "required": true },
+					"threadIds": { "ref": "mailThreadIds", "required": true }
+				}
+			},
+			"output": "FeishuMailEmptyOutputSchema",
+			"cli": {
+				"group": "mail thread",
+				"name": "trash",
+				"description": "Move up to 20 mail threads to trash",
+				"examples": [
+					{ "command": "woctl feishu --as user mail thread trash --id th_1 --yes --confirm-high-risk" }
+				],
+				"options": [
+					{ "name": "mailbox", "field": "mailboxId", "description": "Mailbox email address or me (default: me)" },
+					{
+						"name": "id",
+						"field": "threadIds",
+						"description": "Thread ID to trash (repeat up to 20 times)",
+						"repeatable": true,
+						"required": true
+					}
+				]
+			}
+		},
+		{
+			"name": "listMailRules",
+			"description": "List mail inbox sorting rules in execution order.",
+			"catalog": "mail.user_mailbox.rules.list",
+			"request": {
+				"path": { "user_mailbox_id": "mailboxId" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"mailboxId": { "ref": "mailMailboxId", "required": true }
+				}
+			},
+			"output": "FeishuMailRuleListOutputSchema",
+			"cli": {
+				"group": "mail rule",
+				"name": "list",
+				"description": "List mailbox inbox rules",
+				"examples": [{ "command": "woctl feishu --as user mail rule list" }],
+				"table": "mailRules",
+				"options": [
+					{ "name": "mailbox", "field": "mailboxId", "description": "Mailbox email address or me (default: me)" }
+				]
+			}
+		},
+		{
+			"name": "createMailRule",
+			"description": "Create an inbox sorting rule (high-risk: applies automatically to future incoming mail).",
+			"catalog": "mail.user_mailbox.rules.create",
+			"riskOverride": {
+				"risk": "high-risk-write",
+				"reason": "Matches lark-cli mail +rule-create high-risk-write: inbox rules automatically move, label, forward or delete all future incoming mail."
+			},
+			"request": {
+				"path": { "user_mailbox_id": "mailboxId" },
+				"body": {
+					"name": "name",
+					"condition": "condition",
+					"action": "action",
+					"is_enable": { "from": "isEnable", "default": true },
+					"ignore_the_rest_of_rules": { "from": "ignoreTheRestOfRules", "default": false }
+				},
+				"response": { "kind": "record", "key": "rule" }
+			},
+			"input": {
+				"fields": {
+					"mailboxId": { "ref": "mailMailboxId", "required": true },
+					"name": { "type": "string", "trim": true, "min": 1, "max": 255, "required": true },
+					"condition": { "ref": "jsonObject", "required": true },
+					"action": { "ref": "jsonObject", "required": true },
+					"isEnable": { "type": "boolean" },
+					"ignoreTheRestOfRules": { "type": "boolean" }
+				}
+			},
+			"output": "FeishuMailRuleOutputSchema",
+			"cli": {
+				"group": "mail rule",
+				"name": "create",
+				"description": "Create a mailbox inbox sorting rule",
+				"examples": [
+					{
+						"command": "woctl feishu --as user mail rule create --name \"Newsletters\" --condition '{\"match_type\":1,\"items\":[{\"type\":1,\"operator\":1,\"input\":\"news@example.com\"}]}' --action '{\"items\":[{\"type\":1}]}' --yes --confirm-high-risk"
+					}
+				],
+				"table": "mailRule",
+				"options": [
+					{ "name": "mailbox", "field": "mailboxId", "description": "Mailbox email address or me (default: me)" },
+					{ "name": "name", "field": "name", "description": "Rule name", "required": true },
+					{
+						"name": "condition",
+						"field": "condition",
+						"description": "Rule condition JSON object or @file ({match_type, items})",
+						"parser": "jsonObject",
+						"required": true
+					},
+					{
+						"name": "action",
+						"field": "action",
+						"description": "Rule action JSON object or @file ({items})",
+						"parser": "jsonObject",
+						"required": true
+					},
+					{
+						"name": "enable",
+						"field": "isEnable",
+						"description": "Whether the rule is enabled: true or false (default: true)",
+						"parser": "boolChoice"
+					},
+					{
+						"name": "stop-processing",
+						"field": "ignoreTheRestOfRules",
+						"type": "boolean",
+						"description": "Stop evaluating remaining rules when this rule matches"
+					}
+				]
+			}
+		},
+		{
+			"name": "updateMailRule",
+			"description": "Replace an inbox sorting rule (high-risk: affects all future incoming mail).",
+			"catalog": "mail.user_mailbox.rules.update",
+			"riskOverride": {
+				"risk": "high-risk-write",
+				"reason": "Matches lark-cli mail +rule-update high-risk-write: modifying an inbox rule changes automatic processing of all future incoming mail."
+			},
+			"request": {
+				"path": { "user_mailbox_id": "mailboxId", "rule_id": "ruleId" },
+				"body": {
+					"name": "name",
+					"condition": "condition",
+					"action": "action",
+					"is_enable": { "from": "isEnable", "default": true },
+					"ignore_the_rest_of_rules": { "from": "ignoreTheRestOfRules", "default": false }
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"mailboxId": { "ref": "mailMailboxId", "required": true },
+					"ruleId": { "ref": "mailEntityId", "required": true },
+					"name": { "type": "string", "trim": true, "min": 1, "max": 255, "required": true },
+					"condition": { "ref": "jsonObject", "required": true },
+					"action": { "ref": "jsonObject", "required": true },
+					"isEnable": { "type": "boolean" },
+					"ignoreTheRestOfRules": { "type": "boolean" }
+				}
+			},
+			"output": "FeishuMailEmptyOutputSchema",
+			"cli": {
+				"group": "mail rule",
+				"name": "update",
+				"argument": "rule-id",
+				"description": "Update an existing mailbox inbox rule",
+				"examples": [
+					{
+						"command": "woctl feishu --as user mail rule update <rule-id> --name \"Alerts\" --condition @cond.json --action @act.json --yes --confirm-high-risk"
+					}
+				],
+				"args": [{ "field": "ruleId", "label": "Rule ID" }],
+				"options": [
+					{ "name": "mailbox", "field": "mailboxId", "description": "Mailbox email address or me (default: me)" },
+					{ "name": "name", "field": "name", "description": "Rule name", "required": true },
+					{
+						"name": "condition",
+						"field": "condition",
+						"description": "Rule condition JSON object or @file ({match_type, items})",
+						"parser": "jsonObject",
+						"required": true
+					},
+					{
+						"name": "action",
+						"field": "action",
+						"description": "Rule action JSON object or @file ({items})",
+						"parser": "jsonObject",
+						"required": true
+					},
+					{
+						"name": "enable",
+						"field": "isEnable",
+						"description": "Whether the rule is enabled: true or false (default: true)",
+						"parser": "boolChoice"
+					},
+					{
+						"name": "stop-processing",
+						"field": "ignoreTheRestOfRules",
+						"type": "boolean",
+						"description": "Stop evaluating remaining rules when this rule matches"
+					}
+				]
+			}
+		},
+		{
+			"name": "deleteMailRule",
+			"description": "Delete a mailbox inbox rule.",
+			"catalog": "mail.user_mailbox.rules.delete",
+			"request": {
+				"path": { "user_mailbox_id": "mailboxId", "rule_id": "ruleId" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"mailboxId": { "ref": "mailMailboxId", "required": true },
+					"ruleId": { "ref": "mailEntityId", "required": true }
+				}
+			},
+			"output": "FeishuMailEmptyOutputSchema",
+			"cli": {
+				"group": "mail rule",
+				"name": "delete",
+				"argument": "rule-id",
+				"description": "Delete a mailbox inbox rule",
+				"examples": [
+					{ "command": "woctl feishu --as user mail rule delete <rule-id> --yes --confirm-high-risk" }
+				],
+				"args": [{ "field": "ruleId", "label": "Rule ID" }],
+				"options": [
+					{ "name": "mailbox", "field": "mailboxId", "description": "Mailbox email address or me (default: me)" }
+				]
+			}
+		},
+		{
+			"name": "listMailSignatures",
+			"description": "List email signatures and default usage settings for a user mailbox (user identity only).",
+			"endpoint": {
+				"method": "GET",
+				"path": "mail/v1/user_mailboxes/{user_mailbox_id}/settings/signatures",
+				"risk": "read",
+				"identities": ["user"],
+				"scopes": [["mail:user_mailbox:readonly"]]
+			},
+			"request": {
+				"path": { "user_mailbox_id": "mailboxId" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"mailboxId": { "ref": "mailMailboxId", "required": true }
+				}
+			},
+			"output": "FeishuMailSignatureListOutputSchema",
+			"cli": {
+				"group": "mail signature",
+				"name": "list",
+				"description": "List email signatures and default usage settings (--as user)",
+				"examples": [{ "command": "woctl feishu --as user mail signature list" }],
+				"options": [
+					{ "name": "mailbox", "field": "mailboxId", "description": "Mailbox email address or me (default: me)" }
+				]
+			}
+		},
+		{
+			"name": "listMailDrafts",
+			"description": "List mail drafts in a user mailbox, paginated with pageToken (user identity only).",
+			"catalog": "mail.user_mailbox.drafts.list",
+			"request": {
+				"path": { "user_mailbox_id": "mailboxId" },
+				"query": {
+					"page_size": "pageSize",
+					"page_token": "pageToken"
+				},
+				"response": { "kind": "page" }
+			},
+			"input": {
+				"fields": {
+					"mailboxId": { "ref": "mailMailboxId", "required": true },
+					"pageSize": { "type": "pageSize", "max": 100 },
+					"pageToken": { "ref": "pageToken" }
+				}
+			},
+			"output": "FeishuMailDraftPageOutputSchema",
+			"cli": {
+				"group": "mail draft",
+				"name": "list",
+				"description": "List drafts in a user mailbox (supports --page-all)",
+				"examples": [{ "command": "woctl feishu --as user mail draft list --page-all" }],
+				"table": "mailDrafts",
+				"pagination": { "maxPageSize": 100 },
+				"options": [
+					{ "name": "mailbox", "field": "mailboxId", "description": "Mailbox email address or me (default: me)" }
+				]
+			}
+		},
+		{
+			"name": "getMailDraft",
+			"description": "Get a mail draft by ID in metadata, raw (base64url EML) or full format (user identity only).",
+			"catalog": "mail.user_mailbox.drafts.get",
+			"request": {
+				"path": { "user_mailbox_id": "mailboxId", "draft_id": "draftId" },
+				"query": { "format": "format" },
+				"response": { "kind": "record", "key": "draft" }
+			},
+			"input": {
+				"fields": {
+					"mailboxId": { "ref": "mailMailboxId", "required": true },
+					"draftId": { "ref": "mailEntityId", "required": true },
+					"format": { "type": "enum", "values": ["metadata", "raw", "full"] }
+				}
+			},
+			"output": "FeishuMailDraftOutputSchema",
+			"cli": {
+				"group": "mail draft",
+				"name": "get",
+				"argument": "draft-id",
+				"description": "Get a mail draft by ID",
+				"examples": [{ "command": "woctl feishu --as user mail draft get <draft-id> --format raw" }],
+				"table": "mailDraft",
+				"args": [{ "field": "draftId", "label": "Draft ID" }],
+				"options": [
+					{ "name": "mailbox", "field": "mailboxId", "description": "Mailbox email address or me (default: me)" },
+					{
+						"name": "format",
+						"field": "format",
+						"description": "Draft format: metadata, raw or full",
+						"parser": "enum",
+						"values": ["metadata", "raw", "full"]
+					}
+				]
+			}
+		},
+		{
+			"name": "createMailDraft",
+			"description": "Create a mail draft from a base64url-encoded RFC 2822 EML payload (user identity only).",
+			"catalog": "mail.user_mailbox.drafts.create",
+			"request": {
+				"path": { "user_mailbox_id": "mailboxId" },
+				"body": { "raw": "raw" },
+				"response": { "kind": "record", "key": "draft" }
+			},
+			"input": {
+				"fields": {
+					"mailboxId": { "ref": "mailMailboxId", "required": true },
+					"raw": { "ref": "mailRawEml", "required": true }
+				}
+			},
+			"output": "FeishuMailDraftOutputSchema",
+			"cli": "custom"
+		},
+		{
+			"name": "updateMailDraft",
+			"description": "Replace a mail draft with a new base64url-encoded RFC 2822 EML payload (user identity only).",
+			"catalog": "mail.user_mailbox.drafts.update",
+			"request": {
+				"path": { "user_mailbox_id": "mailboxId", "draft_id": "draftId" },
+				"body": { "raw": "raw" },
+				"response": { "kind": "record", "key": "draft" }
+			},
+			"input": {
+				"fields": {
+					"mailboxId": { "ref": "mailMailboxId", "required": true },
+					"draftId": { "ref": "mailEntityId", "required": true },
+					"raw": { "ref": "mailRawEml", "required": true }
+				}
+			},
+			"output": "FeishuMailDraftOutputSchema",
+			"cli": "custom"
+		},
+		{
+			"name": "deleteMailDraft",
+			"description": "Permanently delete a mail draft (high-risk write; user identity only).",
+			"catalog": "mail.user_mailbox.drafts.delete",
+			"request": {
+				"path": { "user_mailbox_id": "mailboxId", "draft_id": "draftId" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"mailboxId": { "ref": "mailMailboxId", "required": true },
+					"draftId": { "ref": "mailEntityId", "required": true }
+				}
+			},
+			"output": "FeishuMailEmptyOutputSchema",
+			"cli": {
+				"group": "mail draft",
+				"name": "delete",
+				"argument": "draft-id",
+				"description": "Permanently delete a mail draft",
+				"examples": [
+					{ "command": "woctl feishu --as user mail draft delete <draft-id> --yes --confirm-high-risk" }
+				],
+				"args": [{ "field": "draftId", "label": "Draft ID" }],
+				"options": [
+					{ "name": "mailbox", "field": "mailboxId", "description": "Mailbox email address or me (default: me)" }
+				]
+			}
+		},
+		{
+			"name": "sendMailDraft",
+			"description": "Send an existing mail draft immediately or at a scheduled Unix second time (high-risk write: sent email cannot be recalled; user identity only).",
+			"catalog": "mail.user_mailbox.drafts.send",
+			"request": {
+				"path": { "user_mailbox_id": "mailboxId", "draft_id": "draftId" },
+				"body": {
+					"send_time": { "from": "sendTime", "transform": "epochSeconds" }
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"mailboxId": { "ref": "mailMailboxId", "required": true },
+					"draftId": { "ref": "mailEntityId", "required": true },
+					"sendTime": { "ref": "epochSeconds" }
+				}
+			},
+			"output": "FeishuMailSendDraftOutputSchema",
+			"cli": {
+				"group": "mail draft",
+				"name": "send",
+				"argument": "draft-id",
+				"description": "Send an existing mail draft (irreversible once delivered; optional --send-time for scheduled delivery)",
+				"examples": [
+					{ "command": "woctl feishu --as user mail draft send <draft-id> --yes --confirm-high-risk" },
+					{ "command": "woctl feishu --as user mail draft send <draft-id> --send-time 1798732800 --yes --confirm-high-risk" }
+				],
+				"args": [{ "field": "draftId", "label": "Draft ID" }],
+				"options": [
+					{ "name": "mailbox", "field": "mailboxId", "description": "Mailbox email address or me (default: me)" },
+					{
+						"name": "send-time",
+						"field": "sendTime",
+						"description": "Scheduled send time as Unix epoch seconds (10 digits) or milliseconds (13 digits)"
+					}
+				]
+			}
+		},
+		{
+			"name": "cancelScheduledMail",
+			"description": "Cancel a scheduled outgoing mail before it is sent (user identity only).",
+			"catalog": "mail.user_mailbox.drafts.cancel_scheduled_send",
+			"request": {
+				"path": { "user_mailbox_id": "mailboxId", "message_id": "messageId" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"mailboxId": { "ref": "mailMailboxId", "required": true },
+					"messageId": { "ref": "mailEntityId", "required": true }
+				}
+			},
+			"output": "FeishuMailEmptyOutputSchema",
+			"cli": {
+				"group": "mail message",
+				"name": "cancel-scheduled",
+				"argument": "message-id",
+				"description": "Cancel a scheduled outgoing mail before delivery",
+				"examples": [{ "command": "woctl feishu --as user mail message cancel-scheduled <message-id> --yes" }],
+				"args": [{ "field": "messageId", "label": "Message ID" }],
+				"options": [
+					{ "name": "mailbox", "field": "mailboxId", "description": "Mailbox email address or me (default: me)" }
+				]
+			}
+		},
+		{
+			"name": "getMailSendStatus",
+			"description": "Get per-recipient delivery status of a sent mail message (user identity only).",
+			"catalog": "mail.user_mailbox.messages.send_status",
+			"request": {
+				"path": { "user_mailbox_id": "mailboxId", "message_id": "messageId" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"mailboxId": { "ref": "mailMailboxId", "required": true },
+					"messageId": { "ref": "mailEntityId", "required": true }
+				}
+			},
+			"output": "FeishuMailSendStatusOutputSchema",
+			"cli": {
+				"group": "mail message",
+				"name": "send-status",
+				"argument": "message-id",
+				"description": "Check per-recipient delivery status of a sent mail message",
+				"examples": [{ "command": "woctl feishu --as user mail message send-status <message-id>" }],
+				"args": [{ "field": "messageId", "label": "Message ID" }],
+				"options": [
+					{ "name": "mailbox", "field": "mailboxId", "description": "Mailbox email address or me (default: me)" }
+				]
+			}
+		}
+	]
+}

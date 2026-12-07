@@ -20,7 +20,6 @@ export const commonTargets = {
 	AnthropicMessagesStreamEventSchema: 'GenerateMessageWireStreamEventSchema',
 	OpenAIChatMessageSchema: 'GenerateMessageWireSchema',
 	AnthropicMessageParamSchema: 'GenerateMessageWireSchema',
-	GenericUsageSchema: 'GenerateMessageWireUsageSchema',
 };
 
 // Only JSON bodies and decoded JSON SSE events: multipart uploads and binary responses are separate contracts.
@@ -129,15 +128,15 @@ export const operations = [
 export const components = [
 	['openai', 'CompletionUsage', 'OpenAIChatCompletionUsageSchema'],
 	['openai', 'ResponseUsage', 'OpenAIResponseUsageSchema'],
-	['openai', 'CompletionUsage', 'GenericUsageSchema'],
-	['openai', 'ResponseUsage', 'GenericUsageSchema'],
+	['openai', 'CompletionUsage', 'GenerateMessageRawUsageSchema'],
+	['openai', 'ResponseUsage', 'GenerateMessageRawUsageSchema'],
 	['openai', 'ChatCompletionRequestMessage', 'OpenAIChatMessageSchema'],
 	['openai', 'ChatCompletionResponseMessage', 'OpenAIChatAssistantMessageSchema'],
 	['openai', 'ChatCompletionToolChoiceOption', 'OpenAIChatToolChoiceSchema'],
 	['openai', 'ChatCompletionTool', 'OpenAIChatToolSchema'],
 	['openai', 'ChatCompletionRequestUserMessageContentPart', 'GenerateMessageWireContentPartSchema'],
 	['anthropic', 'Usage', 'AnthropicMessageUsageSchema'],
-	['anthropic', 'Usage', 'GenericUsageSchema'],
+	['anthropic', 'Usage', 'GenerateMessageRawUsageSchema'],
 	['anthropic', 'InputMessage', 'AnthropicMessageParamSchema'],
 	['anthropic', 'MessageStreamEvent', 'AnthropicMessagesStreamEventSchema'],
 	['anthropic', 'ContentBlock', 'GenerateMessageWireContentPartSchema'],
