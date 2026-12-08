@@ -14,6 +14,13 @@ await Promise.all(
 				o.external.push(
 					//
 					'mariadb/callback',
+					// The HTTP entrypoints use Hono; Nest is only used as an application context.
+					'@nestjs/microservices',
+					'@nestjs/websockets',
+					'@nestjs/platform-express',
+					// The SQLite dialect loads these only when invoked under Bun.
+					'bun:sqlite',
+					'kysely-bun-sqlite',
 				);
 			}),
 		),

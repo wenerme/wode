@@ -134,6 +134,14 @@
 		"micromatch": "^4.0.8",
 		"mime-types": "^3.0.2"
 	},
+	"peerDependencies": {
+		"react": "^19.3.1"
+	},
+	"peerDependenciesMeta": {
+		"react": {
+			"optional": true
+		}
+	},
 	"publishConfig": {
 		"exports": {
 			"./tui": {
