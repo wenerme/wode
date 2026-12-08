@@ -54,12 +54,12 @@
 		"ts-pattern": "^5.9.2"
 	},
 	"devDependencies": {
-		"@electric-sql/pglite": "^0.5.15",
-		"@electric-sql/pglite-socket": "^0.2.18",
-		"@mikro-orm/core": "^7.2.7",
-		"@mikro-orm/decorators": "^7.2.7",
-		"@mikro-orm/postgresql": "^7.2.7",
-		"@mikro-orm/sql": "^7.2.7",
+		"@electric-sql/pglite": "^0.6.2",
+		"@electric-sql/pglite-socket": "^0.3.2",
+		"@mikro-orm/core": "^7.2.13",
+		"@mikro-orm/decorators": "^7.2.13",
+		"@mikro-orm/postgresql": "^7.2.13",
+		"@mikro-orm/sql": "^7.2.13",
 		"@sequelize/core": "7.0.0-alpha.48",
 		"ohm-js": "^17.5.0"
 	},

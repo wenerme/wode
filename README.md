@@ -29,7 +29,7 @@ Legacy experiments and the former standalone web/playground applications are not
 
 ## Requirements
 
-- Node.js `>=24.11.0`
+- Node.js `^24.15.0 || >=26.0.0`
 - pnpm `12.4.2`
 - Just `1.58.0` or newer
 - Buf CLI for protobuf formatting, linting, and generation

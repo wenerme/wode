@@ -1,12 +1,9 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { Readable } from 'node:stream';
-import zlib from 'node:zlib';
-import { createLazyPromise, type FetchLike, type Logger, parseModuleId } from '@wener/utils';
+import { type FetchLike, type Logger, parseModuleId } from '@wener/utils';
 import { LRUCache } from 'lru-cache';
 import semver from 'semver';
-import * as tar from 'tar';
-import type { ReadEntry } from 'tar';
+import { list } from 'tar';
 import type { RegistryPackage, RegistryPackageJson } from './RegistryPackage';
 import type { UnpkgStorage } from './UnpkgStorage';
 
@@ -38,7 +35,7 @@ export class Unpkg {
 	private readonly options: UnpkgOptions;
 
 	constructor(options: InitUnpkgOptions) {
-		const { url, logger, tmp, lru, storage } = (this.options = Object.assign(
+		const { url, fetch, logger, tmp, lru, storage } = (this.options = Object.assign(
 			{
 				logger: console,
 				url: 'https://registry.npmjs.org',
@@ -78,43 +75,35 @@ export class Unpkg {
 			throw new Error(`Missing path: ${packageName}`);
 		}
 		const pkgId = info._id;
-		if (!(await storage.hasPackageFile(pkgId))) {
+		const key = { package: pkgId, path: requestFilePath };
+		const indexKey = `\0archive-index:${pkgId}`;
+		let data = await storage.getPackageFileDataByPackageAndPath(key);
+		if (!data && !this.lru.has(indexKey) && !(await storage.isArchiveIndexed?.(pkgId))) {
+			// A partial index (for example after an interrupted write) is not a cache hit for this path.
+			const hasCachedEntries = await storage.hasPackageFile(pkgId);
 			logger.info(`getPackageFile: untar ${pkgId}`);
-			const buffer = await this.getPackageTarball(packageName);
-			const readable = Readable.from(buffer);
-
-			const read = createLazyPromise();
-			readable
-				.pipe(zlib.createUnzip())
-				.pipe(tar.t())
-				.on('error' as any, read.reject)
-				.on('close', () => {
-					logger.info('Tar: close');
-					read.resolve();
-				})
-				.on('entry', async (entry: ReadEntry) => {
-					if (entry.meta) {
-						return;
-					}
-					const buf = Buffer.concat(await (entry as any).collect()); // demo next build cause eslint error WTF?
-
-					let p = entry.path;
-					p = p.substring(p.indexOf('/'));
+			await list({
+				input: await this.getPackageTarball(packageName),
+				strict: true,
+				async onEntry(entry) {
+					const p = entry.path.substring(entry.path.indexOf('/'));
+					if (hasCachedEntries && await storage.getPackageFileDataByPackageAndPath({ package: pkgId, path: p })) return;
+					const data = Buffer.from(await entry.bytes());
 					logger.info(`Tar: ${entry.type} -  ${p} - ${entry.size} - ${path.extname(p)} `);
-					await storage.savePackageFile({ package: pkgId, size: entry.size ?? 0, path: p, data: buf });
-				});
-			await read;
+					await storage.savePackageFile({ package: pkgId, size: entry.size ?? 0, path: p, data });
+				},
+			});
+			await storage.markArchiveIndexed?.(pkgId);
+			this.lru.set(indexKey, true, { size: 1, ttl: this.options.packageVersionTtlMs });
+			data = await storage.getPackageFileDataByPackageAndPath(key);
 		}
 
-		const data = (await storage.getPackageFileDataByPackageAndPath({
-			package: pkgId,
-			path: requestFilePath,
-		})) as Buffer;
 		if (!data) {
 			logger.warn(`getPackageFile: ${pkgId} ${requestFilePath} not found`);
 			throw Object.assign(new Error(`File not found: ${requestFilePath}`), { status: 404 });
 		}
-		return data;
+		if (Buffer.isBuffer(data)) return data;
+		return ArrayBuffer.isView(data) ? Buffer.from(data.buffer, data.byteOffset, data.byteLength) : Buffer.from(data);
 	}
 
 	async getPackageTarballPath(packageName: string): Promise<string> {

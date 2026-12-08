@@ -36,7 +36,7 @@ test('renderText', async () => {
 	flushSync(() => render(null));
 	expect(container.head).toBeNull();
 
-	let ele = (
+	const ele = (
 		<>
 			<StateComp />
 			Hello World!
@@ -45,11 +45,13 @@ test('renderText', async () => {
 		</>
 	);
 
-	{
-		const { render } = await import('@testing-library/react');
-		const { container, rerender } = render(ele);
+	const { render: renderDom } = await import('@testing-library/react');
+	const { container: dom, rerender, unmount } = renderDom(ele);
+	try {
 		rerender(ele);
-		console.log(container.innerHTML);
+		expect(dom.textContent).toContain('Value: 1');
+	} finally {
+		unmount();
 	}
 });
 
