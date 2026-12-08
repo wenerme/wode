@@ -1,4 +1,9 @@
-import { formatPostgresExpr, formatPostgresQuery, formatPostgresType } from '../formatDataStatement';
+import {
+	compactPostgresDataFormatter,
+	formatPostgresExpr,
+	formatPostgresType,
+	type PostgresDataFormatter,
+} from '../formatDataStatement';
 import { formatPostgresName, quotePostgresIdent } from '../formatQuery';
 import type { PostgresExpr, PostgresLocation, PostgresName, PostgresQuery, PostgresTypeName } from '../types';
 
@@ -282,7 +287,10 @@ function formatCommentTarget(target: CommentTarget): string {
 }
 
 /** Format a PostgreSQL object DDL statement without adding the script delimiter. */
-export function formatPostgresObjectDdl(stmt: PostgresObjectDdl): string {
+export function formatPostgresObjectDdl(
+	stmt: PostgresObjectDdl,
+	{ layout, formatPostgresQuery }: PostgresDataFormatter = compactPostgresDataFormatter,
+): string {
 	switch (stmt.type) {
 		case 'Transaction':
 			if (stmt.chain !== undefined && stmt.command !== 'COMMIT' && stmt.command !== 'ROLLBACK') {
@@ -298,9 +306,9 @@ export function formatPostgresObjectDdl(stmt: PostgresObjectDdl): string {
 		}
 		case 'CreateFunction': {
 			let sql = `CREATE ${stmt.replace ? 'OR REPLACE ' : ''}FUNCTION ${formatFunctionTarget(stmt)}`;
-			if (stmt.returns) sql += ` RETURNS ${formatFunctionReturn(stmt.returns)}`;
-			for (const attribute of stmt.attributes) sql += ` ${formatFunctionAttribute(attribute)}`;
-			return `${sql} AS ${stmt.symbol === undefined ? formatBody(stmt.body) : `${formatString(stmt.body)}, ${formatString(stmt.symbol)}`}`;
+			if (stmt.returns) sql += `${layout.line()}RETURNS ${formatFunctionReturn(stmt.returns)}`;
+			for (const attribute of stmt.attributes) sql += `${layout.line()}${formatFunctionAttribute(attribute)}`;
+			return `${sql}${layout.line()}AS ${stmt.symbol === undefined ? formatBody(stmt.body) : `${formatString(stmt.body)}, ${formatString(stmt.symbol)}`}`;
 		}
 		case 'CreateExtension': {
 			const target = quotePostgresIdent(stmt.name);
@@ -313,8 +321,8 @@ export function formatPostgresObjectDdl(stmt: PostgresObjectDdl): string {
 			if (stmt.options) {
 				sql += ` WITH (${formatList(stmt.options, ({ name, value }) => quotePostgresIdent(name) + (value ? ` = ${formatValue(value)}` : ''))})`;
 			}
-			sql += ` AS ${formatPostgresQuery(stmt.query)}`;
-			return sql + (stmt.checkOption ? ` WITH ${stmt.checkOption} CHECK OPTION` : '');
+			sql += ` AS${layout.line()}${formatPostgresQuery(stmt.query)}`;
+			return sql + (stmt.checkOption ? `${layout.line()}WITH ${stmt.checkOption} CHECK OPTION` : '');
 		}
 		case 'CreateTrigger': {
 			const events = formatList(

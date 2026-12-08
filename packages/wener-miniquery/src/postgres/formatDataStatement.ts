@@ -1,3 +1,9 @@
+import {
+	compactPostgresLayout,
+	createPostgresLayout,
+	type PostgresFormatOptions,
+	type PostgresLayout,
+} from './formatLayout';
 import { createPostgresQueryFormatter, formatPostgresName, quotePostgresIdent } from './formatQuery';
 import type {
 	PostgresAssignment,
@@ -8,70 +14,128 @@ import type {
 	PostgresQuery,
 	PostgresRelation,
 	PostgresTarget,
-	PostgresTypeName,
 } from './types';
 
-const formatter = /* @__PURE__ */ createPostgresQueryFormatter(formatPostgresDataStatement);
+export function createPostgresDataFormatter(layout: PostgresLayout) {
+	const formatter = createPostgresQueryFormatter(formatDataStatement, layout);
+	const { formatPostgresExpr, formatPostgresQuery } = formatter;
 
-export function formatPostgresExpr(expr: PostgresExpr): string {
-	return formatter.formatPostgresExpr(expr);
-}
-
-export function formatPostgresQuery(query: PostgresQuery): string {
-	return formatter.formatPostgresQuery(query);
-}
-
-export function formatPostgresType(type: PostgresTypeName): string {
-	return formatter.formatPostgresType(type);
-}
-
-/** Format a query or write statement, including CTE bodies. */
-export function formatPostgresDataStatement(statement: PostgresDataStatement): string {
-	switch (statement.type) {
-		case 'Insert': {
-			const columns = statement.columns ? ` ${formatColumns(statement.columns)}` : '';
-			const source = formatInsertSource(statement.source);
-			const conflict = statement.onConflict ? formatOnConflict(statement.onConflict) : '';
-			return (
-				formatWith(statement.with) +
-				`INSERT INTO ${formatTable(statement.table)}${columns} ${source}${conflict}` +
-				formatReturning(statement.returning)
-			);
+	function formatDataStatement(statement: PostgresDataStatement): string {
+		switch (statement.type) {
+			case 'Insert': {
+				const withSql = formatWith(statement.with);
+				const columns = statement.columns ? ` ${formatColumns(statement.columns)}` : '';
+				const source = formatInsertSource(statement.source);
+				const conflict = statement.onConflict ? formatOnConflict(statement.onConflict) : '';
+				return (
+					withSql +
+					`INSERT INTO ${formatTable(statement.table)}${columns}${layout.line()}${source}${conflict}` +
+					formatReturning(statement.returning)
+				);
+			}
+			case 'Update': {
+				const from = statement.from ? `${layout.line()}FROM ${formatter.formatPostgresFrom(statement.from)}` : '';
+				return (
+					formatWith(statement.with) +
+					`UPDATE ${formatTable(statement.table)}${layout.line()}SET${formatAssignments(statement.assignments)}` +
+					from +
+					formatWhere(statement.where) +
+					formatReturning(statement.returning)
+				);
+			}
+			case 'Delete': {
+				const using = statement.using ? `${layout.line()}USING ${formatter.formatPostgresFrom(statement.using)}` : '';
+				return (
+					formatWith(statement.with) +
+					`DELETE FROM ${formatTable(statement.table)}${using}` +
+					formatWhere(statement.where) +
+					formatReturning(statement.returning)
+				);
+			}
+			default:
+				return formatPostgresQuery(statement);
 		}
-		case 'Update': {
-			const from = statement.from ? ` FROM ${formatter.formatPostgresFrom(statement.from)}` : '';
-			return (
-				formatWith(statement.with) +
-				`UPDATE ${formatTable(statement.table)} SET ${formatAssignments(statement.assignments)}${from}` +
-				formatWhere(statement.where) +
-				formatReturning(statement.returning)
-			);
-		}
-		case 'Delete': {
-			const using = statement.using ? ` USING ${formatter.formatPostgresFrom(statement.using)}` : '';
-			return (
-				formatWith(statement.with) +
-				`DELETE FROM ${formatTable(statement.table)}${using}` +
-				formatWhere(statement.where) +
-				formatReturning(statement.returning)
-			);
-		}
-		default:
-			return formatPostgresQuery(statement);
 	}
-}
 
-function formatInsertSource(source: PostgresInsert['source']): string {
-	if (source === 'DEFAULT VALUES') return source;
-	if (source.type !== 'InsertValues') return formatPostgresQuery(source);
-	if (!source.rows.some((row) => row.includes('DEFAULT')) || source.rows.some((row) => !row.length)) {
-		throw new Error('PostgreSQL InsertValues requires a DEFAULT cell and nonempty rows');
+	function formatInsertSource(source: PostgresInsert['source']): string {
+		if (source === 'DEFAULT VALUES') return source;
+		if (source.type !== 'InsertValues') return formatPostgresQuery(source);
+		if (!source.rows.some((row) => row.includes('DEFAULT')) || source.rows.some((row) => !row.length)) {
+			throw new Error('PostgreSQL InsertValues requires a DEFAULT cell and nonempty rows');
+		}
+		return `VALUES${layout.list(source.rows, (row) => `(${row.map((cell) => (cell === 'DEFAULT' ? cell : formatPostgresExpr(cell))).join(', ')})`)}`;
 	}
-	return `VALUES ${source.rows.map((row) => `(${row.map((cell) => (cell === 'DEFAULT' ? cell : formatPostgresExpr(cell))).join(', ')})`).join(', ')}`;
+
+	function formatWith(withClause: PostgresDataStatement['with']): string {
+		return withClause ? formatter.formatPostgresWith(withClause) : '';
+	}
+
+	function formatAssignments(assignments: readonly PostgresAssignment[]): string {
+		if (!assignments.length) throw new Error('Expected at least one PostgreSQL assignment');
+		return layout.list(
+			assignments,
+			({ column, value }) =>
+				`${quotePostgresIdent(column)} = ${value === 'DEFAULT' ? value : formatPostgresExpr(value)}`,
+		);
+	}
+
+	function formatWhere(where?: PostgresExpr, separator = layout.line()): string {
+		return where ? `${separator}WHERE ${formatPostgresExpr(where)}` : '';
+	}
+
+	function formatReturning(returning?: PostgresTarget[]): string {
+		if (!returning) return '';
+		if (!returning.length) throw new Error('Expected at least one PostgreSQL RETURNING target');
+		return `${layout.line()}RETURNING${formatter.formatPostgresTargets(returning)}`;
+	}
+
+	function formatOnConflict(conflict: PostgresOnConflict): string {
+		const { target } = conflict;
+		let sql = `${layout.line()}ON CONFLICT`;
+		if (target) {
+			sql +=
+				'constraint' in target
+					? ` ON CONSTRAINT ${quotePostgresIdent(target.constraint)}`
+					: ` ${formatColumns(target.columns)}${formatWhere(target.where, ' ')}`;
+		}
+		if (conflict.action === 'NOTHING') return `${sql} DO NOTHING`;
+		if (conflict.action === 'SELECT') {
+			const { lock } = conflict;
+			if (
+				lock !== undefined &&
+				lock !== 'UPDATE' &&
+				lock !== 'NO KEY UPDATE' &&
+				lock !== 'SHARE' &&
+				lock !== 'KEY SHARE'
+			) {
+				throw new Error('Invalid PostgreSQL ON CONFLICT locking strength');
+			}
+			return `${sql} DO SELECT${lock ? ` FOR ${lock}` : ''}${formatWhere(conflict.where)}`;
+		}
+		return `${sql} DO UPDATE SET${formatAssignments(conflict.assignments)}${formatWhere(conflict.where)}`;
+	}
+
+	return { ...formatter, layout, formatDataStatement };
 }
 
-function formatWith(withClause: PostgresDataStatement['with']): string {
-	return withClause ? formatter.formatPostgresWith(withClause) : '';
+export type PostgresDataFormatter = ReturnType<typeof createPostgresDataFormatter>;
+export const compactPostgresDataFormatter = /* @__PURE__ */ createPostgresDataFormatter(compactPostgresLayout);
+export const formatPostgresType = compactPostgresDataFormatter.formatPostgresType;
+
+function formatterFor(options?: PostgresFormatOptions): PostgresDataFormatter {
+	const layout = createPostgresLayout(options);
+	return layout.pretty ? createPostgresDataFormatter(layout) : compactPostgresDataFormatter;
+}
+
+export function formatPostgresExpr(
+	expr: PostgresExpr,
+	options?: Pick<PostgresFormatOptions, 'layout' | 'indent'>,
+): string {
+	return formatterFor(options).formatPostgresExpr(expr);
+}
+
+export function formatPostgresQuery(query: PostgresQuery, options?: PostgresFormatOptions): string {
+	return formatterFor(options).formatPostgresQuery(query) + (options?.trailingSemicolon ? ';' : '');
 }
 
 function formatTable({ name, alias }: PostgresRelation): string {
@@ -82,37 +146,4 @@ function formatTable({ name, alias }: PostgresRelation): string {
 function formatColumns(columns: readonly string[]): string {
 	if (!columns.length) throw new Error('Expected at least one PostgreSQL column name');
 	return `(${columns.map(quotePostgresIdent).join(', ')})`;
-}
-
-function formatAssignments(assignments: readonly PostgresAssignment[]): string {
-	if (!assignments.length) throw new Error('Expected at least one PostgreSQL assignment');
-	return assignments
-		.map(
-			({ column, value }) =>
-				`${quotePostgresIdent(column)} = ${value === 'DEFAULT' ? value : formatPostgresExpr(value)}`,
-		)
-		.join(', ');
-}
-
-function formatWhere(where?: PostgresExpr): string {
-	return where ? ` WHERE ${formatPostgresExpr(where)}` : '';
-}
-
-function formatReturning(returning?: PostgresTarget[]): string {
-	if (!returning) return '';
-	if (!returning.length) throw new Error('Expected at least one PostgreSQL RETURNING target');
-	return ` RETURNING ${formatter.formatPostgresTargetList(returning)}`;
-}
-
-function formatOnConflict(conflict: PostgresOnConflict): string {
-	const { target } = conflict;
-	let sql = ' ON CONFLICT';
-	if (target) {
-		sql +=
-			'constraint' in target
-				? ` ON CONSTRAINT ${quotePostgresIdent(target.constraint)}`
-				: ` ${formatColumns(target.columns)}${formatWhere(target.where)}`;
-	}
-	if (conflict.action === 'NOTHING') return `${sql} DO NOTHING`;
-	return `${sql} DO UPDATE SET ${formatAssignments(conflict.assignments)}${formatWhere(conflict.where)}`;
 }

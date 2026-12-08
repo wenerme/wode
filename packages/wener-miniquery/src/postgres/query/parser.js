@@ -4,7 +4,7 @@
 
 
 
-  // From PostgreSQL 18's src/include/parser/kwlist.h. ColId excludes reserved and
+  // From REL_19_0's src/include/parser/kwlist.h. ColId excludes reserved and
   // type/function-name keywords; a name after a dot is a ColLabel instead.
   const reserved = new Set(`all analyse analyze and any array as asc asymmetric both case cast check collate
     column constraint create current_catalog current_date current_role current_time current_timestamp current_user
@@ -20,8 +20,8 @@
     numeric out overlay position precision real row setof smallint substring time timestamp treat trim values varchar
     xmlattributes xmlconcat xmlelement xmlexists xmlforest xmlnamespaces xmlparse xmlpi xmlroot xmlserialize xmltable`.split(/\s+/));
   const explicitAliasOnly = new Set(`array as char character create day except fetch filter for from grant group having
-    hour intersect into isnull limit minute month notnull offset on order over overlaps precision returning second to
-    union varying where window with within without year`.split(/\s+/));
+    hour ignore intersect into isnull limit minute month notnull offset on order over overlaps precision respect returning
+    second to union varying where window with within without year`.split(/\s+/));
 
   const comparisonOps = new Set(["=", "<>", "!=", "<", ">", "<=", ">="]);
   const builtinOps = new Set(["+", "-", "*", "/", "%", "^", "=>", ...comparisonOps]);
@@ -568,7 +568,14 @@ function peg$parse(input, options) {
   function peg$f71(head, target) {    return { node: { type: "Cast", target }, end: range().end };  }
   function peg$f72(head, index) {    return { node: { type: "Subscript", index }, end: range().end };  }
   function peg$f73(head, tail) {
-    return tail.reduce((expr, { node, end }) => at({ ...node, expr }, options.locations ? { start: expr.loc.start, end } : undefined), head);
+    return tail.reduce((expr, { node, end }, i) => {
+      // A Subscript used as the primary operand had parentheses. PostgreSQL
+      // distinguishes subscripting its result from adding a second dimension.
+      const applied = i === 0 && expr.type === "Subscript" && node.type === "Subscript"
+        ? { ...node, expr, groupedBase: true }
+        : { ...node, expr };
+      return at(applied, options.locations ? { start: expr.loc.start, end } : undefined);
+    }, head);
   }
   function peg$f74(target, expr) {    return at({ type: "Cast", expr, target });  }
   function peg$f75(expr, target) {    return at({ type: "Cast", expr, target });  }

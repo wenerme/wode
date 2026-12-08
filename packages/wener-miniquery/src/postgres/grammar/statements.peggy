@@ -45,10 +45,22 @@ OnConflict
   = ON _ DML_CONFLICT _ target:ConflictTarget? _ DML_DO _ DML_NOTHING {
       return opt({ action: 'NOTHING', target });
     }
+  // PostgreSQL 19's raw parser allows omission of the target and RETURNING.
+  // Whether DO SELECT is usable without them is checked during analysis.
+  / ON _ DML_CONFLICT _ target:ConflictTarget? _ DML_DO _ SELECT
+    lock:(_ "FOR"i !ident_part _ @ConflictLock)? where:(_ @DmlWhere)? {
+      return opt({ action: 'SELECT', target, lock, where });
+    }
   / ON _ DML_CONFLICT _ target:ConflictTarget _ DML_DO _ DML_UPDATE _ DML_SET
     _ assignments:DmlAssignments where:(_ @DmlWhere)? {
       return opt({ action: 'UPDATE', target, assignments, where });
     }
+
+ConflictLock
+  = "NO"i !ident_part _ "KEY"i !ident_part _ DML_UPDATE { return 'NO KEY UPDATE'; }
+  / "KEY"i !ident_part _ "SHARE"i !ident_part { return 'KEY SHARE'; }
+  / DML_UPDATE { return 'UPDATE'; }
+  / "SHARE"i !ident_part { return 'SHARE'; }
 
 ConflictTarget
   = columns:column_names where:(_ @DmlWhere)? { return opt({ columns, where }); }

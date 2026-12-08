@@ -75,7 +75,14 @@ PostfixExpr
       "::" _ target:TypeName { return { node: { type: "Cast", target }, end: range().end }; }
       / "[" _ index:Expr _ "]" { return { node: { type: "Subscript", index }, end: range().end }; }
     ))* {
-      return tail.reduce((expr, { node, end }) => at({ ...node, expr }, options.locations ? { start: expr.loc.start, end } : undefined), head);
+      return tail.reduce((expr, { node, end }, i) => {
+        // A Subscript used as the primary operand had parentheses. PostgreSQL
+        // distinguishes subscripting its result from adding a second dimension.
+        const applied = i === 0 && expr.type === "Subscript" && node.type === "Subscript"
+          ? { ...node, expr, groupedBase: true }
+          : { ...node, expr };
+        return at(applied, options.locations ? { start: expr.loc.start, end } : undefined);
+      }, head);
     }
 
 PrimaryExpr

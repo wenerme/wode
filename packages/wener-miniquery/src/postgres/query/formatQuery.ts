@@ -1,12 +1,21 @@
 import type { PostgresExpr, PostgresQuery } from '../ast/index';
+import { createPostgresLayout, type PostgresFormatOptions } from '../formatLayout';
 import { createPostgresQueryFormatter } from '../formatQuery';
 
-const formatter = /* @__PURE__ */ createPostgresQueryFormatter();
+const compactFormatter = /* @__PURE__ */ createPostgresQueryFormatter();
 
-export function formatPostgresExpr(expr: PostgresExpr): string {
-	return formatter.formatPostgresExpr(expr);
+function formatterFor(options?: PostgresFormatOptions) {
+	const layout = createPostgresLayout(options);
+	return layout.pretty ? createPostgresQueryFormatter(undefined, layout) : compactFormatter;
 }
 
-export function formatPostgresQuery(query: PostgresQuery): string {
-	return formatter.formatPostgresQuery(query);
+export function formatPostgresExpr(
+	expr: PostgresExpr,
+	options?: Pick<PostgresFormatOptions, 'layout' | 'indent'>,
+): string {
+	return formatterFor(options).formatPostgresExpr(expr);
+}
+
+export function formatPostgresQuery(query: PostgresQuery, options?: PostgresFormatOptions): string {
+	return formatterFor(options).formatPostgresQuery(query) + (options?.trailingSemicolon ? ';' : '');
 }

@@ -1,4 +1,4 @@
-import { formatPostgresExpr as expr, formatPostgresQuery, formatPostgresType } from '../formatDataStatement';
+import { compactPostgresDataFormatter, type PostgresDataFormatter } from '../formatDataStatement';
 import { quotePostgresIdent as ident, formatPostgresName as name } from '../formatQuery';
 import type { PostgresExpr, PostgresLocation, PostgresName, PostgresQuery, PostgresTypeName } from '../types';
 
@@ -161,9 +161,14 @@ export type PostgresTableDdl = CreateTable | CreateIndex | AlterTable;
 /** Nodes introduced by this grammar. Expressions, types and queries use the shared AST. */
 export type PostgresTableDdlNode = PostgresTableDdl;
 
-function formatList<T>(items: readonly T[], format: (item: T) => string, description: string): string {
+function formatList<T>(
+	items: readonly T[],
+	format: (item: T) => string,
+	description: string,
+	separator = ', ',
+): string {
 	if (!items.length) throw new Error(`Expected at least one PostgreSQL ${description}`);
-	return items.map(format).join(', ');
+	return items.map(format).join(separator);
 }
 
 function columns(values: string[]): string {
@@ -184,7 +189,7 @@ function formatRelOptionValue(value: RelOptionValue): string {
 		case 'Number':
 			return numberToken(value.value, /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/);
 		case 'String':
-			return expr({ type: 'Literal', kind: 'string', value: value.value });
+			return compactPostgresDataFormatter.formatPostgresExpr({ type: 'Literal', kind: 'string', value: value.value });
 		case 'Word':
 			if (!/^(?:[a-z_]|[^\x00-\x7f])(?:[a-z0-9_$]|[^\x00-\x7f])*$/u.test(value.value)) {
 				throw new Error('Invalid PostgreSQL option value');
@@ -219,13 +224,13 @@ function formatReferences(ref: References): string {
 	);
 }
 
-function formatIdentityOption(option: IdentityOption): string {
+function formatIdentityOption(option: IdentityOption, context: PostgresDataFormatter): string {
 	const integer = (value: string) => numberToken(value, /^[+-]?\d+$/);
 	switch (option.kind) {
 		case 'Name':
 			return `SEQUENCE NAME ${name(option.name)}`;
 		case 'Type':
-			return `AS ${formatPostgresType(option.dataType)}`;
+			return `AS ${context.formatPostgresType(option.dataType)}`;
 		case 'Start':
 			return `START WITH ${integer(option.value)}`;
 		case 'Increment':
@@ -243,23 +248,26 @@ function formatIdentityOption(option: IdentityOption): string {
 	}
 }
 
-function formatIdentity(value: Identity): string {
+function formatIdentity(value: Identity, context: PostgresDataFormatter): string {
 	if (value.sequence?.length === 0) throw new Error('Expected at least one PostgreSQL identity sequence option');
-	const sequence = value.sequence ? ` (${value.sequence.map(formatIdentityOption).join(' ')})` : '';
+	const sequence = value.sequence
+		? ` (${value.sequence.map((option) => formatIdentityOption(option, context)).join(' ')})`
+		: '';
 	return `GENERATED ${value.generation} AS IDENTITY${sequence}`;
 }
 
-function formatConstraint(c: ColumnConstraint | TableConstraint): string {
+function formatConstraint(c: ColumnConstraint | TableConstraint, context: PostgresDataFormatter): string {
 	const prefix = c.name === undefined ? '' : `CONSTRAINT ${ident(c.name)} `;
 	const attributes = [
 		c.deferrable === undefined ? '' : c.deferrable ? ' DEFERRABLE' : ' NOT DEFERRABLE',
 		c.initially ? ` INITIALLY ${c.initially}` : '',
 		c.enforced === undefined ? '' : c.enforced ? ' ENFORCED' : ' NOT ENFORCED',
 	].join('');
-	return prefix + formatConstraintBody(c) + attributes;
+	return prefix + formatConstraintBody(c, context) + attributes;
 }
 
-function formatConstraintBody(c: ColumnConstraint | TableConstraint): string {
+function formatConstraintBody(c: ColumnConstraint | TableConstraint, context: PostgresDataFormatter): string {
+	const { formatPostgresExpr: expr } = context;
 	switch (c.kind) {
 		case 'Null':
 			return 'NULL';
@@ -272,7 +280,7 @@ function formatConstraintBody(c: ColumnConstraint | TableConstraint): string {
 		case 'Generated':
 			return `GENERATED ALWAYS AS (${expr(c.expr)})${c.storage ? ` ${c.storage}` : ''}`;
 		case 'Identity':
-			return formatIdentity(c);
+			return formatIdentity(c, context);
 		case 'ForeignKey':
 			return ('columns' in c ? `FOREIGN KEY ${columns(c.columns)} ` : '') + formatReferences(c.references);
 		case 'PrimaryKey':
@@ -289,10 +297,10 @@ function formatConstraintBody(c: ColumnConstraint | TableConstraint): string {
 	}
 }
 
-function formatColumn(column: Column): string {
+function formatColumn(column: Column, context: PostgresDataFormatter): string {
 	return (
-		`${ident(column.name)} ${formatPostgresType(column.dataType)}${collate(column.collation)}` +
-		column.constraints.map((constraint) => ` ${formatConstraint(constraint)}`).join('')
+		`${ident(column.name)} ${context.formatPostgresType(column.dataType)}${collate(column.collation)}` +
+		column.constraints.map((constraint) => ` ${formatConstraint(constraint, context)}`).join('')
 	);
 }
 
@@ -305,31 +313,38 @@ function formatTableOptions(stmt: TableOptions): string {
 	);
 }
 
-function formatCreateTable(stmt: CreateTable): string {
+function formatCreateTable(stmt: CreateTable, context: PostgresDataFormatter): string {
+	const { layout } = context;
 	const sql = `CREATE ${stmt.persistence ? `${stmt.persistence} ` : ''}TABLE ${stmt.ifNotExists ? 'IF NOT EXISTS ' : ''}${name(stmt.name)}`;
 	switch (stmt.kind) {
 		case 'Definition': {
-			const elements = stmt.elements.map((el) => {
-				if (el.kind === 'Column') return formatColumn(el);
-				if (el.kind !== 'Like') return formatConstraint(el);
-				return `LIKE ${name(el.table)}${el.options.map(({ include, option }) => ` ${include ? 'INCLUDING' : 'EXCLUDING'} ${option}`).join('')}`;
-			});
+			const elements = stmt.elements.length
+				? layout.block(() =>
+						stmt.elements
+							.map((el) => {
+								if (el.kind === 'Column') return formatColumn(el, context);
+								if (el.kind !== 'Like') return formatConstraint(el, context);
+								return `LIKE ${name(el.table)}${el.options.map(({ include, option }) => ` ${include ? 'INCLUDING' : 'EXCLUDING'} ${option}`).join('')}`;
+							})
+							.join(`,${layout.line()}`),
+					)
+				: '()';
 			const inherits = stmt.inherits ? ` INHERITS (${formatList(stmt.inherits, name, 'parent table')})` : '';
-			return `${sql} (${elements.join(', ')})${inherits}${formatTableOptions(stmt)}`;
+			return `${sql} ${elements}${inherits}${formatTableOptions(stmt)}`;
 		}
 		case 'AsQuery':
 			return (
 				sql +
 				(stmt.columns ? ` ${columns(stmt.columns)}` : '') +
 				formatTableOptions(stmt) +
-				` AS ${formatPostgresQuery(stmt.query)}` +
-				(stmt.withData === undefined ? '' : stmt.withData ? ' WITH DATA' : ' WITH NO DATA')
+				` AS${layout.line()}${context.formatPostgresQuery(stmt.query)}` +
+				(stmt.withData === undefined ? '' : `${layout.line()}WITH ${stmt.withData ? '' : 'NO '}DATA`)
 			);
 	}
 }
 
-function formatIndexKey(key: IndexKey): string {
-	const sql = key.kind === 'Column' ? ident(key.column) : `(${expr(key.expr)})`;
+function formatIndexKey(key: IndexKey, context: PostgresDataFormatter): string {
+	const sql = key.kind === 'Column' ? ident(key.column) : `(${context.formatPostgresExpr(key.expr)})`;
 	const opclass = key.opclass
 		? ` ${name(key.opclass.name)}${key.opclass.parameters ? ` ${relOptions(key.opclass.parameters)}` : ''}`
 		: '';
@@ -342,28 +357,30 @@ function formatIndexKey(key: IndexKey): string {
 	);
 }
 
-function formatCreateIndex(stmt: CreateIndex): string {
+function formatCreateIndex(stmt: CreateIndex, context: PostgresDataFormatter): string {
+	const { layout } = context;
 	if (stmt.ifNotExists && stmt.name === undefined) throw new Error('IF NOT EXISTS requires a PostgreSQL index name');
 	const prefix = `CREATE ${stmt.unique ? 'UNIQUE ' : ''}INDEX ${stmt.concurrently ? 'CONCURRENTLY ' : ''}`;
 	const indexName = stmt.name === undefined ? '' : `${stmt.ifNotExists ? 'IF NOT EXISTS ' : ''}${ident(stmt.name)} `;
 	const method = stmt.method === undefined ? '' : ` USING ${ident(stmt.method)}`;
-	const keys = formatList(stmt.keys, formatIndexKey, 'index key');
+	const keys = () => formatList(stmt.keys, (key) => formatIndexKey(key, context), 'index key', `,${layout.line()}`);
 	return (
-		`${prefix}${indexName}ON ${stmt.only ? 'ONLY ' : ''}${name(stmt.table)}${method} (${keys})` +
+		`${prefix}${indexName}ON ${stmt.only ? 'ONLY ' : ''}${name(stmt.table)}${method} ${layout.block(keys)}` +
 		(stmt.include ? ` INCLUDE ${columns(stmt.include)}` : '') +
 		(stmt.nulls ? ` NULLS ${stmt.nulls}` : '') +
 		storageOptions(stmt.storage) +
 		(stmt.tablespace === undefined ? '' : ` TABLESPACE ${ident(stmt.tablespace)}`) +
-		(stmt.where ? ` WHERE ${expr(stmt.where)}` : '')
+		(stmt.where ? `${layout.line()}WHERE ${context.formatPostgresExpr(stmt.where)}` : '')
 	);
 }
 
-function formatAlterTableAction(action: AlterTableAction): string {
+function formatAlterTableAction(action: AlterTableAction, context: PostgresDataFormatter): string {
+	const { formatPostgresExpr: expr, formatPostgresType } = context;
 	switch (action.kind) {
 		case 'AddConstraint':
-			return `ADD ${formatConstraint(action.constraint)}${action.notValid ? ' NOT VALID' : ''}`;
+			return `ADD ${formatConstraint(action.constraint, context)}${action.notValid ? ' NOT VALID' : ''}`;
 		case 'AddColumn':
-			return `ADD COLUMN ${action.ifNotExists ? 'IF NOT EXISTS ' : ''}${formatColumn(action.column)}`;
+			return `ADD COLUMN ${action.ifNotExists ? 'IF NOT EXISTS ' : ''}${formatColumn(action.column, context)}`;
 		case 'DropColumn':
 		case 'DropConstraint': {
 			const drop =
@@ -385,7 +402,7 @@ function formatAlterTableAction(action: AlterTableAction): string {
 		case 'DropNotNull':
 			return `ALTER COLUMN ${ident(action.column)} DROP NOT NULL`;
 		case 'AddIdentity':
-			return `ALTER COLUMN ${ident(action.column)} ADD ${formatIdentity(action.identity)}`;
+			return `ALTER COLUMN ${ident(action.column)} ADD ${formatIdentity(action.identity, context)}`;
 		case 'DropIdentity':
 			return `ALTER COLUMN ${ident(action.column)} DROP IDENTITY${action.ifExists ? ' IF EXISTS' : ''}`;
 		case 'RenameTable':
@@ -400,16 +417,19 @@ function formatAlterTableAction(action: AlterTableAction): string {
 }
 
 /** Format a PostgreSQL table or index statement without a trailing semicolon. */
-export function formatPostgresTableDdl(stmt: PostgresTableDdl): string {
+export function formatPostgresTableDdl(
+	stmt: PostgresTableDdl,
+	context: PostgresDataFormatter = compactPostgresDataFormatter,
+): string {
 	switch (stmt.type) {
 		case 'CreateTable':
-			return formatCreateTable(stmt);
+			return formatCreateTable(stmt, context);
 		case 'CreateIndex':
-			return formatCreateIndex(stmt);
+			return formatCreateIndex(stmt, context);
 		case 'AlterTable': {
 			const table = `${stmt.ifExists ? 'IF EXISTS ' : ''}${stmt.only ? 'ONLY ' : ''}${name(stmt.table)}${stmt.star ? ' *' : ''}`;
-			const actions = formatList(stmt.actions, formatAlterTableAction, 'ALTER TABLE action');
-			return `ALTER TABLE ${table} ${actions}`;
+			if (!stmt.actions.length) throw new Error('Expected at least one PostgreSQL ALTER TABLE action');
+			return `ALTER TABLE ${table}${context.layout.list(stmt.actions, (action) => formatAlterTableAction(action, context))}`;
 		}
 	}
 }

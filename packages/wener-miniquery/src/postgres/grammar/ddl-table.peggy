@@ -1,4 +1,4 @@
-// PostgreSQL 18 table, index and ALTER TABLE statements.
+// Supported PostgreSQL table, index and ALTER TABLE statements.
 TableDdl = TD_CreateTable / TD_CreateIndex / TD_AlterTable
 
 TD_CreateTable

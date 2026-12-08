@@ -109,7 +109,13 @@ export type PostgresExpr = Located &
 		| { type: 'Subquery' | 'Exists'; query: PostgresQuery }
 		| { type: 'Array'; items: PostgresExpr[] }
 		| { type: 'Row'; items: PostgresExpr[]; implicit?: true }
-		| { type: 'Subscript'; expr: PostgresExpr; index: PostgresExpr }
+		| {
+				type: 'Subscript';
+				expr: PostgresExpr;
+				index: PostgresExpr;
+				/** Parenthesized an existing subscript result instead of adding another dimension to it. */
+				groupedBase?: true;
+		  }
 	);
 
 export type PostgresCall = Located & {
@@ -161,8 +167,10 @@ export type PostgresInsert = Located & {
 /** INSERT's direct VALUES source when one or more cells use DEFAULT. */
 export type PostgresInsertValues = Located & { type: 'InsertValues'; rows: (PostgresExpr | 'DEFAULT')[][] };
 export type PostgresConflictTarget = { columns: string[]; where?: PostgresExpr } | { constraint: string };
+export type PostgresConflictLock = 'UPDATE' | 'NO KEY UPDATE' | 'SHARE' | 'KEY SHARE';
 export type PostgresOnConflict =
 	| { action: 'NOTHING'; target?: PostgresConflictTarget }
+	| { action: 'SELECT'; target?: PostgresConflictTarget; lock?: PostgresConflictLock; where?: PostgresExpr }
 	| { action: 'UPDATE'; target: PostgresConflictTarget; assignments: PostgresAssignment[]; where?: PostgresExpr };
 
 export type PostgresAssignment = { column: string; value: PostgresExpr | 'DEFAULT' };

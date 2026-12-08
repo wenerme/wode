@@ -1,6 +1,6 @@
 # PostgreSQL SQL
 
-This module handles a subset of PostgreSQL 18 syntax, with a dialect-specific
+This module handles a subset of [PostgreSQL 19](https://www.postgresql.org/docs/19/release-19.html) syntax, with a dialect-specific
 AST. Use the default entry for supported queries, data changes and schema DDL,
 and `/query` when you only need one query. `@wener/miniquery/postgres/ast`
 exposes the shared AST types and `visitPostgres` without loading any parser
@@ -13,7 +13,7 @@ import { formatPostgresQuery, parsePostgresQuery, visitPostgres } from '@wener/m
 const script = parsePostgres('CREATE TABLE log (id int PRIMARY KEY); INSERT INTO log (id) VALUES ($1) RETURNING id');
 const query = parsePostgresQuery('SELECT DISTINCT ON (user_id) user_id, id FROM log ORDER BY user_id, id DESC');
 
-const statements = formatPostgres(script);
+const statements = formatPostgres(script, { layout: 'pretty', trailingSemicolon: true });
 const sql = formatPostgresQuery(query);
 visitPostgres(query, (node) => {
 	/* inspect a semantic node */
@@ -37,6 +37,20 @@ visitPostgres(query, (node) => {
   (source offsets excluded). Parameter nodes retain the explicit 1-based `$n`
   index and numeric literals retain the original token, including large values.
 
+## Formatting
+
+The default `compact` layout keeps statements short and separates them with `;\n`.
+Use `{ layout: 'pretty' }` with `formatPostgres`, `formatPostgresQuery`, or
+`formatPostgresExpr` to break at clauses and indent nested queries and DDL lists.
+Set `indent` to a string of spaces or tabs (default: two spaces). Script and
+query formatters accept `trailingSemicolon: true`; expressions never get a
+terminator. Layout does not change identifier quoting or re-indent function bodies,
+multiline strings, or other literal content. There is no line-width override.
+
+Consecutive subscripts keep their dimension list: `a[1][2]` is different from
+`(a[1])[2]`. When constructing an AST by hand, set `groupedBase: true` on the
+outer `Subscript` to request the latter form.
+
 ## Supported syntax
 
 | Area                              | Supported forms                                                                                                                                                                                                                |
@@ -45,7 +59,7 @@ visitPostgres(query, (node) => {
 | Clauses                           | `FROM`, `WHERE`, `GROUP BY`, `HAVING`, `ORDER BY` with `NULLS FIRST/LAST`, `LIMIT`, `OFFSET`                                                                                                                                   |
 | Relations                         | Qualified tables, derived tables, functions with `LATERAL` and `WITH ORDINALITY`, `ON` / `USING` / `NATURAL` / `CROSS` joins                                                                                                   |
 | Expressions                       | `$n`, `::` / `CAST`, comparisons, boolean logic and predicates, `CASE`, calls (including named arguments), aggregate `FILTER`, arrays, common infix operators, `COLLATE`, `EXTRACT`, and simple interval literals              |
-| Writes (default only)             | `INSERT` from `VALUES` (including `DEFAULT` cells), `DEFAULT VALUES` or a query, `ON CONFLICT`, `UPDATE … FROM`, `DELETE … USING`, `RETURNING`, and writes in CTEs                                                             |
+| Writes (default only)             | `INSERT` from `VALUES` (including `DEFAULT` cells), `DEFAULT VALUES` or a query, `ON CONFLICT` with column or named-constraint targets (including PostgreSQL 19 `DO SELECT` with optional locking), `UPDATE … FROM`, `DELETE … USING`, `RETURNING`, and writes in CTEs |
 | Tables and indexes (default only) | `CREATE TABLE` (including `LIKE` and `AS`), column and table constraints, generated and identity columns, `CREATE INDEX` (including expression and partial indexes), common `ALTER TABLE` actions, `DROP TABLE` / `DROP INDEX` |
 | Schema objects (default only)     | Common `CREATE FUNCTION`, `VIEW`, `TRIGGER`, `SEQUENCE`, `SCHEMA`, `EXTENSION` and `TYPE … AS ENUM`, plus `COMMENT ON` and supported `DROP` forms                                                                              |
 | Schema scripts (default only)     | Simple `BEGIN` / `COMMIT` / `ROLLBACK`, `SET`, `DO`, and table `GRANT`                                                                                                                                                         |
@@ -61,6 +75,14 @@ decoded SQL strings, not parsed PL/pgSQL. Advanced DDL (such as partitions
 and exclusion constraints), `MERGE`, `SELECT INTO`, locking
 clauses, `FETCH`, `OVER`/`WINDOW`, and other unmodeled syntax are rejected
 instead of returning an unknown-statement node.
+
+PostgreSQL 19 `DO SELECT` is parsed as an `Insert` with `onConflict.action: 'SELECT'`.
+The parser retains its optional locking clause and predicate. As in the server's
+raw grammar, it can produce an AST before the server has checked that a conflict
+target and `RETURNING` are present. Other PG19 additions such as window null
+treatment, `WAIT FOR LSN`, `REPACK`, and publication options are not yet modeled.
+`IGNORE` and `RESPECT` work as column names; use explicit `AS` when using them
+as SELECT aliases, as required by PostgreSQL 19.
 
 ## Grammar and tests
 

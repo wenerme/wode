@@ -28,24 +28,41 @@ describe('PostgreSQL syntax and formatting against the PGlite server', () => {
 		const query = parsePostgresQuery(sql);
 		expect(parsePostgres(sql)).toEqual([query]);
 		expect(parsePostgres(sql, { locations: true })[0]).toEqual(parsePostgresQuery(sql, { locations: true }));
-		const formatted = formatPostgresQuery(query);
-		expect(parsePostgresQuery(formatted)).toEqual(query);
 		await prepare(sql);
-		await prepare(formatted);
+		for (const layout of ['compact', 'pretty'] as const) {
+			const formatted = formatPostgresQuery(query, { layout });
+			expect(parsePostgresQuery(formatted)).toEqual(query);
+			await prepare(formatted);
+		}
 	});
 
 	test.each(postgresValidWrites)('writes round-trip only in the default profile: %s', async (sql) => {
 		const statements = parsePostgres(sql);
 		expect(statements).toHaveLength(1);
 		expect(() => parsePostgresQuery(sql)).toThrow(SyntaxError);
-		const formatted = formatPostgres(statements);
-		expect(parsePostgres(formatted)).toEqual(statements);
 		await prepare(sql);
-		await prepare(formatted);
+		for (const layout of ['compact', 'pretty'] as const) {
+			const formatted = formatPostgres(statements, { layout });
+			expect(parsePostgres(formatted)).toEqual(statements);
+			await prepare(formatted);
+		}
 	});
 
 	test.each(postgresInvalidSyntax)('rejects SQL the server rejects: %s', async (sql) => {
 		expect(() => parsePostgres(sql)).toThrow(SyntaxError);
 		await expect(prepare(sql)).rejects.toMatchObject({ code: '42601' });
+	});
+
+	test('preserves PostgreSQL subscript dimensions when formatting', async () => {
+		for (const base of ['(ARRAY[ARRAY[7]])', '(SELECT ARRAY[ARRAY[7]])']) {
+			const multidimensional = `SELECT ${base}[1][1] AS n`;
+			const separatelyGrouped = `SELECT (${base}[1])[1] AS n`;
+			for (const layout of ['compact', 'pretty'] as const) {
+				const formatted = formatPostgresQuery(parsePostgresQuery(multidimensional), { layout });
+				const grouped = formatPostgresQuery(parsePostgresQuery(separatelyGrouped), { layout });
+				await expect(db.query(formatted)).resolves.toMatchObject({ rows: [{ n: 7 }] });
+				await expect(db.query(grouped)).rejects.toMatchObject({ code: '42804' });
+			}
+		}
 	});
 });

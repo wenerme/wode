@@ -1,6 +1,6 @@
-// PostgreSQL 18 lexical rules for the supported grammar. Standard-conforming strings only.
+// PostgreSQL 19 lexical rules for the supported grammar. Standard-conforming strings only.
 {{
-  // From PostgreSQL 18's src/include/parser/kwlist.h. ColId excludes reserved and
+  // From REL_19_0's src/include/parser/kwlist.h. ColId excludes reserved and
   // type/function-name keywords; a name after a dot is a ColLabel instead.
   const reserved = new Set(`all analyse analyze and any array as asc asymmetric both case cast check collate
     column constraint create current_catalog current_date current_role current_time current_timestamp current_user
@@ -16,8 +16,8 @@
     numeric out overlay position precision real row setof smallint substring time timestamp treat trim values varchar
     xmlattributes xmlconcat xmlelement xmlexists xmlforest xmlnamespaces xmlparse xmlpi xmlroot xmlserialize xmltable`.split(/\s+/));
   const explicitAliasOnly = new Set(`array as char character create day except fetch filter for from grant group having
-    hour intersect into isnull limit minute month notnull offset on order over overlaps precision returning second to
-    union varying where window with within without year`.split(/\s+/));
+    hour ignore intersect into isnull limit minute month notnull offset on order over overlaps precision respect returning
+    second to union varying where window with within without year`.split(/\s+/));
 
   const comparisonOps = new Set(["=", "<>", "!=", "<", ">", "<=", ">="]);
   const builtinOps = new Set(["+", "-", "*", "/", "%", "^", "=>", ...comparisonOps]);
