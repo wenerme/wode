@@ -4,6 +4,7 @@ import { ApiType } from './ApiType';
 import { ApiFamily, ApiTypeDefs, getApiTypeDef, ModelCapability } from './ApiTypeDef';
 
 const mappings = [
+	['openai-agents', 'openai', null],
 	['openai-chat-completions', 'openai', 'message-generation'],
 	['openai-completions', 'openai', 'text-completion'],
 	['openai-responses', 'openai', 'message-generation'],
@@ -38,6 +39,45 @@ const mappings = [
 ] as const;
 
 describe('ApiTypeDef', () => {
+	it('拒绝删除 sessions 集合', () => {
+		expect(parseApiEndpoint('/v1/agents/sessions', ApiHttpMethod.DELETE)).toBeUndefined();
+	});
+	it.each(['automations', 'environments', 'history_stores', 'memory_stores'])(
+		'不把 Agents 的 %s 集合当成 Agent ID',
+		(collection) => {
+			expect(parseApiEndpoint(`/gateway/v1/agents/${collection}`, ApiHttpMethod.GET)).toBeUndefined();
+			expect(parseApiEndpoint(`/agents/${collection}`, ApiHttpMethod.POST)).toBeUndefined();
+		},
+	);
+	it('优先匹配完整端点，方法不匹配时不转向短后缀', () => {
+		expect(parseApiEndpoint('/v1/files/agents', ApiHttpMethod.GET)).toMatchObject({
+			type: ApiType.OpenAIFiles,
+			operation: 'files/retrieve',
+			version: 'v1',
+			prefix: '',
+		});
+		expect(parseApiEndpoint('/v1/agents/files', ApiHttpMethod.PATCH)).toBeUndefined();
+		expect(parseApiEndpoint('/proxy/openai/agents/files', ApiHttpMethod.POST)).toMatchObject({
+			type: ApiType.OpenAIAgents,
+			operation: 'agents/detail',
+			version: '',
+			prefix: 'proxy/openai',
+		});
+	});
+	it.each([
+		['agents', 'agents', ['GET', 'POST']],
+		['agents/a1', 'agents/detail', ['GET', 'POST', 'DELETE']],
+		['agents/sessions', 'agents/sessions', ['GET', 'POST']],
+		['agents/sessions/s1', 'agents/sessions/detail', ['GET', 'POST', 'DELETE']],
+		['agents/sessions/s1/events', 'agents/sessions/events', ['GET', 'POST']],
+	] as const)('登记 Managed Agents %s', (path, operation, methods) => {
+		expect(getApiEndpointDefs(ApiType.OpenAIAgents).find((def) => def.operation === operation)?.methods).toEqual(
+			methods,
+		);
+		for (const method of methods) {
+			expect(parseApiEndpoint(`/v1/${path}`, method)).toMatchObject({ type: ApiType.OpenAIAgents, operation });
+		}
+	});
 	it('完整覆盖规范类型且不包含别名', () => {
 		const canonical = Object.values(ApiType).filter((value): value is ApiType => value !== null);
 		expect(Object.keys(ApiTypeDefs).sort()).toEqual([...canonical].sort());
@@ -194,6 +234,15 @@ describe('ApiTypeDef', () => {
 		expect(parseApiEndpoint('/v1/batches', ApiHttpMethod.GET)).toMatchObject({
 			type: ApiType.OpenAIBatches,
 			operation: 'batches/list',
+		});
+		expect(parseApiEndpoint('/v1/messages/batches', ApiHttpMethod.POST)).toMatchObject({
+			type: ApiType.AnthropicMessagesBatches,
+			operation: 'messages/batches/create',
+		});
+		expect(parseApiEndpoint('/gateway/messages/batches', ApiHttpMethod.GET)).toMatchObject({
+			type: ApiType.AnthropicMessagesBatches,
+			operation: 'messages/batches/list',
+			prefix: 'gateway',
 		});
 	});
 

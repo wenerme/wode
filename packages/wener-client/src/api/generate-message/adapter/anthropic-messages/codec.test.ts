@@ -443,6 +443,32 @@ describe('AnthropicMessagesCodec request round trip', () => {
 		expect(adapter.context.diagnostics).toEqual([]);
 	});
 
+	it('maps a custom tool with type null as a function and preserves null on replay', async () => {
+		const tool = { type: null, name: 'lookup', input_schema: { type: 'object' as const } };
+		const wire = {
+			model: 'claude',
+			max_tokens: 64,
+			messages: [{ role: 'user', content: 'Look up a value' }],
+			tools: [tool],
+		};
+		const decoded = roundTripRequest(wire);
+		expect(decoded.tools).toMatchObject([{ type: 'function', name: 'lookup', parameters: tool.input_schema }]);
+		const adapter = createGenerateMessageAdapter({ source: API, target: ApiType.OpenAIChatCompletions });
+		const { body } = await adapter.request(wire);
+		expect(body).toMatchObject({
+			tools: [{ type: 'function', function: { name: 'lookup', parameters: tool.input_schema } }],
+		});
+		expect(adapter.context.diagnostics).toEqual([]);
+	});
+
+	it('replays explicit null tool input instead of treating it as missing', () => {
+		roundTripRequest({
+			model: 'claude',
+			max_tokens: 64,
+			messages: [{ role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_1', name: 'lookup', input: null }] }],
+		});
+	});
+
 	it('treats Vertex Anthropic signatures and extensions as the same family', () => {
 		const ctx = makeCtx(VERTEX, API);
 		const encoded = codec.encodeRequest(

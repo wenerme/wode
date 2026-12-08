@@ -1,5 +1,18 @@
 import { describe, expect, test } from 'vitest';
 import {
+	AnthropicClientToolSchema,
+	AnthropicCustomToolSchema,
+	AnthropicKnownToolSchema,
+	AnthropicOutputToolUseContentBlockSchema,
+	AnthropicServerToolResultContentBlockSchema,
+	AnthropicServerToolResultParamSchema,
+	AnthropicServerToolSchema,
+	AnthropicServerToolUseContentBlockSchema,
+	AnthropicServerToolUseParamSchema,
+	AnthropicToolResultContentBlockSchema,
+	AnthropicToolUseContentBlockSchema,
+} from '../../anthropic';
+import {
 	AnthropicMessagesCountTokensRequestSchema,
 	AnthropicMessagesCountTokensResponseSchema,
 	AnthropicMessagesRequestSchema,
@@ -99,5 +112,130 @@ describe('Anthropic Messages Count Tokens schemas', () => {
 		expect(
 			AnthropicMessagesCountTokensResponseSchema.parse({ input_tokens: 128, context_management: {} }),
 		).toMatchObject({ input_tokens: 128 });
+	});
+});
+
+describe('Anthropic Messages tools', () => {
+	test('keeps absent, null and explicit custom tool type distinct', () => {
+		const tool = {
+			name: 'lookup',
+			input_schema: { type: 'object', properties: null, required: null, provider_schema_option: true },
+			allowed_callers: ['direct', 'code_execution_20260521'],
+			cache_control: { type: 'ephemeral', provider_cache_option: true },
+			eager_input_streaming: null,
+		};
+		for (const custom of [tool, { ...tool, type: null }, { ...tool, type: 'custom' }]) {
+			expect(AnthropicCustomToolSchema.parse(custom)).toStrictEqual(custom);
+		}
+		const example = JSON.parse('{"__proto__":"label","constructor":"value"}');
+		const parsed = AnthropicCustomToolSchema.parse({ ...tool, input_examples: [example] });
+		expect(JSON.stringify(parsed.input_examples)).toBe(JSON.stringify([example]));
+		expect(AnthropicCustomToolSchema.safeParse({ type: null, name: 'lookup' }).success).toBe(false);
+	});
+
+	test('parses typed client and server tool declarations and forwards unknown kinds', () => {
+		const client = [
+			{ type: 'bash_20250124', name: 'bash', defer_loading: true },
+			{ type: 'text_editor_20250728', name: 'str_replace_based_edit_tool', max_characters: null },
+			{ type: 'browser_toolset_20260801', configs: { navigate: { enabled: false } } },
+		];
+		const server = [
+			{ type: 'web_search_20260318', name: 'web_search', user_location: null, response_inclusion: 'excluded' },
+			{
+				type: 'web_fetch_20260318',
+				name: 'web_fetch',
+				use_cache: false,
+				url_sources: { client_tool_results: { type: 'only', tools: [{ type: 'tool_reference', name: 'lookup' }] } },
+			},
+			{ type: 'code_execution_20260521', name: 'code_execution' },
+			{ type: 'tool_search_tool_bm25', name: 'tool_search_tool_bm25' },
+		];
+		for (const tool of client) expect(AnthropicClientToolSchema.parse(tool)).toStrictEqual(tool);
+		for (const tool of server) expect(AnthropicServerToolSchema.parse(tool)).toStrictEqual(tool);
+		const futureServerTool = { type: 'web_search_20991231', name: 'web_search', future_option: true };
+		expect(AnthropicServerToolSchema.parse(futureServerTool)).toStrictEqual(futureServerTool);
+		expect(AnthropicKnownToolSchema.safeParse(futureServerTool).success).toBe(false);
+		const request = {
+			model: 'm',
+			messages: [],
+			tools: [...client, ...server, { type: 'provider_tool', opaque: { keep: null } }],
+			cache_control: null,
+		};
+		expect(AnthropicMessagesCountTokensRequestSchema.parse(request)).toStrictEqual(request);
+		expect(AnthropicMessagesRequestSchema.parse({ ...request, max_tokens: 32 })).toStrictEqual({
+			...request,
+			max_tokens: 32,
+		});
+	});
+
+	test('distinguishes client invocations in history from output and keeps rich results', () => {
+		const use = { type: 'tool_use', id: 'toolu_1', name: 'lookup', input: null, toolset_name: null };
+		expect(AnthropicToolUseContentBlockSchema.parse(use)).toStrictEqual(use);
+		expect(
+			AnthropicToolUseContentBlockSchema.safeParse({ type: 'tool_use', id: 'toolu_1', name: 'lookup' }).success,
+		).toBe(false);
+		expect(AnthropicOutputToolUseContentBlockSchema.safeParse(use).success).toBe(false);
+		const output = { ...use, caller: { type: 'code_execution_20260120', tool_id: 'srvtoolu_1' } };
+		expect(AnthropicOutputToolUseContentBlockSchema.parse(output)).toStrictEqual(output);
+		const futureCaller = { ...output, caller: { type: 'code_execution_20260521', tool_id: 'srvtoolu_1', extra: true } };
+		expect(AnthropicOutputToolUseContentBlockSchema.parse(futureCaller)).toStrictEqual(futureCaller);
+		const result = {
+			type: 'tool_result',
+			tool_use_id: 'toolu_1',
+			content: [{ type: 'image', source: { type: 'file', file_id: 'file_1' }, extension: { keep: true } }],
+			is_error: false,
+		};
+		expect(AnthropicToolResultContentBlockSchema.parse(result)).toStrictEqual(result);
+	});
+
+	test('parses server invocation, result and partial input SSE without running tools', () => {
+		const use = { type: 'server_tool_use', id: 'srvtoolu_1', name: 'web_search', input: { query: 'docs' } };
+		expect(AnthropicServerToolUseParamSchema.parse(use)).toStrictEqual(use);
+		expect(AnthropicServerToolUseContentBlockSchema.safeParse(use).success).toBe(false);
+		const caller = { type: 'direct' };
+		const output = { ...use, caller };
+		expect(AnthropicServerToolUseContentBlockSchema.parse(output)).toStrictEqual(output);
+		const result = {
+			type: 'web_search_result',
+			url: 'https://example.test',
+			title: 'Docs',
+			encrypted_content: 'opaque',
+		};
+		const history = { type: 'web_search_tool_result', tool_use_id: 'srvtoolu_1', content: [result] };
+		expect(AnthropicServerToolResultParamSchema.parse(history)).toStrictEqual(history);
+		const response = { ...history, caller, content: [{ ...result, page_age: null, extra: 'keep' }] };
+		expect(AnthropicServerToolResultContentBlockSchema.parse(response)).toStrictEqual(response);
+		const frames = [
+			{ type: 'content_block_start', index: 0, content_block: { ...output, input: {} } },
+			{
+				type: 'content_block_delta',
+				index: 0,
+				delta: { type: 'input_json_delta', partial_json: '{"que', extra: 'keep' },
+			},
+			{ type: 'content_block_start', index: 1, content_block: response },
+		];
+		for (const frame of frames) expect(AnthropicMessagesStreamEventSchema.parse(frame)).toStrictEqual(frame);
+	});
+
+	test('preserves encrypted execution output and accepts optional fields in historical errors', () => {
+		const result = {
+			type: 'code_execution_tool_result',
+			tool_use_id: 'srvtoolu_1',
+			content: {
+				type: 'encrypted_code_execution_result',
+				encrypted_stdout: 'opaque',
+				stderr: '',
+				return_code: 0,
+				content: [],
+			},
+		};
+		expect(AnthropicServerToolResultContentBlockSchema.parse(result)).toStrictEqual(result);
+		const error = {
+			type: 'text_editor_code_execution_tool_result',
+			tool_use_id: 'srvtoolu_2',
+			content: { type: 'text_editor_code_execution_tool_result_error', error_code: 'file_not_found' },
+		};
+		expect(AnthropicServerToolResultParamSchema.parse(error)).toStrictEqual(error);
+		expect(AnthropicServerToolResultContentBlockSchema.safeParse(error).success).toBe(false);
 	});
 });

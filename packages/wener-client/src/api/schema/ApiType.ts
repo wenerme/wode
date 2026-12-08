@@ -5,6 +5,7 @@ export const ApiType = Object.freeze({
 	OpenAIChatCompletions: 'openai-chat-completions',
 	OpenAICompletions: 'openai-completions',
 	OpenAIResponses: 'openai-responses',
+	OpenAIAgents: 'openai-agents',
 	OpenAIResponseCompact: 'openai-response-compact',
 	OpenAIModels: 'openai-models',
 	OpenAIEmbeddings: 'openai-embeddings',

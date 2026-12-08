@@ -53,6 +53,18 @@ function endpoint(
 }
 
 export const ApiEndpointDefs: readonly ApiEndpointDef[] = Object.freeze([
+	endpoint(ApiType.OpenAIAgents, '/{version}/agents', 'agents', ['GET', 'POST']),
+	endpoint(ApiType.OpenAIAgents, '/{version}/agents/sessions', 'agents/sessions', ['GET', 'POST']),
+	endpoint(ApiType.OpenAIAgents, '/{version}/agents/sessions/{session_id}', 'agents/sessions/detail', [
+		'GET',
+		'POST',
+		'DELETE',
+	]),
+	endpoint(ApiType.OpenAIAgents, '/{version}/agents/sessions/{session_id}/events', 'agents/sessions/events', [
+		'GET',
+		'POST',
+	]),
+	endpoint(ApiType.OpenAIAgents, '/{version}/agents/{agent_id}', 'agents/detail', ['GET', 'POST', 'DELETE']),
 	endpoint(ApiType.OpenAIChatCompletions, '/{version}/chat/completions', 'chat/completions', [ApiHttpMethod.POST]),
 	endpoint(ApiType.OpenAICompletions, '/{version}/completions', 'completions', [ApiHttpMethod.POST]),
 	endpoint(ApiType.OpenAIResponses, '/{version}/responses', 'responses', [ApiHttpMethod.POST]),
@@ -265,58 +277,67 @@ function parseBedrock(parts: readonly string[]): ApiEndpoint | undefined {
 	return { raw: `/${parts.join('/')}`, type, version: '', prefix: '', operation, model: parts.slice(1, -1).join('/') };
 }
 
+function isPathParameter(segment: string): boolean {
+	return segment.startsWith('{') && segment.endsWith('}');
+}
+
+const genericEndpointCandidates = ApiEndpointDefs.flatMap((definition) => {
+	if (definition.transport === 'websocket' || definition.path.includes(':') || definition.path.startsWith('/model/')) {
+		return [];
+	}
+	const templateParts = definition.path.split('/').filter(Boolean);
+	const versionIndex = templateParts.indexOf('{version}');
+	const literals = templateParts.filter((part) => !isPathParameter(part)).length;
+	const candidate = { definition, pathParts: templateParts, versionIndex, literals };
+	return versionIndex < 0
+		? [candidate]
+		: [candidate, { ...candidate, pathParts: templateParts.filter((part) => part !== '{version}'), versionIndex: -1 }];
+}).sort((a, b) => b.pathParts.length - a.pathParts.length || b.literals - a.literals);
+
+// Official collections not modeled here must not be treated as agent IDs.
+const unsupportedAgentCollections = new Set(['automations', 'environments', 'history_stores', 'memory_stores']);
+
 function parseGeneric(parts: readonly string[], method?: ApiHttpMethod): ApiEndpoint | undefined {
-	for (const definition of ApiEndpointDefs) {
-		if (definition.transport === 'websocket' || definition.path.includes(':') || definition.path.startsWith('/model/'))
-			continue;
-		const templateParts = definition.path.split('/').filter(Boolean);
-		const versionIndex = templateParts.indexOf('{version}');
-		const candidates =
-			versionIndex >= 0
-				? [
-						{ pathParts: templateParts, versionIndex },
-						{ pathParts: templateParts.filter((_, index) => index !== versionIndex), versionIndex: -1 },
-					]
-				: [{ pathParts: templateParts, versionIndex: -1 }];
-		for (const candidate of candidates) {
-			const { pathParts } = candidate;
-			const start = parts.length - pathParts.length;
-			if (start < 0) continue;
-			const actual = parts.slice(start, start + pathParts.length);
-			const matches = pathParts.every((part, index) => {
-				const actualPart = actual[index];
-				if (actualPart === undefined) return false;
-				if (part === '{version}') return versionPattern.test(actualPart);
-				return part.startsWith('{') && part.endsWith('}') ? actualPart.length > 0 : part === actualPart;
-			});
-			if (!matches) continue;
-			if (definition.methods && method && !definition.methods.includes(method)) continue;
-			const version = candidate.versionIndex >= 0 ? (actual[candidate.versionIndex] ?? '') : '';
-			const prefixParts = parts.slice(0, start);
-			if (candidate.versionIndex >= 0) prefixParts.push(...actual.slice(0, candidate.versionIndex));
-			const prefix = prefixParts.join('/');
-			const modelIndex = pathParts.indexOf('{model}');
-			const model = modelIndex >= 0 ? (actual[modelIndex] ?? '') : '';
-			let operation = definition.operation;
-			if (definition.type === ApiType.OpenAIBatches && operation === 'batches' && method) {
-				if (method === ApiHttpMethod.GET) operation = 'batches/list';
-				else if (method === ApiHttpMethod.POST) operation = 'batches/create';
-				else continue;
-			}
-			if (definition.type === ApiType.AnthropicMessagesBatches && operation === 'messages/batches' && method) {
-				if (method === ApiHttpMethod.GET) operation = 'messages/batches/list';
-				else if (method === ApiHttpMethod.POST) operation = 'messages/batches/create';
-				else continue;
-			}
-			return {
-				raw: `/${parts.join('/')}`,
-				type: definition.type,
-				version,
-				prefix,
-				operation,
-				model,
-			};
+	for (const { definition, pathParts, versionIndex } of genericEndpointCandidates) {
+		const start = parts.length - pathParts.length;
+		if (start < 0) continue;
+		const actual = parts.slice(start);
+		const matches = pathParts.every((part, index) => {
+			const actualPart = actual[index];
+			if (actualPart === undefined) return false;
+			if (part === '{version}') return versionPattern.test(actualPart);
+			return isPathParameter(part) ? actualPart.length > 0 : part === actualPart;
+		});
+		if (!matches) continue;
+		// A matching path with the wrong method cannot fall through to a shorter suffix.
+		if (definition.methods && method && !definition.methods.includes(method)) return undefined;
+		if (definition.operation === 'agents/detail' && unsupportedAgentCollections.has(actual.at(-1) ?? '')) {
+			return undefined;
 		}
+		const version = versionIndex >= 0 ? (actual[versionIndex] ?? '') : '';
+		const prefixParts = parts.slice(0, start);
+		if (versionIndex >= 0) prefixParts.push(...actual.slice(0, versionIndex));
+		const modelIndex = pathParts.indexOf('{model}');
+		const model = modelIndex >= 0 ? (actual[modelIndex] ?? '') : '';
+		let operation = definition.operation;
+		if (definition.type === ApiType.OpenAIBatches && operation === 'batches' && method) {
+			if (method === ApiHttpMethod.GET) operation = 'batches/list';
+			else if (method === ApiHttpMethod.POST) operation = 'batches/create';
+			else return undefined;
+		}
+		if (definition.type === ApiType.AnthropicMessagesBatches && operation === 'messages/batches' && method) {
+			if (method === ApiHttpMethod.GET) operation = 'messages/batches/list';
+			else if (method === ApiHttpMethod.POST) operation = 'messages/batches/create';
+			else return undefined;
+		}
+		return {
+			raw: `/${parts.join('/')}`,
+			type: definition.type,
+			version,
+			prefix: prefixParts.join('/'),
+			operation,
+			model,
+		};
 	}
 	return undefined;
 }

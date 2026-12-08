@@ -55,6 +55,7 @@ export const ApiTypeDefs: Readonly<Record<ApiType, ApiTypeDef>> = Object.freeze(
 		ApiFamily.OpenAI,
 		ModelCapability.TextCompletion,
 	),
+	[ApiType.OpenAIAgents]: define(ApiType.OpenAIAgents, 'OpenAI Managed Agents Beta', ApiFamily.OpenAI, null),
 	[ApiType.OpenAIResponses]: define(
 		ApiType.OpenAIResponses,
 		'OpenAI Responses',

@@ -60,7 +60,8 @@ function isFamily(api: string | undefined): boolean {
 }
 
 function hint<T = unknown>(node: GenerateMessageNode | undefined, key: string): T | undefined {
-	return (node?.hints?.[API]?.[key] ?? node?.hints?.[VERTEX]?.[key]) as T | undefined;
+	const value = node?.hints?.[API]?.[key];
+	return (value === undefined ? node?.hints?.[VERTEX]?.[key] : value) as T | undefined;
 }
 
 function hasOwnHints(node: GenerateMessageNode | undefined): boolean {
@@ -374,7 +375,7 @@ function decodeMessage(wire: Wire): GenerateMessage {
 
 function decodeTool(tool: Wire): GenerateMessageTool {
 	if (
-		(tool.type === undefined || tool.type === 'custom') &&
+		(tool.type === undefined || tool.type === null || tool.type === 'custom') &&
 		typeof tool.name === 'string' &&
 		isRecord(tool.input_schema)
 	) {
@@ -388,7 +389,7 @@ function decodeTool(tool: Wire): GenerateMessageTool {
 			out.strict = tool.strict;
 			known.push('strict');
 		}
-		if (tool.type === 'custom') withHint(out, API, 'type', 'custom');
+		if (tool.type !== undefined) withHint(out, API, 'type', tool.type);
 		return withExt(out, tool, known);
 	}
 	return { type: 'native', api: API, value: tool };
@@ -413,7 +414,8 @@ function encodeTool(tool: GenerateMessageTool, path: string, ctx: Ctx): Wire | u
 		return undefined;
 	}
 	const out: Wire = {};
-	if (hint(tool, 'type') === 'custom') out.type = 'custom';
+	const type = hint(tool, 'type');
+	if (type === 'custom' || type === null) out.type = type;
 	out.name = tool.name;
 	if (tool.description !== undefined) out.description = tool.description;
 	if (tool.parameters !== undefined) {

@@ -1,4 +1,17 @@
 import { z } from 'zod';
+import {
+	AnthropicCacheControlSchema,
+	AnthropicOutputToolUseContentBlockSchema,
+	AnthropicServerToolResultContentBlockSchema,
+	AnthropicServerToolResultParamSchema,
+	AnthropicServerToolUsageSchema,
+	AnthropicServerToolUseContentBlockSchema,
+	AnthropicServerToolUseParamSchema,
+	AnthropicToolChoiceSchema,
+	AnthropicToolResultContentBlockSchema,
+	AnthropicToolSchema,
+	AnthropicToolUseContentBlockSchema,
+} from '../../anthropic';
 
 export const AnthropicTextContentBlockSchema = z.looseObject({
 	type: z.literal('text'),
@@ -11,20 +24,6 @@ export const AnthropicImageContentBlockSchema = z.looseObject({
 		z.looseObject({ type: z.literal('base64'), media_type: z.string(), data: z.string() }),
 		z.looseObject({ type: z.literal('url'), url: z.string() }),
 	]),
-});
-
-export const AnthropicToolUseContentBlockSchema = z.looseObject({
-	type: z.literal('tool_use'),
-	id: z.string(),
-	name: z.string(),
-	input: z.unknown(),
-});
-
-export const AnthropicToolResultContentBlockSchema = z.looseObject({
-	type: z.literal('tool_result'),
-	tool_use_id: z.string(),
-	content: z.union([z.string(), z.array(z.unknown())]).optional(),
-	is_error: z.boolean().optional(),
 });
 
 export const AnthropicThinkingContentBlockSchema = z.looseObject({
@@ -46,6 +45,8 @@ export const AnthropicInputContentBlockSchema = z.union([
 	AnthropicImageContentBlockSchema,
 	AnthropicToolUseContentBlockSchema,
 	AnthropicToolResultContentBlockSchema,
+	AnthropicServerToolUseParamSchema,
+	AnthropicServerToolResultParamSchema,
 	AnthropicThinkingContentBlockSchema,
 	AnthropicRedactedThinkingContentBlockSchema,
 	AnthropicUnknownContentBlockSchema,
@@ -53,7 +54,9 @@ export const AnthropicInputContentBlockSchema = z.union([
 
 export const AnthropicOutputContentBlockSchema = z.union([
 	AnthropicTextContentBlockSchema,
-	AnthropicToolUseContentBlockSchema,
+	AnthropicOutputToolUseContentBlockSchema,
+	AnthropicServerToolUseContentBlockSchema,
+	AnthropicServerToolResultContentBlockSchema,
 	AnthropicThinkingContentBlockSchema,
 	AnthropicRedactedThinkingContentBlockSchema,
 	AnthropicUnknownContentBlockSchema,
@@ -66,42 +69,15 @@ export const AnthropicMessageParamSchema = z.looseObject({
 	content: z.union([z.string(), z.array(AnthropicInputContentBlockSchema)]),
 });
 
-export const AnthropicCustomToolSchema = z.looseObject({
-	type: z.literal('custom').optional(),
-	name: z.string(),
-	description: z.string().optional(),
-	input_schema: z.looseObject({
-		type: z.literal('object'),
-		properties: z.unknown().nullable().optional(),
-		required: z.array(z.string()).nullable().optional(),
-	}),
-});
-
-export const AnthropicServerToolSchema = z
-	.looseObject({ type: z.string(), name: z.string() })
-	.refine((tool) => tool.type !== 'custom', 'exact custom tools require input_schema');
-// Exact branches run first; this fallback preserves unknown and incomplete tool definitions.
-const AnthropicToolFallbackSchema = z.looseObject({ type: z.string() });
-export const AnthropicToolSchema = z.union([
-	AnthropicCustomToolSchema,
-	AnthropicServerToolSchema,
-	AnthropicToolFallbackSchema,
-]);
-
-export const AnthropicToolChoiceSchema = z.union([
-	z.looseObject({
-		type: z.string(),
-		disable_parallel_tool_use: z.boolean().optional(),
-	}),
-	z.looseObject({
-		type: z.literal('tool'),
-		name: z.string(),
-		disable_parallel_tool_use: z.boolean().optional(),
-	}),
-	z.looseObject({ type: z.string() }),
-]);
+const AnthropicMessageRequestOptions = {
+	cache_control: AnthropicCacheControlSchema.nullish().describe('Request-level cache control'),
+	speed: z.string().nullish().describe('Inference speed'),
+	user_profile_id: z.string().optional(),
+	workspace_id: z.string().optional(),
+};
 
 export const AnthropicMessagesRequestSchema = z.looseObject({
+	...AnthropicMessageRequestOptions,
 	model: z.string().describe('Model identifier'),
 	max_tokens: z.number().multipleOf(1).describe('Maximum output tokens'),
 	messages: z.array(AnthropicMessageParamSchema).describe('Conversation messages'),
@@ -121,12 +97,18 @@ export const AnthropicMessagesRequestSchema = z.looseObject({
 		.optional()
 		.describe('Additional request metadata'),
 	service_tier: z.string().optional().describe('Service tier'),
+	inference_geo: z.string().nullish().describe('Inference region'),
+	container: z
+		.union([z.string(), z.looseObject({ id: z.string().nullish(), skills: z.array(z.unknown()).nullish() })])
+		.nullish(),
+	diagnostics: z.looseObject({ previous_message_id: z.string().nullish() }).nullish(),
 	thinking: z.unknown().optional().describe('Reasoning settings'),
 	output_config: z.unknown().optional().describe('Output settings'),
 });
 
 // Count Tokens 请求是 Messages 请求的子集：不要求 max_tokens，不支持 stream
 export const AnthropicMessagesCountTokensRequestSchema = z.looseObject({
+	...AnthropicMessageRequestOptions,
 	model: z.string().describe('Model identifier'),
 	messages: z.array(AnthropicMessageParamSchema).describe('Messages to count'),
 	system: z.union([z.string(), z.array(z.unknown())]).optional(),
@@ -158,8 +140,9 @@ export const AnthropicMessageUsageSchema = z.looseObject({
 		.looseObject({ thinking_tokens: z.number().multipleOf(1).describe('Reasoning token count') })
 		.nullish()
 		.describe('Output token details'),
-	server_tool_use: z.looseObject({}).nullish().describe('Server tool usage'),
+	server_tool_use: AnthropicServerToolUsageSchema.partial().nullish().describe('Server tool usage'),
 	service_tier: z.string().nullish().describe('Service tier'),
+	speed: z.string().nullish().describe('Inference speed'),
 });
 
 export const AnthropicMessageStreamUsageSchema = AnthropicMessageUsageSchema.partial().extend({
@@ -188,13 +171,26 @@ export const AnthropicMessageStartEventSchema = z.looseObject({
 export const AnthropicContentBlockStartEventSchema = z.looseObject({
 	type: z.literal('content_block_start'),
 	index: z.number().multipleOf(1),
-	content_block: AnthropicContentBlockSchema,
+	content_block: AnthropicOutputContentBlockSchema,
 });
+
+export const AnthropicInputJsonDeltaSchema = z.looseObject({
+	type: z.literal('input_json_delta'),
+	partial_json: z.string().describe('Fragment of tool input JSON'),
+});
+
+export const AnthropicKnownContentBlockDeltaSchema = z.discriminatedUnion('type', [
+	AnthropicInputJsonDeltaSchema,
+	z.looseObject({ type: z.literal('text_delta'), text: z.string() }),
+	z.looseObject({ type: z.literal('citations_delta'), citation: z.looseObject({ type: z.string() }) }),
+	z.looseObject({ type: z.literal('thinking_delta'), thinking: z.string() }),
+	z.looseObject({ type: z.literal('signature_delta'), signature: z.string() }),
+]);
 
 export const AnthropicContentBlockDeltaEventSchema = z.looseObject({
 	type: z.literal('content_block_delta'),
 	index: z.number().multipleOf(1),
-	delta: z.looseObject({ type: z.string() }),
+	delta: z.union([AnthropicKnownContentBlockDeltaSchema, z.looseObject({ type: z.string() })]),
 });
 
 export const AnthropicContentBlockStopEventSchema = z.looseObject({

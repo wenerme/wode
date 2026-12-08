@@ -1,3 +1,4 @@
+export * from './anthropic';
 export * from './anthropic-messages/schema';
 export * from './anthropic-messages-batches/schema';
 export * from './anthropic-skills/schema';
@@ -7,6 +8,7 @@ export * from './gemini-generate-content/schema';
 export * from './gemini-live/schema';
 export * from './generate-message/schema';
 export * from './jina-rerank/schema';
+export * from './openai-agents/schema';
 export * from './openai-audio-speech/schema';
 export * from './openai-audio-transcriptions/schema';
 export * from './openai-batches/schema';
