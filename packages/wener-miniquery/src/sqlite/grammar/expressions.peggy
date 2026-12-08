@@ -115,7 +115,9 @@ PrimaryExpr
   / NumberLiteral
   / Parameter
   / E_NULL { return at({ type: 'Literal', kind: 'null', value: null }); }
-  / name:('CURRENT_TIMESTAMP'i / 'CURRENT_DATE'i / 'CURRENT_TIME'i) !ident_part {
+  // SQLite shifts this token as an expression before falling back to an identifier.
+  // A bare date keyword therefore cannot start a column path or a function call.
+  / name:CURRENT_DATE_TIME {
       return at({ type: 'Keyword', name: name.toUpperCase() });
     }
   / CallExpr

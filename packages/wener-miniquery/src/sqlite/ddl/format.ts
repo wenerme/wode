@@ -1,6 +1,6 @@
 import type { SqliteExpr, SqliteIdentifier } from '../ast/types';
 import { formatSqliteExpr, formatSqliteOrderBy, formatSqliteQuery } from '../formatQuery';
-import { formatSqliteIdentifier, formatSqliteName, formatSqliteTypeName } from '../names';
+import { formatSqliteIdentifier, formatSqliteName, formatSqliteTypeName, requireQuotedDateKeyword } from '../names';
 import type {
 	SqliteAlterTableAction,
 	SqliteColumnConstraint,
@@ -100,6 +100,7 @@ function formatDefault(value: SqliteDdlDefault): string {
 		case 'literal':
 			return formatSqliteExpr(value.expr);
 		case 'name':
+			requireQuotedDateKeyword(value.name);
 			return formatSqliteIdentifier(value.name);
 		case 'number':
 		case 'keyword':
@@ -122,6 +123,7 @@ function formatTableConstraint(constraint: SqliteTableConstraint): string {
 }
 
 function formatKeyColumn(column: SqliteTableKeyColumn): string {
+	requireQuotedDateKeyword(column.name);
 	const collation = column.collation ? ` COLLATE ${formatSqliteIdentifier(column.collation)}` : '';
 	return `${formatSqliteIdentifier(column.name)}${collation}${column.direction ? ` ${column.direction}` : ''}`;
 }

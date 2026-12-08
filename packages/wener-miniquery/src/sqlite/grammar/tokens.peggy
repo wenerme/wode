@@ -20,6 +20,7 @@ ColumnPath
   / name:Identifier { return [name]; }
 
 bare_name = !('x'i "'") name:$(ident_start ident_part*) &{ return isSqliteBareIdentifier(name); } { return name; }
+CURRENT_DATE_TIME = $(('CURRENT_DATE'i / 'CURRENT_TIMESTAMP'i / 'CURRENT_TIME'i) !ident_part)
 ident_start = [A-Za-z_\u0080-\uFFFF]
 ident_part = [A-Za-z_0-9$\u0080-\uFFFF]
 

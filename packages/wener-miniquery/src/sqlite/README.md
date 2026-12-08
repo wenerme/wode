@@ -26,6 +26,8 @@ console.log(formatSqliteQuery(ast));
 
 The parser retains identifier spelling and quote style (`"..."`, `` `...` ``, `[...]` and single quotes in name contexts). It retains parameter tokens and does not rewrite the order of arguments in `LIMIT offset, count`. The formatter keeps the spelling of type declarations, including comments within them, because SQLite scans that text to determine type affinity. It normalizes other spacing and drops other comments. SQLite can derive unaliased result column names from expression text; use explicit aliases for computed columns whose names callers or outer queries depend on. `locations: true` returns node ranges as UTF-16 offsets into the original input.
 
+`CURRENT_DATE`, `CURRENT_TIME` and `CURRENT_TIMESTAMP` remain date expressions when used on their own in an expression. SQLite also accepts them as unquoted identifiers in name contexts such as `AS current_date` and `t.current_date`.
+
 When editing a `SqliteTypeName` AST node, omit its optional `source` field to format it from the edited tokens.
 
 This is a syntax parser, not an engine or a read-only guarantee. It does not resolve names or verify functions, affinities or schema constraints. Trigger definitions and virtual table definitions, administrative statements such as ATTACH and VACUUM, and optional UPDATE/DELETE LIMIT syntax are not implemented.

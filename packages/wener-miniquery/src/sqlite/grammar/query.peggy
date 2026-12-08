@@ -77,7 +77,7 @@ Target
   / expr:Expr alias:(_ @ProjectionAlias)? { return omit({ expr, alias }); }
 
 Star
-  = qualifier:ObjectIdentifier _ '.' _ '*' { return at({ type: 'Star', qualifier }); }
+  = !CURRENT_DATE_TIME qualifier:ObjectIdentifier _ '.' _ '*' { return at({ type: 'Star', qualifier }); }
   / '*' { return at({ type: 'Star' }); }
 
 ProjectionAlias = Q_AS _ @ObjectIdentifier / !(WindowStart / JoinWord / Q_INDEXED) @ObjectIdentifier

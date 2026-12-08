@@ -10,7 +10,13 @@ import type {
 	SqliteWindowBound,
 	SqliteWith,
 } from './ast/types';
-import { formatSqliteIdentifier, formatSqliteName, formatSqliteTypeName, quoteSqliteString } from './names';
+import {
+	formatSqliteIdentifier,
+	formatSqliteName,
+	formatSqliteTypeName,
+	quoteSqliteString,
+	requireQuotedDateKeyword,
+} from './names';
 import { asciiUpper, isSqliteNumber, sqlitePrecedence as p, sqliteBinaryPrecedence } from './syntax';
 
 /** Format a SELECT, compound SELECT or VALUES query without a terminating semicolon. */
@@ -73,6 +79,7 @@ export function formatSqliteWith({ recursive, items }: SqliteWith): string {
 export function formatSqliteTarget({ expr, alias }: SqliteTarget): string {
 	if (expr.type === 'Star') {
 		if (alias) throw new TypeError('cannot alias a SQLite wildcard');
+		if (expr.qualifier) requireQuotedDateKeyword(expr.qualifier);
 		return expr.qualifier ? `${formatSqliteIdentifier(expr.qualifier)}.*` : '*';
 	}
 	return `${formatSqliteExpr(expr)}${alias ? ` AS ${formatSqliteIdentifier(alias)}` : ''}`;
@@ -168,6 +175,7 @@ function expressionParts(expr: SqliteExpr, min: number): Fragment[] {
 			if (expr.name.length === 1 && expr.name[0].quote === "'") {
 				throw new TypeError('single quoted column is a string literal');
 			}
+			requireQuotedDateKeyword(expr.name[0]);
 			return [formatSqliteName(expr.name)];
 		case 'Unary': {
 			const level = expr.operator === 'NOT' ? p.not : p.unary;
@@ -237,6 +245,7 @@ function expressionParts(expr: SqliteExpr, min: number): Fragment[] {
 			if (expr.name.quote === "'" || (!expr.name.quote && asciiUpper(expr.name.name) === 'CAST')) {
 				throw new TypeError('invalid SQLite function identifier');
 			}
+			requireQuotedDateKeyword(expr.name);
 			const quantifier = expr.quantifier ? `${expr.quantifier} ` : '';
 			const args = expr.args === '*' ? '*' : exprs(expr.args);
 			const order = expr.orderBy ? ` ORDER BY ${ordered(expr.orderBy)}` : '';

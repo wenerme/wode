@@ -1,5 +1,5 @@
 import type { SqliteIdentifier, SqliteName, SqliteTypeName } from './ast/types';
-import { isSqliteBareIdentifier, isSqliteNumber } from './syntax';
+import { asciiUpper, isSqliteBareIdentifier, isSqliteNumber } from './syntax';
 
 /** Quote a SQLite string literal value. SQLite does not interpret backslash escapes in strings. */
 export function quoteSqliteString(value: string): string {
@@ -24,6 +24,13 @@ export function formatSqliteIdentifier({ name, quote }: SqliteIdentifier): strin
 			return quoteSqliteString(name);
 		default:
 			throw new TypeError('invalid SQLite identifier quote');
+	}
+}
+
+/** A bare date keyword is parsed as an expression in these contexts, not as a name. */
+export function requireQuotedDateKeyword({ name, quote }: SqliteIdentifier): void {
+	if (quote === undefined && /^(?:CURRENT_DATE|CURRENT_TIME|CURRENT_TIMESTAMP)$/.test(asciiUpper(name))) {
+		throw new TypeError(`SQLite date keyword ${name} must be quoted in this position`);
 	}
 }
 

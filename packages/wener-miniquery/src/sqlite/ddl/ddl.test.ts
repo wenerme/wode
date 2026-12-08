@@ -75,6 +75,98 @@ function roundTrip(sql: string): SqliteDdlStatement {
 }
 
 describe('SQLite DDL', () => {
+	it('preserves date keywords as object names and as defaults', () => {
+		const sql = `CREATE TABLE CuRrEnT_DaTe(
+			CuRrEnT_DaTe CURRENT_TIME DEFAULT current_date,
+			CuRrEnT_TiMe DEFAULT current_time,
+			CuRrEnT_TiMeStAmP DEFAULT (current_timestamp),
+			literal DEFAULT "current_timestamp"
+		);`;
+		const statement = roundTrip(sql);
+		expect(statement).toMatchObject({
+			type: 'CreateTable',
+			name: [{ name: 'CuRrEnT_DaTe' }],
+			columns: [
+				{
+					name: { name: 'CuRrEnT_DaTe' },
+					dataType: { names: [{ name: 'CURRENT_TIME' }] },
+					constraints: [{ type: 'ColumnDefault', value: { kind: 'keyword', value: 'CURRENT_DATE' } }],
+				},
+				{
+					name: { name: 'CuRrEnT_TiMe' },
+					constraints: [{ type: 'ColumnDefault', value: { kind: 'keyword', value: 'CURRENT_TIME' } }],
+				},
+				{
+					name: { name: 'CuRrEnT_TiMeStAmP' },
+					constraints: [
+						{
+							type: 'ColumnDefault',
+							value: { kind: 'expression', expr: { type: 'Keyword', name: 'CURRENT_TIMESTAMP' } },
+						},
+					],
+				},
+				{
+					name: { name: 'literal' },
+					constraints: [
+						{ type: 'ColumnDefault', value: { kind: 'name', name: { name: 'current_timestamp', quote: '"' } } },
+					],
+				},
+			],
+		});
+		for (const schema of [sql, formatSqliteDdl(statement)]) {
+			const db = new DatabaseSync(':memory:');
+			try {
+				db.exec(schema);
+				db.exec('INSERT INTO current_date DEFAULT VALUES');
+				const query =
+					'SELECT main.current_date.current_date AS d, t.current_time AS t, t.current_timestamp AS ts, t.literal FROM main.current_date, main.current_date AS t';
+				const ast = parseSqlite(query);
+				const formatted = formatSqlite(ast);
+				expect(parseSqlite(formatted)).toEqual(ast);
+				const row = db.prepare(query).get();
+				expect(row).toEqual({
+					d: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+					t: expect.stringMatching(/^\d{2}:\d{2}:\d{2}$/),
+					ts: expect.stringMatching(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/),
+					literal: 'current_timestamp',
+				});
+				expect(db.prepare(formatted).get()).toEqual(row);
+			} finally {
+				db.close();
+			}
+		}
+	});
+
+	it('does not reinterpret a date expression in a table key as a column', () => {
+		const db = new DatabaseSync(':memory:');
+		try {
+			const sql = 'CREATE TABLE t(current_date TEXT, UNIQUE(current_date))';
+			const quoted = 'CREATE TABLE t(current_date TEXT, UNIQUE("current_date"))';
+			expect(() => db.exec(sql)).toThrow(/non-deterministic functions prohibited/);
+			expect(() => parseSqlite(sql)).toThrow();
+			db.exec(formatSqliteDdl(roundTrip(quoted)));
+		} finally {
+			db.close();
+		}
+		const table = roundTrip('CREATE TABLE t(current_date TEXT DEFAULT "current_time", UNIQUE("current_date"))');
+		if (table.type !== 'CreateTable' || !table.columns) throw new Error('expected a table definition');
+		const constraint = table.constraints[0];
+		const defaultValue = table.columns[0].constraints[0];
+		if (
+			constraint?.type !== 'TableUnique' ||
+			defaultValue?.type !== 'ColumnDefault' ||
+			defaultValue.value.kind !== 'name'
+		) {
+			throw new Error('expected a UNIQUE constraint and an identifier default');
+		}
+		const keyName = constraint.columns[0].name;
+		constraint.columns[0].name = { name: keyName.name };
+		expect(() => formatSqliteDdl(table)).toThrow(/must be quoted/);
+		constraint.columns[0].name = keyName;
+		defaultValue.value.name = { name: 'current_time' };
+		expect(() => formatSqliteDdl(table)).toThrow(/must be quoted/);
+	});
+
 	it('preserves table and column constraints, types, defaults, and identifier quoting', () => {
 		const sql = `CREATE TEMPORARY TABLE IF NOT EXISTS temp.'sample'(
 			id INTEGER CONSTRAINT [identity] PRIMARY KEY ASC ON CONFLICT REPLACE AUTOINCREMENT,

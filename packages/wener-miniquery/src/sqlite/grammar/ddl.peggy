@@ -54,7 +54,7 @@ DdlDefault
   = expr:DdlParenthesizedExpr { return { kind: 'expression', expr }; }
   / expr:(StringLiteral / BlobLiteral) { return { kind: 'literal', expr }; }
   / value:SignedNumber { return { kind: 'number', value }; }
-  / value:$(DDL_CURRENT_TIMESTAMP / DDL_CURRENT_TIME / DDL_CURRENT_DATE / DDL_NULL / DDL_TRUE / DDL_FALSE)
+  / value:(CURRENT_DATE_TIME / $(DDL_NULL / DDL_TRUE / DDL_FALSE))
     { return { kind: 'keyword', value: value.toUpperCase() }; }
   / name:Identifier { return { kind: 'name', name }; }
 
@@ -80,7 +80,8 @@ DdlKeyColumn
     { return at(omit({ type: 'TableKeyColumn', ...term, direction })); }
 
 DdlKeyTerm
-  = term:('(' _ @DdlKeyTerm _ ')' / name:ObjectIdentifier { return { name }; })
+  // Table keys model columns. SQLite reads a bare date keyword here as an expression.
+  = term:('(' _ @DdlKeyTerm _ ')' / !CURRENT_DATE_TIME name:ObjectIdentifier { return { name }; })
     collation:(_ DDL_COLLATE _ @ObjectIdentifier)? {
       if (term.collation && collation) error('multiple collations on a table-key column are not supported');
       return { ...term, ...(collation && { collation }) };
@@ -184,9 +185,6 @@ DDL_COLUMN = "COLUMN"i !ident_part
 DDL_CONFLICT = "CONFLICT"i !ident_part
 DDL_CONSTRAINT = "CONSTRAINT"i !ident_part
 DDL_CREATE = "CREATE"i !ident_part
-DDL_CURRENT_DATE = "CURRENT_DATE"i !ident_part
-DDL_CURRENT_TIME = "CURRENT_TIME"i !ident_part
-DDL_CURRENT_TIMESTAMP = "CURRENT_TIMESTAMP"i !ident_part
 DDL_DEFAULT = "DEFAULT"i !ident_part
 DDL_DEFERRABLE = "DEFERRABLE"i !ident_part
 DDL_DEFERRED = "DEFERRED"i !ident_part

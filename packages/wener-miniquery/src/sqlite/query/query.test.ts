@@ -44,6 +44,78 @@ test.each(positive)('round trips and prepares in native SQLite: %s', (sql) => {
 	}
 });
 
+test.each([
+	['CuRrEnT_DaTe', 'date'],
+	['CuRrEnT_TiMe', 'time'],
+	['CuRrEnT_TiMeStAmP', 'datetime'],
+])('handles %s according to its expression and identifier contexts', (name, clock) => {
+	const sql = `SELECT 1 AS ${name}, d.${name} AS qualified, ${name} = ${clock}('now') AS is_current
+		FROM (SELECT 2 "${name}") d`;
+	const ast = parseSqliteQuery(sql);
+	expect(ast).toMatchObject({
+		type: 'Select',
+		targets: [
+			{ expr: { type: 'Literal', kind: 'number', value: '1' }, alias: { name } },
+			{ expr: { type: 'Column', name: [{ name: 'd' }, { name }] }, alias: { name: 'qualified' } },
+			{ expr: { type: 'Binary', left: { type: 'Keyword', name: name.toUpperCase() } } },
+		],
+	});
+	expect(parseSqlite(sql)).toEqual([ast]);
+	const db = new DatabaseSync(':memory:');
+	try {
+		for (const query of [sql, formatSqliteQuery(ast), formatSqlite([ast])]) {
+			expect(parseSqliteQuery(query)).toEqual(ast);
+			expect(parseSqlite(query)).toEqual([ast]);
+			expect(db.prepare(query).get()).toEqual({ [name]: 1, qualified: 2, is_current: 1 });
+		}
+	} finally {
+		db.close();
+	}
+});
+
+test.each([
+	['SELECT 1 current_date', { current_date: 1 }],
+	['SELECT "current_time".* FROM (SELECT 1 AS x) current_time', { x: 1 }],
+	['SELECT current_timestamp_extra.x FROM (SELECT 1 AS x) current_timestamp_extra', { x: 1 }],
+])('preserves SQLite date keyword boundaries in %s', (sql, row) => {
+	const db = new DatabaseSync(':memory:');
+	try {
+		const ast = parseSqliteQuery(sql);
+		const formatted = formatSqliteQuery(ast);
+		expect(parseSqliteQuery(formatted)).toEqual(ast);
+		expect(db.prepare(sql).get()).toEqual(row);
+		expect(db.prepare(formatted).get()).toEqual(row);
+	} finally {
+		db.close();
+	}
+});
+
+test.each([
+	'SELECT current_date /* comment */ .x FROM (SELECT 1 AS x) AS current_date',
+	'SELECT current_time.* FROM (SELECT 1 AS x) AS current_time',
+	'SELECT current_timestamp()',
+	'CALL current_date()',
+])('rejects the same date keyword syntax as SQLite in %s', (sql) => {
+	const db = new DatabaseSync(':memory:');
+	try {
+		expect(() => db.prepare(sql)).toThrow(/syntax error/);
+		expect(() => parseSqliteQuery(sql)).toThrow();
+		expect(() => parseSqlite(sql)).toThrow();
+	} finally {
+		db.close();
+	}
+});
+
+test('does not format a constructed bare date identifier as a different expression', () => {
+	const name = { name: 'current_date' };
+	expect(() => formatSqliteExpr({ type: 'Column', name: [name] })).toThrow(/must be quoted/);
+	expect(() => formatSqliteExpr({ type: 'Column', name: [name, { name: 'x' }] })).toThrow(/must be quoted/);
+	expect(() => formatSqliteExpr({ type: 'Call', name, args: [] })).toThrow(/must be quoted/);
+	expect(() => formatSqliteQuery({ type: 'Select', targets: [{ expr: { type: 'Star', qualifier: name } }] })).toThrow(
+		/must be quoted/,
+	);
+});
+
 test('models SQLite precedence instead of using PostgreSQL or MySQL rules', () => {
 	const ast = parseSqliteQuery('SELECT 2 * 3 || 4, 0 = 2 NOTNULL, 2 BETWEEN 0 = 2 AND 3 = 1, 1 + NOT 0 = 2');
 	if (ast.type !== 'Select') throw new Error('expected SELECT');
