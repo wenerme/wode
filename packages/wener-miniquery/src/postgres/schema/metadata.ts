@@ -1,5 +1,6 @@
 import type { PostgresDdlStatement } from '../types';
 import { own, resolveDeclaration, resolveName, resolveRelationName } from './names';
+import type { collectRelationChanges } from './relationChanges';
 import type {
 	PostgresSchema,
 	PostgresSchemaComment,
@@ -100,7 +101,11 @@ function visitMembers(
 	}
 }
 
-export function resolveMetadata(schema: Readonly<PostgresSchema>, temporaryNames: ReadonlySet<string>) {
+export function resolveMetadata(
+	schema: Readonly<PostgresSchema>,
+	temporaryNames: ReadonlySet<string>,
+	relationChanges: ReturnType<typeof collectRelationChanges>,
+) {
 	const comments: PostgresSchemaComment[] = [];
 	const keys: PostgresSchemaKey[] = [];
 	const diagnostics: PostgresSchemaResolutionDiagnostic[] = [];
@@ -115,7 +120,12 @@ export function resolveMetadata(schema: Readonly<PostgresSchema>, temporaryNames
 		return name === undefined ? schema.unqualified : own(schema.schemas, name);
 	}
 
-	function locateRelation(path: readonly string[], diagnose: Diagnose | undefined, tableOnly = false) {
+	function locateRelation(
+		path: readonly string[],
+		statementIndex: number | undefined,
+		diagnose: Diagnose | undefined,
+		tableOnly = false,
+	) {
 		const address = resolveRelationName(path, schema, temporaryNames);
 		if ('reason' in address) {
 			diagnose?.('unresolved-namespace', address.reason);
@@ -135,12 +145,24 @@ export function resolveMetadata(schema: Readonly<PostgresSchema>, temporaryNames
 			);
 			return;
 		}
+		if (
+			statementIndex !== undefined &&
+			(tables?.length || views?.length) &&
+			relationChanges.conflicts(address, path, statementIndex)
+		) {
+			diagnose?.(
+				tableOnly ? 'ambiguous-table' : 'ambiguous-object',
+				`A name change makes the declaration of ${JSON.stringify(path)} uncertain`,
+			);
+			return;
+		}
 		return { address, objects, table: tables?.[0], view: views?.[0], index: indexes?.[0], sequence: sequences?.[0] };
 	}
 
 	function matchesCommentOwner(path: readonly string[], expected: Partial<Address>, diagnose: Diagnose): boolean {
 		const description = `ON target ${JSON.stringify(path)}`;
-		const owner = locateRelation(path, (code, message) => diagnose(code, `${description}: ${message}`));
+		// This checks namespace consistency only. The index can outlive its table's original name.
+		const owner = locateRelation(path, undefined, (code, message) => diagnose(code, `${description}: ${message}`));
 		if (!owner) return false;
 		if (owner.index || owner.sequence) {
 			diagnose('missing-object', `${description} matches an index or sequence`);
@@ -155,8 +177,8 @@ export function resolveMetadata(schema: Readonly<PostgresSchema>, temporaryNames
 		return true;
 	}
 
-	function locateTable(path: readonly string[], diagnose?: Diagnose) {
-		const relation = locateRelation(path, diagnose, true);
+	function locateTable(path: readonly string[], statementIndex: number, diagnose?: Diagnose) {
+		const relation = locateRelation(path, statementIndex, diagnose, true);
 		if (!relation) return;
 		if (relation.table) return { address: relation.address, definition: relation.table };
 		diagnose?.('missing-table', `No table declaration for ${JSON.stringify(path)}`);
@@ -220,7 +242,11 @@ export function resolveMetadata(schema: Readonly<PostgresSchema>, temporaryNames
 		};
 	}
 
-	function commentTarget(target: Comment['target'], diagnose: Diagnose): CommentTarget | undefined {
+	function commentTarget(
+		target: Comment['target'],
+		statementIndex: number,
+		diagnose: Diagnose,
+	): CommentTarget | undefined {
 		function missing(kind: string, name: string | readonly string[]): undefined {
 			diagnose('missing-object', `No ${kind} declaration for ${JSON.stringify(name)}`);
 			return undefined;
@@ -270,12 +296,12 @@ export function resolveMetadata(schema: Readonly<PostgresSchema>, temporaryNames
 				return declared('type', address, count);
 			}
 			case 'TABLE': {
-				const found = locateTable(target.name, diagnose);
+				const found = locateTable(target.name, statementIndex, diagnose);
 				if (found) return { ...found.address, kind: 'table' };
 				return;
 			}
 			case 'INDEX': {
-				const found = locateRelation(target.name, diagnose);
+				const found = locateRelation(target.name, statementIndex, diagnose);
 				if (!found) return;
 				if (!found.index) return missing('index', target.name);
 				if (!matchesCommentOwner(found.index.table, { schema: found.address.schema }, diagnose)) return;
@@ -283,14 +309,14 @@ export function resolveMetadata(schema: Readonly<PostgresSchema>, temporaryNames
 			}
 			case 'VIEW':
 			case 'SEQUENCE': {
-				const found = locateRelation(target.name, diagnose);
+				const found = locateRelation(target.name, statementIndex, diagnose);
 				if (!found) return;
 				const kind = target.kind === 'VIEW' ? 'view' : 'sequence';
 				if (found[kind]) return { ...found.address, kind };
 				return missing(kind, target.name);
 			}
 			case 'COLUMN': {
-				const found = locateRelation(target.name.slice(0, -1), diagnose);
+				const found = locateRelation(target.name.slice(0, -1), statementIndex, diagnose);
 				if (!found) return;
 				const { address, table, view } = found;
 				if (!table && !view) return missing('table or view', target.name.slice(0, -1));
@@ -306,7 +332,7 @@ export function resolveMetadata(schema: Readonly<PostgresSchema>, temporaryNames
 				return;
 			}
 			case 'CONSTRAINT': {
-				const found = locateTable(target.table, diagnose);
+				const found = locateTable(target.table, statementIndex, diagnose);
 				if (!found) return;
 				const { constraints, constraintsComplete } = getTableMembers(found.definition);
 				const { name } = target;
@@ -324,13 +350,20 @@ export function resolveMetadata(schema: Readonly<PostgresSchema>, temporaryNames
 				return;
 			}
 			case 'TRIGGER': {
-				const found = locateRelation(target.table, diagnose);
+				const found = locateRelation(target.table, statementIndex, diagnose);
 				if (!found) return;
 				const { address, objects, table, view } = found;
 				if (!table && !view) return missing('table or view', target.table);
 				const triggers = objects && own(objects.triggers, address.name);
 				const definitions = triggers && own(triggers, target.name)?.definitions;
 				if (definitions?.length === 1) {
+					if (relationChanges.triggerOwnerUncertain(address, target.name)) {
+						diagnose(
+							'ambiguous-object',
+							`A name change makes the owner of trigger ${JSON.stringify(target.name)} uncertain`,
+						);
+						return;
+					}
 					if (!matchesCommentOwner(definitions[0].table, address, diagnose)) return;
 					return { ...address, kind: table ? 'table' : 'view', member: { kind: 'trigger', name: target.name } };
 				}
@@ -345,7 +378,7 @@ export function resolveMetadata(schema: Readonly<PostgresSchema>, temporaryNames
 	// Record evidence from all ALTER ADD occurrences before binding any references, including forward references.
 	schema.statements.forEach((statement, statementIndex) => {
 		if (statement.type !== 'AlterTable') return;
-		const target = locateTable(statement.table);
+		const target = locateTable(statement.table, statementIndex);
 		if (target) addMembers(statement, getTableMembers(target.definition), statementIndex);
 	});
 
@@ -356,6 +389,7 @@ export function resolveMetadata(schema: Readonly<PostgresSchema>, temporaryNames
 				'table' in statement.target ? [...statement.target.table, statement.target.name] : statement.target.name;
 			const target = commentTarget(
 				statement.target,
+				statementIndex,
 				makeDiagnose({ kind: 'comment', statementIndex, referenceIndex }, path),
 			);
 			if (target) comments.push({ statementIndex, referenceIndex, target, value: statement.value });
@@ -405,7 +439,7 @@ export function resolveMetadata(schema: Readonly<PostgresSchema>, temporaryNames
 				target = { ...inline.address, kind: 'table' };
 				if (definitionIndex !== undefined) target.definitionIndex = definitionIndex;
 			} else {
-				const found = locateTable(path, diagnose);
+				const found = locateTable(path, statementIndex, diagnose);
 				if (!found) return;
 				definition = found.definition;
 				target = { ...found.address, kind: 'table' };

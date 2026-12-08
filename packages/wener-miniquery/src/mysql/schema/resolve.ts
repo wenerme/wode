@@ -1,6 +1,7 @@
 import type { QualifiedName } from '../ast/types';
 import { mysqlColumnKey } from './columnKey';
 import type { MysqlSchemaKeyPart, MysqlSchemaReference, MysqlSchemaTableItem } from './definitions';
+import { collectRelationChanges, tableAddress } from './relationChanges';
 import type { MysqlSchema, MysqlSchemaTableDefinition } from './types';
 
 /** Exact keys in the MySQL or Doris declaration catalog. Omitted database means `unqualified`. */
@@ -60,18 +61,10 @@ function own<T>(record: Readonly<Record<string, T>> | undefined, key: string): T
 	return record && Object.hasOwn(record, key) ? record[key] : undefined;
 }
 
-function tableAddress({ name, db, catalog }: QualifiedName, defaultDatabase?: string, defaultCatalog?: string) {
-	const address: MysqlSchemaTableAddress = { name };
-	const database = db ?? defaultDatabase;
-	const catalogName = catalog ?? defaultCatalog;
-	if (database !== undefined) address.database = database;
-	if (catalogName !== undefined) address.catalog = catalogName;
-	return address;
-}
-
 /** Resolve DDL references within the supplied declaration catalog, without mutating it or replaying migrations. */
 export function resolveMysqlSchema(schema: Readonly<MysqlSchema>): MysqlSchemaResolution {
 	const result: MysqlSchemaResolution = { links: [], diagnostics: [] };
+	const relationChanged = collectRelationChanges(schema);
 	const offsets = new Map<readonly unknown[], number>();
 	const columns = new Map<MysqlSchemaTableDefinition, Map<string, string | null>>();
 	const permanentIndexes = new WeakMap<readonly MysqlSchemaTableDefinition[], number | null>();
@@ -167,6 +160,10 @@ export function resolveMysqlSchema(schema: Readonly<MysqlSchema>): MysqlSchemaRe
 			}
 			if (index === null || own(space?.views, address.name)?.definitions.length) {
 				report('ambiguous-table', `Multiple declarations match ${JSON.stringify(address)} in the catalog.`);
+				return;
+			}
+			if (relationChanged(address, index, statementIndex, permanentOnly)) {
+				report('ambiguous-table', `A name change makes the declaration of ${JSON.stringify(address)} uncertain.`);
 				return;
 			}
 			declaration = { value: definitions[index]!, index };

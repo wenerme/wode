@@ -264,3 +264,43 @@ test('omitting referenced columns does not discard the known target table or inf
 	expect(references.map(({ columns }) => columns)).toEqual([undefined, undefined]);
 	expect(diagnostics).toMatchObject([{ statementIndex: 2, target: { name: 'p' }, code: 'missing-referenced-columns' }]);
 });
+
+test('limits changes to their USE scope and keeps earlier index ownership', () => {
+	const schema = parseMysqlSchema(`
+		USE app;
+		CREATE TABLE original.t (id INT);
+		CREATE INDEX before_move ON original.t (id);
+		ALTER TABLE original.t RENAME TO moved;
+		CREATE INDEX referenced_then ON moved (id);
+		DROP TABLE moved;
+		CREATE TABLE moved (id INT);
+		CREATE INDEX after_recreate ON moved (id);
+		CREATE INDEX after_move ON original.t (id);
+		USE independent;
+		CREATE INDEX untampered ON moved (id);
+		CREATE TABLE moved (id INT);
+	`);
+	const result = resolveMysqlSchema(schema);
+	expect(result.links.map(({ name, target }) => [name, target.database])).toEqual([
+		['before_move', 'original'],
+		['after_recreate', 'app'],
+		['untampered', 'independent'],
+	]);
+	expect(result.diagnostics.map(({ code, statementIndex }) => [code, statementIndex])).toEqual([
+		['ambiguous-table', 4],
+		['ambiguous-table', 8],
+	]);
+});
+
+test('temporary drops do not invalidate the permanent target of a MySQL foreign key', () => {
+	const { links, diagnostics } = resolveMysqlSchema(
+		parseMysqlSchema(`
+			CREATE TABLE t_permanent (id INT PRIMARY KEY);
+			CREATE TEMPORARY TABLE t_permanent (id INT);
+			DROP TEMPORARY TABLE t_permanent;
+			CREATE TABLE child (p INT, FOREIGN KEY (p) REFERENCES t_permanent (id));
+		`),
+	);
+	expect(links.at(-1)).toMatchObject({ kind: 'foreign-key', target: { name: 't_permanent', definitionIndex: 0 } });
+	expect(diagnostics).toEqual([]);
+});

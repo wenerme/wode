@@ -1,6 +1,7 @@
 import { definitionCount, describeColumns } from '../../schema/description';
 import type { SchemaNamespace } from '../../schema/types';
 import { formatPostgresExpr, formatPostgresType } from '../formatDataStatement';
+import { formatPostgresName } from '../formatQuery';
 import type { PostgresDdlStatement } from '../types';
 import type {
 	DescribePostgresSchemaOptions,
@@ -9,6 +10,7 @@ import type {
 	PostgresSchemaObjectDescription,
 } from './descriptionTypes';
 import { collectTemporaryRelationNames, own, resolveRelationName } from './names';
+import { collectRelationChanges } from './relationChanges';
 import { resolvePostgresSchema } from './resolve';
 import type { PostgresSchema, PostgresSchemaComment, PostgresSchemaNamespace } from './types';
 
@@ -38,6 +40,7 @@ export function describePostgresSchema(
 	const attachedAnonymousIndexes = new Set<number>();
 	const relations = new Map<string, Relation | null>();
 	const temporaryNames = collectTemporaryRelationNames(schema);
+	let relationChanges: ReturnType<typeof collectRelationChanges> | undefined;
 
 	for (const comment of resolution.comments) {
 		const key = commentKey(comment.target);
@@ -83,9 +86,11 @@ export function describePostgresSchema(
 			type: 'index',
 			...(statement.name === undefined ? {} : { name: statement.name }),
 			...address,
-			terms: statement.keys.map((key) =>
-				key.kind === 'Column' ? { column: key.column } : { expression: formatPostgresExpr(key.expr) },
-			),
+			terms: statement.keys.map((key) => ({
+				...(key.kind === 'Column' ? { column: key.column } : { expression: formatPostgresExpr(key.expr) }),
+				...(key.collation === undefined ? {} : { collation: formatPostgresName(key.collation) }),
+				...(key.direction === undefined ? {} : { direction: key.direction }),
+			})),
 		};
 		if (statement.unique) result.unique = true;
 		if (statement.where) result.partial = true;
@@ -239,7 +244,14 @@ export function describePostgresSchema(
 					relation: relationName,
 					...definitionCount(entry.definitions.length),
 				};
-				if (parent && entry.definitions.every((definition) => safeOwner(definition.table, owner))) {
+				if (
+					parent &&
+					entry.definitions.every((definition) => safeOwner(definition.table, owner)) &&
+					!(relationChanges ??= collectRelationChanges(schema, temporaryNames)).triggerOwnerUncertain(
+						owner,
+						triggerName,
+					)
+				) {
 					Object.assign(
 						trigger,
 						commentFor({ ...owner, kind: parent.type, member: { kind: 'trigger', name: triggerName } }),

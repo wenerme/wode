@@ -1,5 +1,6 @@
 import { resolveMetadata } from './metadata';
 import { collectTemporaryRelationNames, own, resolveDeclaration, resolveRelationName } from './names';
+import { collectRelationChanges } from './relationChanges';
 import type {
 	PostgresSchema,
 	PostgresSchemaLink,
@@ -43,6 +44,7 @@ export function resolvePostgresSchema(schema: Readonly<PostgresSchema>): Postgre
 	const links: PostgresSchemaLink[] = [];
 	const diagnostics: PostgresSchemaResolutionDiagnostic[] = [];
 	const temporaryNames = collectTemporaryRelationNames(schema);
+	const relationChanges = collectRelationChanges(schema, temporaryNames);
 	// Legacy links use CREATE evidence, even when metadata can bind an ALTER ADD declaration.
 	const columnPositions = new WeakMap<PostgresSchemaTableDefinition, ReadonlyMap<string, number | null>>();
 	const primaryKeys = new WeakMap<PostgresSchemaTableDefinition, readonly string[] | null>();
@@ -107,6 +109,10 @@ export function resolvePostgresSchema(schema: Readonly<PostgresSchema>): Postgre
 				'missing-table',
 				`No ${kind === 'like' ? 'table or view' : 'table'} declaration for ${JSON.stringify(path)}`,
 			);
+			return;
+		}
+		if (relationChanges.conflicts(target, path, statementIndex)) {
+			diagnose('ambiguous-table', `A name change makes the declaration of ${JSON.stringify(path)} uncertain`);
 			return;
 		}
 
@@ -211,7 +217,7 @@ export function resolvePostgresSchema(schema: Readonly<PostgresSchema>): Postgre
 			}
 		}
 	});
-	const { comments, keys, diagnostics: metadataDiagnostics } = resolveMetadata(schema, temporaryNames);
+	const { comments, keys, diagnostics: metadataDiagnostics } = resolveMetadata(schema, temporaryNames, relationChanges);
 	if (!metadataDiagnostics.length) return { links, diagnostics, comments, keys };
 	// Keep legacy diagnostics first within the same statement while preserving both streams' order.
 	const merged: PostgresSchemaResolutionDiagnostic[] = [];

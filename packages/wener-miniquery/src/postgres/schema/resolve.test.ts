@@ -333,4 +333,73 @@ describe('resolvePostgresSchema', () => {
 			[5, 'missing-column'],
 		]);
 	});
+
+	it('uses schema moves and drops as uncertainty, without invalidating earlier or unrelated bindings', () => {
+		const { links, diagnostics } = resolvePostgresSchema(
+			parsePostgresSchema(`
+				CREATE TABLE src.t (id INT);
+				CREATE INDEX before_move ON src.t (id);
+				ALTER TABLE src.t SET SCHEMA archive;
+				CREATE INDEX before_recreation ON archive.t (id);
+				DROP TABLE archive.t;
+				CREATE TABLE archive.t (id INT);
+				CREATE INDEX after_recreation ON archive.t (id);
+				CREATE INDEX after_move ON src.t (id);
+				CREATE INDEX forward_index ON other.t (id);
+				CREATE TABLE other.t (id INT);
+			`),
+		);
+		expect(links.map(({ name }) => name)).toEqual(['before_move', 'after_recreation', 'forward_index']);
+		expect(diagnostics.map(({ code, statementIndex }) => [code, statementIndex])).toEqual([
+			['ambiguous-table', 3],
+			['ambiguous-table', 7],
+		]);
+	});
+
+	it('does not guess past a possible temporary rename or an unscoped name change', () => {
+		const temp = resolvePostgresSchema(
+			parsePostgresSchema(
+				`
+				CREATE TEMP TABLE shadow (id INT);
+				ALTER TABLE pg_temp.shadow RENAME TO t;
+				CREATE TABLE app.t (id INT);
+				CREATE INDEX uncertain ON t (id);
+				CREATE INDEX known ON app.t (id);
+			`,
+				{ defaultSchema: 'app' },
+			),
+		);
+		expect(temp.links.map(({ name }) => name)).toEqual(['known']);
+		expect(temp.diagnostics).toMatchObject([{ code: 'ambiguous-table', target: ['t'] }]);
+		const unscoped = resolvePostgresSchema(
+			parsePostgresSchema(`
+				CREATE TABLE app.t (id INT);
+				ALTER TABLE t RENAME TO elsewhere;
+				CREATE INDEX uncertain ON app.t (id);
+			`),
+		);
+		expect(unscoped.links).toEqual([]);
+		expect(unscoped.diagnostics).toMatchObject([{ code: 'ambiguous-table', target: ['app', 't'] }]);
+	});
+
+	it('does not treat removing a possible temporary name as introducing a shadow', () => {
+		const { links, diagnostics } = resolvePostgresSchema(
+			parsePostgresSchema(
+				`
+				CREATE TABLE public.t (id INT);
+				CREATE TEMP TABLE unrelated (id INT);
+				DROP TABLE IF EXISTS pg_temp.t;
+				CREATE INDEX ix ON t (id);
+				CREATE INDEX ix_qualified ON public.t (id);
+				ALTER TABLE t RENAME TO moved;
+				ALTER TABLE moved RENAME TO retired;
+				CREATE TABLE public.moved (id INT);
+				CREATE INDEX new_ix ON moved (id);
+			`,
+				{ defaultSchema: 'public' },
+			),
+		);
+		expect(links.map(({ name }) => name)).toEqual(['ix', 'ix_qualified', 'new_ix']);
+		expect(diagnostics).toEqual([]);
+	});
 });

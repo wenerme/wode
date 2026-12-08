@@ -63,6 +63,60 @@ test('projects resolved comments and owned objects into a simple table descripti
 	});
 });
 
+test('keeps index collation components and directions in the shared view', () => {
+	const description = describePostgresSchema(
+		parsePostgresSchema(`
+			CREATE TABLE t (label text);
+			CREATE INDEX ix ON t (label COLLATE "a.b" DESC, lower(label) COLLATE a.b ASC);
+		`),
+	);
+	expect(description.objects[0]).toMatchObject({
+		children: [
+			{
+				type: 'index',
+				name: 'ix',
+				terms: [
+					{ column: 'label', collation: '"a.b"', direction: 'DESC' },
+					{ expression: '"lower"("label")', collation: '"a"."b"', direction: 'ASC' },
+				],
+			},
+		],
+	});
+});
+
+test('does not attach an index, trigger, key or comment to a replacement with the same name', () => {
+	const schema = parsePostgresSchema(`
+		CREATE TABLE app.a (id INT);
+		ALTER TABLE app.a RENAME TO b;
+		CREATE UNIQUE INDEX old_ix ON app.b (id);
+		CREATE TRIGGER old_tr AFTER UPDATE ON app.b EXECUTE FUNCTION f();
+		COMMENT ON COLUMN app.b.id IS 'old value';
+		ALTER TABLE app.b ADD CONSTRAINT old_key UNIQUE (id);
+		ALTER TABLE app.b RENAME TO c;
+		CREATE TABLE app.b (id INT);
+		CREATE INDEX new_ix ON app.b (id);
+	`);
+	const resolution = resolvePostgresSchema(schema);
+	const description = describePostgresSchema(schema, { resolution });
+	expect(resolution.links.map(({ name }) => name)).toEqual(['new_ix']);
+	expect(resolution.keys).toEqual([]);
+	expect(resolution.comments).toEqual([]);
+	expect(resolution.diagnostics.map(({ kind, code, statementIndex }) => [kind, code, statementIndex])).toEqual([
+		['index', 'ambiguous-table', 2],
+		['unique', 'ambiguous-table', 2],
+		['comment', 'ambiguous-object', 4],
+		['unique', 'ambiguous-table', 5],
+	]);
+	expect(description.objects).toMatchObject([
+		{ type: 'table', name: 'a' },
+		{ type: 'table', name: 'b', columns: [{ name: 'id' }], children: [{ type: 'index', name: 'new_ix' }] },
+		{ type: 'trigger', name: 'old_tr', relation: 'b' },
+		{ type: 'index', name: 'old_ix', unique: true, terms: [{ column: 'id' }] },
+	]);
+	expect(description.objects[1]).not.toHaveProperty(['columns', 0, 'comment']);
+	expect(describePostgresSchema(JSON.parse(JSON.stringify(schema)))).toStrictEqual(description);
+});
+
 test('preserves identifier boundaries, explicit context, and reused resolutions across JSON', () => {
 	const schema = parsePostgresSchema(
 		`

@@ -102,12 +102,12 @@ test('does not replay changes, infer LIKE columns, or attach an unresolved or du
 		CREATE TABLE original (id INT PRIMARY KEY);
 		CREATE TABLE copied LIKE original;
 		ALTER TABLE original ADD COLUMN later INT UNIQUE;
-		DROP TABLE original;
 		CREATE INDEX missing_owner ON absent (id);
 		CREATE INDEX repeated ON original (id);
 		DROP INDEX repeated ON original;
 		CREATE INDEX REPEATED ON original (id DESC);
 		CREATE INDEX opaque_key ON original (id, 1e3);
+		DROP TABLE original;
 		CREATE TABLE ambiguous (Id INT COMMENT 'a', ID BIGINT COMMENT 'b');
 	`);
 	const resolution = resolveMysqlSchema(catalog);
@@ -151,4 +151,24 @@ test('does not replay changes, infer LIKE columns, or attach an unresolved or du
 	).toMatchObject({ type: 'index', relation: 'original' });
 	expect(JSON.stringify(catalog)).toBe(schemaJson);
 	expect(JSON.stringify(resolution)).toBe(resolutionJson);
+});
+
+test('keeps the old index detached when a new table reuses the indexed name', () => {
+	const catalog = parseMysqlSchema(`
+		CREATE TABLE original.a (id INT);
+		USE app;
+		RENAME TABLE original.a TO b;
+		CREATE INDEX old_ix ON b (id);
+		ALTER TABLE b RENAME TO c;
+		CREATE TABLE b (id INT);
+		CREATE INDEX new_ix ON b (id);
+	`);
+	const description = describeMysqlSchema(catalog);
+	expect(description.objects).toMatchObject([
+		{ type: 'table', schema: 'original', name: 'a' },
+		{ type: 'index', name: 'old_ix', schema: 'app', relation: 'b', terms: [{ column: 'id' }] },
+		{ type: 'table', name: 'b', schema: 'app', children: [{ name: 'new_ix' }] },
+	]);
+	expect(description.diagnostics).toMatchObject([{ kind: 'index', code: 'ambiguous-table', statementIndex: 3 }]);
+	expect(describeMysqlSchema(JSON.parse(JSON.stringify(catalog)))).toStrictEqual(description);
 });
