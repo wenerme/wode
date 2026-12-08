@@ -1,4 +1,5 @@
 import { type ServiceCliDefinition, type ServiceCliOperation, serviceCliString } from '../../cli/ServiceCliDefinition';
+import { ServiceCliYesOption } from '../../cli/options';
 import type { ITelegramBotService } from '../ITelegramBotService';
 import { isTelegramBotWriteMethod } from '../ITelegramBotService';
 import { TelegramBotServiceContract as contract } from '../TelegramBotServiceContract';
@@ -7,7 +8,7 @@ import { telegramFileCommands } from './media';
 import { TelegramBotAdHocConnection } from './adHoc';
 
 type Command = ServiceCliOperation<ITelegramBotService>;
-export const telegramYesOption = { name: 'yes', description: 'Confirm the write operation', type: 'boolean' } as const;
+export const telegramYesOption = ServiceCliYesOption;
 const chatOption = { name: 'chat', aliases: ['chat-id'], description: 'Chat id or @channel username' } as const;
 const messageOption = { name: 'message', aliases: ['message-id'], description: 'Message id' } as const;
 const silentOption = { name: 'silent', description: 'Send without a notification sound', type: 'boolean' } as const;

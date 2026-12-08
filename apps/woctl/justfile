@@ -4,6 +4,10 @@ set positional-arguments
 default:
     @just --list
 
+# Run only the Telegram, shared option and native host offline fixtures.
+telegram-test:
+    node scripts/telegram-tests.mjs
+
 # Run the Feishu fixture tests by exact path (`--list` prints them, `--only FILE` narrows; only a few vitest options pass).
 feishu-test *args:
     node scripts/feishu-tests.mjs "$@"

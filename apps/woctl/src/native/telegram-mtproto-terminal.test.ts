@@ -16,12 +16,12 @@ it('renders a QR challenge only into the checked stderr terminal', async () => {
 		const terminal = createTelegramMtprotoTerminal();
 		const url = 'tg://login?token=fixture';
 		const { signal } = new AbortController();
-		await expect(terminal.showQr(url, signal)).rejects.toThrow('interactive terminal');
+		await expect(terminal.showQr(url, Date.now() + 30_000, signal)).rejects.toThrow('interactive terminal');
 		expect(render).not.toHaveBeenCalled();
 		expect(write).not.toHaveBeenCalled();
 
 		Object.defineProperty(output, 'isTTY', { configurable: true, value: true });
-		await terminal.showQr(url, signal);
+		await terminal.showQr(url, Date.now() + 30_000, signal);
 		expect(render).toHaveBeenCalledExactlyOnceWith(url, { type: 'terminal', small: true });
 		expect(write).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('Fixture QR'));
 		for (const [text] of write.mock.calls) expect(text).not.toContain(url);

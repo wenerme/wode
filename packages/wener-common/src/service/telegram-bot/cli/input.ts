@@ -1,9 +1,10 @@
 import type { z } from 'zod';
 import { serviceCliString, serviceCliStrings, type ServiceCliInputContext, type ServiceCliOptions } from '../../cli/ServiceCliDefinition';
 import { ServiceCliInputError } from '../../cli/ServiceCliInputError';
+import { serviceCliInteger, serviceCliRequireYes } from '../../cli/options';
 
 export function requireYes(options: ServiceCliOptions): void {
-	if (options.yes !== true) throw new ServiceCliInputError('Telegram Bot write operation requires --yes');
+	serviceCliRequireYes(options, 'Telegram Bot write operation');
 }
 
 export function required(options: ServiceCliOptions, name: string): string {
@@ -19,11 +20,7 @@ export function argument(args: readonly string[], index: number, label: string):
 }
 
 export function integer(options: ServiceCliOptions, name: string, min = 1, max = Number.MAX_SAFE_INTEGER): number | undefined {
-	const value = serviceCliString(options, name);
-	if (value === undefined) return undefined;
-	if (!/^-?\d+$/u.test(value) || !Number.isSafeInteger(Number(value)) || Number(value) < min || Number(value) > max)
-		throw new ServiceCliInputError(`--${name} must be an integer between ${min} and ${max}`);
-	return Number(value);
+	return serviceCliInteger(options, name, { min, max });
 }
 
 export function requiredInteger(options: ServiceCliOptions, name: string): number {

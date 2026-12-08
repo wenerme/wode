@@ -50,3 +50,4 @@ export {
 	serviceCliStrings,
 } from './ServiceCliDefinition';
 export { ServiceCliInputError } from './ServiceCliInputError';
+export { serviceCliInteger, serviceCliRequireYes, ServiceCliYesOption } from './options';

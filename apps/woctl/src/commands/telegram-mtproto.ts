@@ -1,38 +1,36 @@
-import { CliUsageError } from '@wener/common/cli';
+import {
+	type getTelegramMtprotoIdentity,
+	type loginTelegramMtproto,
+	type TelegramMtprotoCredentials,
+	TelegramMtprotoError,
+	type TelegramMtprotoPasswordPrompt,
+	type TelegramMtprotoProxy,
+} from '@wener/client/telegram/mtproto';
+import { type CliOptions, CliUsageError } from '@wener/common/cli';
 import type { ISecretService, SecretKey } from '@wener/common/secret';
+import { serviceCliInteger, serviceCliRequireYes, ServiceCliYesOption } from '@wener/common/service/cli';
 import { optionString, writeCommandOutput } from '../command-utils';
-import type { WoctlCommand } from '../createCli';
-
-export interface TelegramMtprotoCredentials {
-	apiId: number;
-	apiHash: string;
-}
-
-export interface TelegramMtprotoIdentity {
-	id: string;
-	username?: string;
-	firstName?: string;
-	lastName?: string;
-}
+import type { CliExecution, WoctlCommand } from '../createCli';
 
 export interface TelegramMtprotoAuthPorts {
 	secrets: ISecretService;
 	client: {
-		login(input: TelegramMtprotoCredentials & {
-			signal: AbortSignal;
-			onQr(url: string): Promise<void>;
-			password(): Promise<string>;
-		}): Promise<{ session: string; identity: TelegramMtprotoIdentity }>;
-		whoami(input: TelegramMtprotoCredentials & { session: string; signal: AbortSignal }): Promise<TelegramMtprotoIdentity>;
+		login(input: Parameters<typeof loginTelegramMtproto>[0] & { signal: AbortSignal }): ReturnType<typeof loginTelegramMtproto>;
+		whoami(input: Parameters<typeof getTelegramMtprotoIdentity>[0] & { signal: AbortSignal }): ReturnType<typeof getTelegramMtprotoIdentity>;
 	};
 	terminal: {
 		isInteractive(): boolean;
-		showQr(url: string, signal: AbortSignal): Promise<void>;
-		password(signal: AbortSignal): Promise<string>;
+		showQr(url: string, expiresAt: number, signal: AbortSignal): Promise<void>;
+		clearQr?(): void;
+		password(prompt: TelegramMtprotoPasswordPrompt, signal: AbortSignal): Promise<string>;
 	};
 }
 
+export class TelegramMtprotoInputCancelled extends Error {}
+
 const profileOption = { name: 'profile', description: 'Local credential profile (default: default)' } as const;
+const proxyOption = { name: 'proxy', description: 'HTTP, HTTPS or SOCKS5 proxy URL without credentials, or direct; defaults to TELEGRAM_PROXY_URL if set' } as const;
+const verifyOption = { name: 'verify', description: 'Connect to Telegram to verify the stored session', type: 'boolean' } as const;
 const unconfirmedSession = 'Telegram authorized a device, but local session storage was not confirmed. Check the local profile and terminate any unwanted session under Settings > Devices in Telegram.';
 const unconfirmedAuthorization = 'If you scanned the code, Telegram may have authorized a device. Check Settings > Devices in Telegram for any unwanted session.';
 
@@ -42,108 +40,159 @@ function validCredentials(apiId: unknown, apiHash: unknown): apiId is number {
 }
 
 function validSession(session: unknown): session is string {
-	return typeof session === 'string' && session.length > 0 && session.length <= 8192;
+	return typeof session === 'string' && session.length <= 8192 && session.trim().length > 0;
 }
 
-function decodeProfile(value: string): TelegramMtprotoCredentials & { session: string } {
+function decodeProfile(value: string): (TelegramMtprotoCredentials & { session: string }) | undefined {
 	try {
 		const data = JSON.parse(value);
-		if (data?.version === 1 && validCredentials(data.apiId, data.apiHash) && validSession(data.session)) {
+		if (data?.version === 1 && validCredentials(data.apiId, data.apiHash) && validSession(data.session))
 			return { apiId: data.apiId, apiHash: data.apiHash, session: data.session };
+	} catch { /* Never propagate parser output containing a credential. */ }
+	return undefined;
+}
+
+function getEnv(context: CliExecution, name: string): string | undefined {
+	return context.host.getEnv ? context.host.getEnv(name) : context.host.env?.[name];
+}
+
+function readProxy(options: CliOptions, context: CliExecution): TelegramMtprotoProxy | undefined {
+	const flag = optionString(options, 'proxy');
+	const raw = flag ?? getEnv(context, 'TELEGRAM_PROXY_URL');
+	if (raw === undefined || (flag === undefined && raw === '') || raw === 'direct') return undefined;
+	try {
+		if (raw.length > 2048 || /[\p{Cc}\s\\]/u.test(raw) || !/^(?:https?|socks5|mtproxy):\/\//u.test(raw)) throw new Error();
+		const url = new URL(raw);
+		const type = url.protocol.slice(0, -1);
+		const host = url.hostname.replace(/^\[|\]$/gu, '');
+		const port = Number(url.port || (type === 'https' ? 443 : type === 'http' ? 80 : type === 'socks5' ? 1080 : 0));
+		if (!host || !port || (url.pathname && url.pathname !== '/') || url.hash) throw new Error();
+		if (type === 'mtproxy') {
+			const params = [...url.searchParams];
+			if (flag !== undefined || url.username || url.password || params.length !== 1 || params[0][0] !== 'secret'
+				|| !/^[\w+/=-]{16,512}$/u.test(params[0][1])) throw new Error();
+			return { type, host, port, secret: params[0][1] };
 		}
-	} catch {/* Never propagate parser output containing a credential. */}
-	throw new CliUsageError('Invalid Telegram profile in the credential store');
+		if (type !== 'http' && type !== 'https' && type !== 'socks5') throw new Error();
+		if (url.search || (flag !== undefined && (url.username || url.password)) || (!url.username && url.password)) throw new Error();
+		const username = decodeURIComponent(url.username);
+		const password = decodeURIComponent(url.password);
+		if (/[\p{Cc}]/u.test(username + password)) throw new Error();
+		return { type, host, port, ...(username && { username, password }) };
+	} catch {
+		throw new CliUsageError('Invalid Telegram proxy. Use --proxy with a credential-free HTTP, HTTPS or SOCKS5 URL, or TELEGRAM_PROXY_URL for an authenticated proxy or MTProxy.');
+	}
+}
+
+async function login(ports: TelegramMtprotoAuthPorts, key: SecretKey, options: CliOptions, context: CliExecution) {
+	if (!ports.terminal.isInteractive()) throw new CliUsageError('Telegram QR login requires an interactive terminal on stdin and stderr');
+	const timeout = serviceCliInteger(options, 'timeout', { max: 600 }) ?? 180;
+	const rawId = getEnv(context, 'TELEGRAM_API_ID');
+	const apiId = Number(rawId);
+	const apiHash = getEnv(context, 'TELEGRAM_API_HASH');
+	if (!rawId || !/^\d{1,10}$/u.test(rawId) || !apiHash || !validCredentials(apiId, apiHash))
+		throw new CliUsageError('Set TELEGRAM_API_ID and TELEGRAM_API_HASH to your Telegram application credentials');
+	const proxy = readProxy(options, context);
+	const { signal } = context;
+	if (await ports.secrets.get(key, { signal }) !== null)
+		throw new CliUsageError('Telegram profile already exists; use whoami or choose another --profile');
+	const deadline = AbortSignal.timeout(timeout * 1_000);
+	const interaction = new AbortController();
+	const loginSignal = AbortSignal.any([signal, deadline, interaction.signal]);
+	let displayedQr = false;
+	let result: Awaited<ReturnType<TelegramMtprotoAuthPorts['client']['login']>>;
+	context.log('debug', proxy ? `Connecting to Telegram via ${proxy.type}` : 'Connecting to Telegram directly');
+	try {
+		loginSignal.throwIfAborted();
+		result = await ports.client.login({
+			apiId, apiHash, signal: loginSignal, proxy,
+			onQr: async (url, expiresAt) => {
+				await ports.terminal.showQr(url, expiresAt, loginSignal);
+				displayedQr = true;
+			},
+			password: async (prompt) => {
+				try { return await ports.terminal.password(prompt, loginSignal); }
+				catch (error) {
+					if (error instanceof TelegramMtprotoInputCancelled) interaction.abort(error);
+					throw error;
+				}
+			},
+		});
+	} catch (error) {
+		ports.terminal.clearQr?.();
+		if (displayedQr) context.stderr?.(unconfirmedAuthorization);
+		signal.throwIfAborted();
+		if (interaction.signal.reason instanceof TelegramMtprotoInputCancelled) {
+			context.stderr?.('Command cancelled');
+			return { exitCode: 130 };
+		}
+		if (deadline.aborted) throw new CliUsageError(displayedQr ? 'Telegram QR login timed out' : 'Timed out before a Telegram QR code could be displayed; check network access and proxy settings');
+		if (error instanceof TelegramMtprotoError) throw error;
+		throw new Error('Telegram QR login failed');
+	} finally {
+		interaction.abort();
+		ports.terminal.clearQr?.();
+	}
+	if (signal.aborted || deadline.aborted || !validSession(result.session)) throw new CliUsageError(unconfirmedSession);
+	try {
+		await ports.secrets.create(key, JSON.stringify({ version: 1, apiId, apiHash, session: result.session }), { signal });
+	} catch {
+		throw new CliUsageError(unconfirmedSession);
+	}
+	writeCommandOutput({ profile: key.name, stored: true, identity: result.identity }, options, context);
+	return undefined;
 }
 
 export function createTelegramMtprotoCommand(ports?: TelegramMtprotoAuthPorts): WoctlCommand {
 	const operation = (name: 'login' | 'status' | 'forget' | 'whoami', description: string): WoctlCommand => ({
 		name,
 		description,
-		options: name === 'login' ? [profileOption, { name: 'timeout', description: 'Login timeout in seconds (default: 180)' }]
-			: name === 'forget' ? [profileOption, { name: 'yes', type: 'boolean', description: 'Confirm removal of the local session' }]
-				: [profileOption],
+		offline: true, // Local profile selection does not need a service configuration, even when verifying online.
+		options: name === 'login' ? [{ name: 'timeout', description: 'Login timeout in seconds (default: 180)' }, proxyOption]
+			: name === 'forget' ? [ServiceCliYesOption] : name === 'status' ? [verifyOption, proxyOption] : [proxyOption],
 		async run({ options }, context) {
-			if (!ports || context.host.runtime) throw new CliUsageError('Telegram MTProto requires a local host with an OS credential store');
+			if (!ports || context.host.runtime) throw new CliUsageError('Telegram MTProto requires a local macOS host with a Keychain backend');
 			const profile = optionString(options, 'profile') ?? 'default';
 			if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/u.test(profile)) throw new CliUsageError('Invalid Telegram profile name');
 			const { signal } = context;
 			const key: SecretKey = { service: 'woctl.telegram.mtproto', name: profile };
 			if (name === 'forget') {
-				if (options.yes !== true) throw new CliUsageError('Removing a local Telegram session requires --yes');
+				serviceCliRequireYes(options, 'Removing a local Telegram session');
 				const removed = await ports.secrets.delete(key, { signal });
 				writeCommandOutput({ profile, removed }, options, context);
 				return;
 			}
-			if (name === 'login') {
-				if (!ports.terminal.isInteractive()) throw new CliUsageError('Telegram QR login requires an interactive terminal on stdin and stderr');
-				const timeout = optionString(options, 'timeout') ?? '180';
-				if (!/^\d{1,3}$/u.test(timeout) || Number(timeout) < 1 || Number(timeout) > 600)
-					throw new CliUsageError('--timeout must be an integer between 1 and 600');
-				const getEnv = context.host.getEnv ?? ((key: string) => context.host.env?.[key]);
-				const rawId = getEnv('TELEGRAM_API_ID');
-				const apiId = Number(rawId);
-				const apiHash = getEnv('TELEGRAM_API_HASH');
-				if (!rawId || !/^\d{1,10}$/u.test(rawId) || !apiHash || !validCredentials(apiId, apiHash))
-					throw new CliUsageError('Set TELEGRAM_API_ID and TELEGRAM_API_HASH to your Telegram application credentials');
-				if (await ports.secrets.get(key, { signal }) !== null)
-					throw new CliUsageError('Telegram profile already exists; use whoami or choose another --profile');
-				const deadline = AbortSignal.timeout(Number(timeout) * 1000);
-				const interaction = new AbortController();
-				const loginSignal = AbortSignal.any([signal, deadline, interaction.signal]);
-				let displayedQr = false;
-				let result: Awaited<ReturnType<TelegramMtprotoAuthPorts['client']['login']>>;
-				try {
-					loginSignal.throwIfAborted();
-					result = await ports.client.login({
-						apiId, apiHash, signal: loginSignal,
-						onQr: async (url) => {
-							await ports.terminal.showQr(url, loginSignal);
-							displayedQr = true;
-						},
-						password: () => ports.terminal.password(loginSignal),
-					});
-				} catch {
-					if (displayedQr) context.stderr?.(unconfirmedAuthorization);
-					signal.throwIfAborted();
-					if (deadline.aborted) throw new CliUsageError('Telegram QR login timed out');
-					throw new CliUsageError('Telegram QR login failed');
-				} finally {
-					interaction.abort();
-				}
-				if (signal.aborted || deadline.aborted || !validSession(result.session)) throw new CliUsageError(unconfirmedSession);
-				try {
-					await ports.secrets.create(key, JSON.stringify({ version: 1, apiId, apiHash, session: result.session }), { signal });
-				} catch {
-					throw new CliUsageError(unconfirmedSession);
-				}
-				writeCommandOutput({ profile, stored: true, identity: result.identity }, options, context);
-				return;
-			}
+			if (name === 'login') return login(ports, key, options, context);
+			const local = name === 'status' && options.verify !== true;
+			if (local && options.proxy !== undefined) throw new CliUsageError('auth status --proxy requires --verify');
+			const proxy = local ? undefined : readProxy(options, context);
 			const value = await ports.secrets.get(key, { signal });
-			if (name === 'status') {
-				if (value !== null) decodeProfile(value);
-				writeCommandOutput({ profile, stored: value !== null }, options, context);
+			const credentials = value === null ? undefined : decodeProfile(value);
+			if (local) {
+				writeCommandOutput(value === null ? { profile, stored: false } : { profile, stored: true, valid: Boolean(credentials) }, options, context);
 				return;
 			}
 			if (value === null) throw new CliUsageError('No Telegram session for this profile; run woctl tg auth login');
-			const credentials = decodeProfile(value);
+			if (!credentials) throw new CliUsageError('Invalid Telegram profile in the credential store');
 			try {
-				const identity = await ports.client.whoami({ ...credentials, signal });
-				writeCommandOutput(identity, options, context);
-			} catch {
+				const identity = await ports.client.whoami({ ...credentials, signal, proxy });
+				writeCommandOutput(name === 'status' ? { profile, stored: true, valid: true, verified: true, identity } : identity, options, context);
+			} catch (error) {
 				signal.throwIfAborted();
-				throw new CliUsageError('Unable to verify the stored Telegram session');
+				if (error instanceof TelegramMtprotoError) throw error;
+				throw new Error('Unable to verify the stored Telegram session');
 			}
+			return undefined;
 		},
 	});
 	return {
-		name: 'tg',
-		description: 'Use a Telegram account through MTProto',
+		name: 'tg', description: 'Use a Telegram account through MTProto', offline: true,
+		options: [profileOption],
 		commands: [
-			{ name: 'auth', description: 'Sign in and inspect local Telegram sessions', commands: [
+			{ name: 'auth', description: 'Sign in and inspect local Telegram sessions', offline: true, commands: [
 				operation('login', 'Sign in by scanning a QR code in the Telegram app'),
-				operation('status', 'Check whether a local Telegram session is stored (no network)'),
-				operation('forget', 'Remove the local session without revoking the device in Telegram'),
+				operation('status', 'Check a local Telegram session; only --verify connects to Telegram'),
+				operation('forget', 'Remove the local session without revoking the device in Telegram; requires --yes'),
 			] },
 			operation('whoami', 'Verify the stored Telegram session and show its account'),
 		],

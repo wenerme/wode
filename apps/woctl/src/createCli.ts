@@ -104,7 +104,7 @@ export interface WoctlCommand extends Omit<CliCommand<CliExecution>, 'commands'>
 	serviceCapability?: string;
 	hostCapability?: string;
 	adHocOptions?: readonly string[];
-	/** Runs without loading configuration (local files only); its help and execution never need a service. */
+	/** Runs without loading configuration; its help and execution never need a configured service. */
 	offline?: boolean;
 	commands?: readonly WoctlCommand[];
 }

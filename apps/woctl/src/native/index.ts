@@ -31,8 +31,8 @@ import { renderNativeDocument } from './render-document';
 import { createNativeRedisDriver } from './redis';
 import { createNodeEdgeTtsSocketFactory } from '@wener/client/tts/node';
 import { createNodeFileSystem } from '@wener/common/fs/server';
+import { getTelegramMtprotoIdentity, loginTelegramMtproto } from '@wener/client/telegram/mtproto';
 import { createNativeSecretService } from './secrets';
-import { createTelegramMtprotoProcessClient } from './telegram-mtproto-process';
 import { createTelegramMtprotoTerminal } from './telegram-mtproto-terminal';
 
 export { createFileConfigStore } from './config';
@@ -100,7 +100,7 @@ export function createNativeHost(options: { config: string }): CliHost {
 			}),
 		],
 		commands: [createPdfCommand(), createXlsxCommand(), createTelegramMtprotoCommand(secrets ? {
-			secrets, client: createTelegramMtprotoProcessClient(), terminal: createTelegramMtprotoTerminal(),
+			secrets, client: { login: loginTelegramMtproto, whoami: getTelegramMtprotoIdentity }, terminal: createTelegramMtprotoTerminal(),
 		} : undefined)],
 		renderDocument: renderNativeDocument,
 		sqlDriver: createNativeSqlDriver,

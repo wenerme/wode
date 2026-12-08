@@ -13,6 +13,7 @@ allowBuilds:
   bufferutil: false
   canvas: true
   esbuild: true
+  koffi: false
   msw: false
   node-liblzma: false
   protobufjs: false

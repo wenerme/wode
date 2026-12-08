@@ -1,4 +1,4 @@
-import { chmod, copyFile, rm } from 'node:fs/promises';
+import { chmod, rm } from 'node:fs/promises';
 import { build } from 'esbuild';
 
 const target = process.argv[2] ?? 'cli';
@@ -28,7 +28,9 @@ await build({
 	format: 'esm',
 	target: web ? 'es2022' : 'node24',
 	legalComments: 'none',
-	external: web ? [] : ['pg-native', '@hyzyla/pdfium', 'canvaskit-wasm', 'excelize-wasm', 'pdfjs-dist', 'qrcode'],
+	external: web
+		? []
+		: ['pg-native', '@hyzyla/pdfium', 'canvaskit-wasm', 'excelize-wasm', 'pdfjs-dist', 'qrcode', 'teleproto', 'koffi', 'socks'],
 	...(web
 		? {}
 		: {
@@ -38,15 +40,4 @@ await build({
 			}),
 	logLevel: 'info',
 });
-if (!web) {
-	await Promise.all([
-		chmod('dist/cli.js', 0o755),
-		copyFile('src/native/keychain.swift', 'dist/keychain.swift'),
-		build({
-			entryPoints: ['src/native/telegram-mtproto-worker.ts'],
-			outfile: 'dist/telegram-mtproto-worker.js',
-			bundle: true, platform: 'node', format: 'esm', target: 'node24',
-			external: ['teleproto', 'teleproto/*'],
-		}),
-	]);
-}
+if (!web) await chmod('dist/cli.js', 0o755);

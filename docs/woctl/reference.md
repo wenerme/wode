@@ -846,8 +846,8 @@ Version: 0.2.0. Catalog schema: 1.
 - ` tg ` — Use a Telegram account through MTProto
   - ` auth ` — Sign in and inspect local Telegram sessions
     - ` login ` — Sign in by scanning a QR code in the Telegram app
-    - ` status ` — Check whether a local Telegram session is stored (no network)
-    - ` forget ` — Remove the local session without revoking the device in Telegram
+    - ` status ` — Check a local Telegram session; only --verify connects to Telegram
+    - ` forget ` — Remove the local session without revoking the device in Telegram; requires --yes
   - ` whoami ` — Verify the stored Telegram session and show its account
 - ` catalog ` — Export the complete static command and service provider catalog. jsonschema describes the catalog document, not the complete native config file schema.
 
@@ -19807,6 +19807,12 @@ Usage:
 woctl tg
 ```
 
+Options:
+
+| Option | Type | Description | Default |
+| --- | --- | --- | --- |
+| ` --profile ` | string | Local credential profile (default: default) |  |
+
 ### ` tg auth `
 
 Sign in and inspect local Telegram sessions
@@ -19831,12 +19837,12 @@ Options:
 
 | Option | Type | Description | Default |
 | --- | --- | --- | --- |
-| ` --profile ` | string | Local credential profile (default: default) |  |
 | ` --timeout ` | string | Login timeout in seconds (default: 180) |  |
+| ` --proxy ` | string | HTTP, HTTPS or SOCKS5 proxy URL without credentials, or direct; defaults to TELEGRAM_PROXY_URL if set |  |
 
 ### ` tg auth status `
 
-Check whether a local Telegram session is stored (no network)
+Check a local Telegram session; only --verify connects to Telegram
 
 Usage:
 
@@ -19848,11 +19854,12 @@ Options:
 
 | Option | Type | Description | Default |
 | --- | --- | --- | --- |
-| ` --profile ` | string | Local credential profile (default: default) |  |
+| ` --verify ` | boolean | Connect to Telegram to verify the stored session |  |
+| ` --proxy ` | string | HTTP, HTTPS or SOCKS5 proxy URL without credentials, or direct; defaults to TELEGRAM_PROXY_URL if set |  |
 
 ### ` tg auth forget `
 
-Remove the local session without revoking the device in Telegram
+Remove the local session without revoking the device in Telegram; requires --yes
 
 Usage:
 
@@ -19864,8 +19871,7 @@ Options:
 
 | Option | Type | Description | Default |
 | --- | --- | --- | --- |
-| ` --profile ` | string | Local credential profile (default: default) |  |
-| ` --yes ` | boolean | Confirm removal of the local session |  |
+| ` --yes ` | boolean | Confirm the write operation |  |
 
 ### ` tg whoami `
 
@@ -19881,7 +19887,7 @@ Options:
 
 | Option | Type | Description | Default |
 | --- | --- | --- | --- |
-| ` --profile ` | string | Local credential profile (default: default) |  |
+| ` --proxy ` | string | HTTP, HTTPS or SOCKS5 proxy URL without credentials, or direct; defaults to TELEGRAM_PROXY_URL if set |  |
 
 ### ` catalog `
 

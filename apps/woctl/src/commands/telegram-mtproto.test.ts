@@ -1,10 +1,11 @@
 import { createMemoryCliConfigStore } from 'common/context';
 import { expect, it, vi } from 'vitest';
 import { createCli } from '../createCli';
-import { createTelegramMtprotoCommand, type TelegramMtprotoAuthPorts } from './telegram-mtproto';
+import { createTelegramMtprotoCommand, type TelegramMtprotoAuthPorts, TelegramMtprotoInputCancelled } from './telegram-mtproto';
 
 const apiHash = 'f'.repeat(32);
 const qr = 'tg://login?token=fixture';
+const expires = 1_800_000_000_000;
 const identity = { id: '30000000000001', username: 'fixture' };
 const session = 'fixture-private-session';
 
@@ -20,8 +21,8 @@ function fixture() {
 	};
 	const client = {
 		login: vi.fn<TelegramMtprotoAuthPorts['client']['login']>(async (input) => {
-			await input.onQr(qr);
-			await input.password();
+			await input.onQr(qr, expires);
+			await input.password({ attempt: 1 });
 			return { session, identity };
 		}),
 		whoami: vi.fn<TelegramMtprotoAuthPorts['client']['whoami']>(async () => identity),
@@ -32,6 +33,7 @@ function fixture() {
 		password: vi.fn(async () => 'fixture-password'),
 	};
 	const config = createMemoryCliConfigStore({});
+	const load = vi.spyOn(config, 'load');
 	const save = vi.spyOn(config, 'save');
 	const getEnv = vi.fn((name: string) => name === 'TELEGRAM_API_ID' ? '1234' : name === 'TELEGRAM_API_HASH' ? apiHash : undefined);
 	const cli = createCli({ config, getEnv, commands: [createTelegramMtprotoCommand({ secrets, client, terminal })] });
@@ -39,25 +41,26 @@ function fixture() {
 	const stderr: string[] = [];
 	const abort = new AbortController();
 	const io = { signal: abort.signal, stdout: (value: string) => stdout.push(value), stderr: (value: string) => stderr.push(value) };
-	return { cli, io, abort, data, client, secrets, terminal, getEnv, save, stdout, stderr };
+	return { cli, io, abort, data, client, secrets, terminal, getEnv, load, save, stdout, stderr };
 }
 
 it('stores a verified QR login by profile and uses it for whoami without reading the environment again', async () => {
 	const f = fixture();
 	await f.cli.executeLine('tg auth status --profile work --json', f.io);
-	await f.cli.executeLine('tg auth login --profile work --json', f.io);
+	await f.cli.executeLine('tg --profile work auth login --json', f.io);
 	await f.cli.executeLine('tg auth status --profile work --json', f.io);
 	f.getEnv.mockClear();
 	await f.cli.executeLine('tg whoami --profile work --json', f.io);
 	expect(f.stdout.map((value) => JSON.parse(value))).toEqual([
-		{ profile: 'work', stored: false }, { profile: 'work', stored: true, identity }, { profile: 'work', stored: true }, identity,
+		{ profile: 'work', stored: false }, { profile: 'work', stored: true, identity }, { profile: 'work', stored: true, valid: true }, identity,
 	]);
-	expect(f.terminal.showQr).toHaveBeenCalledExactlyOnceWith(qr, expect.any(AbortSignal));
+	expect(f.terminal.showQr).toHaveBeenCalledExactlyOnceWith(qr, expires, expect.any(AbortSignal));
 	expect(f.stderr).toEqual([]);
 	expect(f.client.login).toHaveBeenCalledOnce();
 	expect(f.client.whoami).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ apiId: 1234, apiHash, session }));
 	expect(f.secrets.create).toHaveBeenCalledExactlyOnceWith({ service: 'woctl.telegram.mtproto', name: 'work' }, f.data.get('work'), expect.anything());
-	expect(f.getEnv).not.toHaveBeenCalled();
+	expect(f.getEnv.mock.calls).toEqual([['TELEGRAM_PROXY_URL']]);
+	expect(f.load).not.toHaveBeenCalled();
 	expect(f.save).not.toHaveBeenCalled();
 	for (const secret of [qr, apiHash, session, 'fixture-password']) expect([...f.stdout, ...f.stderr].join('')).not.toContain(secret);
 });
@@ -119,7 +122,7 @@ it('reports the remote device if saving a completed login fails and does not rem
 it('warns that a displayed QR may have authorized a device when cancelled before a result', async () => {
 	const f = fixture();
 	f.client.login.mockImplementationOnce(async (input) => {
-		await input.onQr(qr);
+		await input.onQr(qr, expires);
 		f.abort.abort(new Error('Command cancelled'));
 		input.signal.throwIfAborted();
 		throw new Error('Expected the login to be cancelled');
@@ -128,3 +131,43 @@ it('warns that a displayed QR may have authorized a device when cancelled before
 	expect(f.stderr).toEqual([expect.stringMatching(/may have authorized a device.*Settings > Devices/u)]);
 	expect(f.secrets.create).not.toHaveBeenCalled();
 });
+
+it('status reports an unreadable profile without consulting the network or proxy', async () => {
+	const f = fixture();
+	f.data.set('default', 'malformed-private-content');
+	await f.cli.executeLine('tg auth status --json', f.io);
+	expect(JSON.parse(f.stdout.at(-1)!)).toEqual({ profile: 'default', stored: true, valid: false });
+	expect(f.client.whoami).not.toHaveBeenCalled();
+	expect(f.getEnv).not.toHaveBeenCalled();
+	await expect(f.cli.executeLine('tg auth status --proxy direct', f.io)).rejects.toThrow('requires --verify');
+});
+
+it('only verifies on request and handles explicit or authenticated environment proxies without printing their values', async () => {
+	const f = fixture();
+	const proxy = 'socks5://private-user:private-pass@fixture.invalid:1081';
+	f.getEnv.mockReturnValueOnce(proxy);
+	f.data.set('default', JSON.stringify({ version: 1, apiId: 1234, apiHash, session }));
+	await f.cli.executeLine('tg auth status --verify --json --verbose', f.io);
+	expect(JSON.parse(f.stdout.at(-1)!)).toEqual({ profile: 'default', stored: true, valid: true, verified: true, identity });
+	expect(f.client.whoami).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+		proxy: { type: 'socks5', host: 'fixture.invalid', port: 1081, username: 'private-user', password: 'private-pass' },
+	}));
+	expect([...f.stdout, ...f.stderr].join('')).not.toMatch(/private-user|private-pass|fixture\.invalid/u);
+	f.getEnv.mockClear();
+	await f.cli.executeLine('tg whoami --proxy direct --json', f.io);
+	expect(f.client.whoami).toHaveBeenLastCalledWith(expect.objectContaining({ proxy: undefined }));
+	expect(f.getEnv).not.toHaveBeenCalled();
+	await expect(f.cli.executeLine(`tg whoami --proxy ${proxy}`, f.io)).rejects.toThrow(/^Invalid Telegram proxy\./u);
+	expect(f.client.whoami).toHaveBeenCalledTimes(2);
+});
+
+it('preserves safe error codes and treats raw-mode cancellation as exit 130', async () => {
+	const f = fixture();
+	f.client.login.mockRejectedValueOnce(new TelegramMtprotoError('CONNECTION_FAILED'));
+	await expect(f.cli.executeLine('tg auth login', f.io)).rejects.toMatchObject({ code: 'CONNECTION_FAILED' });
+	f.terminal.password.mockRejectedValueOnce(new TelegramMtprotoInputCancelled());
+	await expect(f.cli.executeLine('tg auth login', f.io)).resolves.toMatchObject({ exitCode: 130 });
+	expect(f.stderr).toEqual([expect.stringMatching(/may have authorized a device/u), 'Command cancelled']);
+	expect(f.secrets.create).not.toHaveBeenCalled();
+});
+import { TelegramMtprotoError } from '@wener/client/telegram/mtproto';
