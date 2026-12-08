@@ -70,6 +70,11 @@ Regenerate the Peggy parsers with `pnpm generate` or `just generate`; all genera
 entry points are pinned to Peggy **5.1.1**. Existing focused tests for MiniQuery,
 search, ORM conversion and MySQL remain in `src/`.
 
+The PromQL corpus lives in `promqlCases.ts` and is exercised by `src/promql/promql.test.ts`.
+Use `just promql-oracle` (with a local `promtool` 3.16, or set `PROMTOOL` to its path)
+to compare original and formatted expressions, as well as explicit rejection cases.
+This runs only `promtool --experimental promql format`, not a server or query engine.
+
 ## Case format
 
 ```sql

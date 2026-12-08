@@ -23,6 +23,10 @@ SQL Where like **safe** filter expression for ORM.
   - PostgreSQL queries, common writes and schema DDL, with an independent AST targeting PostgreSQL 19 syntax
   - `@wener/miniquery/postgres` parses supported scripts; `@wener/miniquery/postgres/query` parses one query
   - [PostgreSQL API and supported syntax](src/postgres/README.md)
+- src/promql
+  - Prometheus expressions: `parsePromql`, `formatPromql`, and an independent AST with `visitPromql`
+  - `@wener/miniquery/promql/ast` loads only the model and visitor; `@wener/miniquery/promql` parses one expression
+  - [PromQL API and supported syntax](src/promql/README.md)
 - src/sqlite
   - SQLite queries, writes and schema DDL, with an independent AST
   - [SQLite API and supported syntax](src/sqlite/README.md)
@@ -60,4 +64,5 @@ const view: SchemaDescription = describeMysqlSchema(parseMysqlSchema('CREATE TAB
 
 - `pnpm generate` / `just generate`: regenerate all Peggy 5.1.1 parsers. `just generate-check` checks the generated files.
 - `pnpm test:sql`: run the [SQL corpus and dialect checks](tests/README.md), including MySQL, Doris, PostgreSQL, SQLite and MiniQuery.
+- `just promql-oracle`: compare the PromQL fixtures with a local `promtool`, without evaluating any queries.
 - `pnpm test`: run all package tests, including the SQL corpus, PostgreSQL prepare checks and ORM integration tests.

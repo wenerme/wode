@@ -24,6 +24,8 @@
 		"./postgres/ast": "./src/postgres/ast/index.ts",
 		"./postgres/query": "./src/postgres/query/index.ts",
 		"./postgres/schema": "./src/postgres/schema/index.ts",
+		"./promql": "./src/promql/index.ts",
+		"./promql/ast": "./src/promql/ast/index.ts",
 		"./schema": "./src/schema/index.ts",
 		"./search": "./src/search/index.ts",
 		"./sqlite": "./src/sqlite/index.ts",
@@ -112,6 +114,14 @@
 			"./postgres/schema": {
 				"types": "./src/postgres/schema/index.ts",
 				"default": "./lib/postgres/schema/index.js"
+			},
+			"./promql": {
+				"types": "./src/promql/index.ts",
+				"default": "./lib/promql/index.js"
+			},
+			"./promql/ast": {
+				"types": "./src/promql/ast/index.ts",
+				"default": "./lib/promql/ast/index.js"
 			},
 			"./schema": {
 				"types": "./src/schema/index.ts",

@@ -5,7 +5,7 @@ mod package '../../just/package.just'
 generate:
     #!/usr/bin/env bash
     set -euo pipefail
-    for module in ast search mikro-orm mysql/ast mysql/query postgres sqlite; do
+    for module in ast search mikro-orm mysql/ast mysql/query postgres promql sqlite; do
         make -C "{{ justfile_directory() }}/src/$module" gen
     done
 
@@ -31,9 +31,15 @@ generate-check:
     make -C "$root/src/postgres" gen OUTPUT_DIR="$tmp/postgres"
     cmp "$tmp/postgres/parser.js" "$root/src/postgres/parser.js"
     cmp "$tmp/postgres/query/parser.js" "$root/src/postgres/query/parser.js"
+    make -C "$root/src/promql" gen OUTPUT="$tmp/promql.js"
+    cmp "$tmp/promql.js" "$root/src/promql/parser.js"
     make -C "$root/src/sqlite" gen OUTPUT_DIR="$tmp/sqlite"
     cmp "$tmp/sqlite/parser.js" "$root/src/sqlite/parser.js"
     cmp "$tmp/sqlite/query/parser.js" "$root/src/sqlite/query/parser.js"
+
+# Check the PromQL corpus and its formatted queries with promtool, without starting Prometheus.
+promql-oracle:
+    node --import tsx "{{ justfile_directory() }}/tests/promqlOracle.ts"
 
 build: (package::swc-build "lib" "true" "none" "true")
 
