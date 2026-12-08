@@ -1078,7 +1078,9 @@ CreateTableBody
 
 CreateViewStatement
   = CREATE __ replace:(OR __ REPLACE __)? algorithm:ViewAlgorithm? definer:ViewDefinerPrefix? security:ViewSecurityPrefix? VIEW ie:(__ IF __ NOT __ EXISTS __)? _ name:TableIdent cols:(_ @IdentParenList)? _ AS _ query:QueryStatement check:(_ @ViewCheckOption)? {
-      return opt({ type: "Create", object: "VIEW", name: qname(name), replace: !!replace, ifNotExists: !!ie, options: compact([algorithm, definer, security].filter(Boolean).join(" ")) || undefined, query, definition: cols ? `(${cols.join(", ")})` : undefined, withCheckOption: check });
+      // Keep the boundaries of even quoted names that contain commas or dots.
+      const definition = cols ? `(${cols.map(col => `\`${col.replaceAll("`", "``")}\``).join(", ")})` : undefined;
+      return opt({ type: "Create", object: "VIEW", name: qname(name), replace: !!replace, ifNotExists: !!ie, options: compact([algorithm, definer, security].filter(Boolean).join(" ")) || undefined, query, definition, withCheckOption: check });
     }
 
 CreateDatabaseStatement
@@ -1261,7 +1263,7 @@ ViewCheckOption
   = WITH __ (("CASCADED"i / "LOCAL"i) __)? "CHECK"i __ "OPTION"i !ident_part { return compact(text()); }
 
 DdlParenthesized
-  = "(" (DdlParenthesized / string_part / backtick_ident / [^()'"`])* ")" { return text(); }
+  = "(" (DdlParenthesized / Comment / string_part / backtick_ident / [^()'"`])* ")" { return text(); }
 
 // Fallback for statements not modeled yet. Query/DML keywords are excluded so real syntax errors surface.
 UnknownStatement

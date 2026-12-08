@@ -1451,7 +1451,9 @@ function peg$parse(input, options) {
   function peg$f174(like) {    return { like: qname(like) };  }
   function peg$f175(definition, options) {    return opt({ definition, options });  }
   function peg$f176(replace, algorithm, definer, security, ie, name, cols, query, check) {
-    return opt({ type: "Create", object: "VIEW", name: qname(name), replace: !!replace, ifNotExists: !!ie, options: compact([algorithm, definer, security].filter(Boolean).join(" ")) || undefined, query, definition: cols ? `(${cols.join(", ")})` : undefined, withCheckOption: check });
+    // Keep the boundaries of even quoted names that contain commas or dots.
+    const definition = cols ? `(${cols.map(col => `\`${col.replaceAll("`", "``")}\``).join(", ")})` : undefined;
+    return opt({ type: "Create", object: "VIEW", name: qname(name), replace: !!replace, ifNotExists: !!ie, options: compact([algorithm, definer, security].filter(Boolean).join(" ")) || undefined, query, definition, withCheckOption: check });
   }
   function peg$f177(obj, ie, name, tail) {
     const database = qname(name);
@@ -15366,16 +15368,19 @@ function peg$parse(input, options) {
       for (;;) {
         s3 = peg$parseDdlParenthesized();
         if (s3 === peg$FAILED) {
-          s3 = peg$parsestring_part();
+          s3 = peg$parseComment();
           if (s3 === peg$FAILED) {
-            s3 = peg$parsebacktick_ident();
+            s3 = peg$parsestring_part();
             if (s3 === peg$FAILED) {
-              s3 = input.charAt(peg$currPos);
-              if (s3 !== "" && !(peg$charCode = s3.charCodeAt(0), peg$charCode === 40 || peg$charCode === 41 || peg$charCode === 39 || peg$charCode === 34 || peg$charCode === 96)) {
-                peg$currPos++;
-              } else {
-                s3 = peg$FAILED;
-                if (peg$silentFails === 0) { peg$fail(peg$e197); }
+              s3 = peg$parsebacktick_ident();
+              if (s3 === peg$FAILED) {
+                s3 = input.charAt(peg$currPos);
+                if (s3 !== "" && !(peg$charCode = s3.charCodeAt(0), peg$charCode === 40 || peg$charCode === 41 || peg$charCode === 39 || peg$charCode === 34 || peg$charCode === 96)) {
+                  peg$currPos++;
+                } else {
+                  s3 = peg$FAILED;
+                  if (peg$silentFails === 0) { peg$fail(peg$e197); }
+                }
               }
             }
           }

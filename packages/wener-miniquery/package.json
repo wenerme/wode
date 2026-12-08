@@ -19,10 +19,17 @@
 		"./mysql": "./src/mysql/index.ts",
 		"./mysql/ast": "./src/mysql/ast/index.ts",
 		"./mysql/query": "./src/mysql/query/index.ts",
+		"./mysql/schema": "./src/mysql/schema/index.ts",
 		"./postgres": "./src/postgres/index.ts",
 		"./postgres/ast": "./src/postgres/ast/index.ts",
 		"./postgres/query": "./src/postgres/query/index.ts",
+		"./postgres/schema": "./src/postgres/schema/index.ts",
+		"./schema": "./src/schema/index.ts",
 		"./search": "./src/search/index.ts",
+		"./sqlite": "./src/sqlite/index.ts",
+		"./sqlite/ast": "./src/sqlite/ast/index.ts",
+		"./sqlite/query": "./src/sqlite/query/index.ts",
+		"./sqlite/schema": "./src/sqlite/schema/index.ts",
 		"./package.json": "./package.json"
 	},
 	"files": [
@@ -40,7 +47,7 @@
 		"typecheck": "tsc --noEmit",
 		"build": "just build",
 		"test": "just package::test",
-		"test:sql": "vitest run tests/sql.test.ts tests/postgres.test.ts tests/sql-entry-points.test.ts src/mysql/ddl.test.ts src/postgres/ddl"
+		"test:sql": "vitest run tests/sql.test.ts tests/postgres.test.ts tests/sql-entry-points.test.ts tests/schema-entry-points.test.ts src/mysql/ddl.test.ts src/mysql/schema src/postgres src/sqlite"
 	},
 	"dependencies": {
 		"@wener/utils": "workspace:^1.1.59",
@@ -86,6 +93,10 @@
 				"types": "./src/mysql/query/index.ts",
 				"default": "./lib/mysql/query/index.js"
 			},
+			"./mysql/schema": {
+				"types": "./src/mysql/schema/index.ts",
+				"default": "./lib/mysql/schema/index.js"
+			},
 			"./postgres": {
 				"types": "./src/postgres/index.ts",
 				"default": "./lib/postgres/index.js"
@@ -98,9 +109,33 @@
 				"types": "./src/postgres/query/index.ts",
 				"default": "./lib/postgres/query/index.js"
 			},
+			"./postgres/schema": {
+				"types": "./src/postgres/schema/index.ts",
+				"default": "./lib/postgres/schema/index.js"
+			},
+			"./schema": {
+				"types": "./src/schema/index.ts",
+				"default": "./lib/schema/index.js"
+			},
 			"./search": {
 				"types": "./src/search/index.ts",
 				"default": "./lib/search/index.js"
+			},
+			"./sqlite": {
+				"types": "./src/sqlite/index.ts",
+				"default": "./lib/sqlite/index.js"
+			},
+			"./sqlite/ast": {
+				"types": "./src/sqlite/ast/index.ts",
+				"default": "./lib/sqlite/ast/index.js"
+			},
+			"./sqlite/query": {
+				"types": "./src/sqlite/query/index.ts",
+				"default": "./lib/sqlite/query/index.js"
+			},
+			"./sqlite/schema": {
+				"types": "./src/sqlite/schema/index.ts",
+				"default": "./lib/sqlite/schema/index.js"
 			},
 			"./package.json": "./package.json"
 		}

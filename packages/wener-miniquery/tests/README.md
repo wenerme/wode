@@ -58,6 +58,14 @@ corpus in `postgresCases.ts`: `postgres.test.ts`
 prepares valid inputs and their formatted SQL in an in-memory PostgreSQL server
 (PGlite) and checks SQLSTATE `42601` for syntax errors. No fixture query is executed.
 
+SQLite query, write and DDL cases live under `src/sqlite/`. They use Node's built-in
+SQLite to compare behavior on synthetic in-memory fixtures, including precedence,
+parameter order and schema definitions. The published SQLite parser does not use
+Node's SQLite module or open a database.
+
+The SQL suite also checks the three `/schema` entry points. Module tests check
+declaration details, ordered DDL history, and qualification without executing input SQL.
+
 Regenerate the Peggy parsers with `pnpm generate` or `just generate`; all generation
 entry points are pinned to Peggy **5.1.1**. Existing focused tests for MiniQuery,
 search, ORM conversion and MySQL remain in `src/`.
