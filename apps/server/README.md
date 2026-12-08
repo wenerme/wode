@@ -8,6 +8,8 @@ Current entrypoints:
 - `wode-api-server`
 - `wode-service-agent`
 
+The entrypoints serve HTTP through Hono. `wener-apis-server` and `wode-api-server` still use a Nest application context to initialize the ORM and services; `wode-service-agent` starts Hono/ConnectRPC directly. The Node bundles leave Nest's optional Express, WebSockets, and microservices adapters external. The SQLite dialect's Bun-only modules are also external; using that branch requires Bun and its dialect adapter.
+
 List the available entrypoints from the repository root:
 
 ```bash
