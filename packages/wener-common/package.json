@@ -57,9 +57,9 @@
 		}
 	},
 	"dependencies": {
+		"@orpc/contract": "^1.17.3",
 		"@sinclair/typebox": "^0.34.52",
 		"@standard-schema/spec": "^1.1.0",
-		"@orpc/contract": "^1.16.1",
 		"@types/wicg-file-system-access": "^2023.10.7",
 		"@wener/client": "workspace:^",
 		"@wener/utils": "workspace:^",
@@ -67,20 +67,20 @@
 		"ajv-keywords": "^5.1.0",
 		"consola": "^3.4.2",
 		"date-fns": "^4.4.0",
-		"es-toolkit": "^1.53.1",
+		"es-toolkit": "^1.53.2",
 		"pathe": "^2.0.3",
 		"s3mini": "^1.0.3",
 		"std-env": "^4.3.0",
-		"string-width": "^8.3.0",
+		"string-width": "^9.0.0",
 		"ts-pattern": "^5.9.2",
 		"yaml": "^2.9.1"
 	},
 	"devDependencies": {
-		"@mikro-orm/core": "^7.2.7",
-		"@mikro-orm/sql": "^7.2.7",
-		"@orpc/client": "^1.16.1",
-		"@orpc/openapi-client": "^1.16.1",
-		"@orpc/server": "^1.16.1",
+		"@mikro-orm/core": "^7.2.13",
+		"@mikro-orm/sql": "^7.2.13",
+		"@orpc/client": "^1.17.3",
+		"@orpc/openapi-client": "^1.17.3",
+		"@orpc/server": "^1.17.3",
 		"@sinclair/typebox-codegen": "^0.11.1",
 		"@types/argon2-browser": "^1.18.4",
 		"@types/bcrypt": "^6.0.0",
@@ -95,8 +95,8 @@
 		"dayjs": "^1.11.23",
 		"decimal.js": "^10.6.0",
 		"emittery": "^2.2.0",
-		"just-bash": "^3.6.0",
-		"kysely": "^0.29.8",
+		"just-bash": "^3.6.2",
+		"kysely": "^0.29.9",
 		"micromatch": "^4.0.8",
 		"mime-types": "^3.0.2",
 		"minio": "^8.0.7",
@@ -113,31 +113,31 @@
 				"types": "./src/cli/*.ts",
 				"default": "./lib/cli/*.js"
 			},
-		"./cli/render": {
-			"types": "./src/cli/render/index.ts",
-			"default": "./lib/cli/render/index.js"
-		},
-		"./service/builtin": {
-			"types": "./src/service/builtin/index.ts",
-			"default": "./lib/service/builtin/index.js"
-		},
-		"./service/providers/base": {
-			"types": "./src/service/providers/base.ts",
-			"default": "./lib/service/providers/base.js"
-		},
-		"./service/providers/duckduckgo": {
-			"types": "./src/service/providers/duckduckgo.ts",
-			"default": "./lib/service/providers/duckduckgo.js"
-		},
-		"./service/providers/jina": {
-			"types": "./src/service/providers/jina.ts",
-			"default": "./lib/service/providers/jina.js"
-		},
-		"./service/providers/sql": {
-			"types": "./src/service/providers/sql.ts",
-			"default": "./lib/service/providers/sql.js"
-		},
-		"./service/*ServiceProvider": {
+			"./cli/render": {
+				"types": "./src/cli/render/index.ts",
+				"default": "./lib/cli/render/index.js"
+			},
+			"./service/builtin": {
+				"types": "./src/service/builtin/index.ts",
+				"default": "./lib/service/builtin/index.js"
+			},
+			"./service/providers/base": {
+				"types": "./src/service/providers/base.ts",
+				"default": "./lib/service/providers/base.js"
+			},
+			"./service/providers/duckduckgo": {
+				"types": "./src/service/providers/duckduckgo.ts",
+				"default": "./lib/service/providers/duckduckgo.js"
+			},
+			"./service/providers/jina": {
+				"types": "./src/service/providers/jina.ts",
+				"default": "./lib/service/providers/jina.js"
+			},
+			"./service/providers/sql": {
+				"types": "./src/service/providers/sql.ts",
+				"default": "./lib/service/providers/sql.js"
+			},
+			"./service/*ServiceProvider": {
 				"types": "./src/service/*ServiceProvider.ts",
 				"default": "./lib/service/*ServiceProvider.js"
 			},
