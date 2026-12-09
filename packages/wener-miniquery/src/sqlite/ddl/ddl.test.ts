@@ -167,6 +167,21 @@ describe('SQLite DDL', () => {
 		expect(() => formatSqliteDdl(table)).toThrow(/must be quoted/);
 	});
 
+	it.each([
+		['TrUe', 'TRUE'],
+		['fAlSe', 'FALSE'],
+	])('requires quoting %s as a default name but permits the keyword', (name, keyword) => {
+		const table = roundTrip(`CREATE TABLE t (quoted DEFAULT "${name}", boolean DEFAULT ${name}, other DEFAULT falſe)`);
+		if (table.type !== 'CreateTable' || !table.columns) throw new Error('expected a table definition');
+		const [quoted, bare, other] = table.columns.map(({ constraints }) => constraints[0]);
+		expect(quoted).toMatchObject({ type: 'ColumnDefault', value: { kind: 'name', name: { name, quote: '"' } } });
+		expect(bare).toMatchObject({ type: 'ColumnDefault', value: { kind: 'keyword', value: keyword } });
+		expect(other).toMatchObject({ type: 'ColumnDefault', value: { kind: 'name', name: { name: 'falſe' } } });
+		if (quoted?.type !== 'ColumnDefault' || quoted.value.kind !== 'name') throw new Error('expected a name default');
+		quoted.value.name = { name };
+		expect(() => formatSqliteDdl(table)).toThrow(TypeError);
+	});
+
 	it('preserves table and column constraints, types, defaults, and identifier quoting', () => {
 		const sql = `CREATE TEMPORARY TABLE IF NOT EXISTS temp.'sample'(
 			id INTEGER CONSTRAINT [identity] PRIMARY KEY ASC ON CONFLICT REPLACE AUTOINCREMENT,

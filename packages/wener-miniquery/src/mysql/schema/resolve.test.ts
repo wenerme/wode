@@ -292,6 +292,89 @@ test('limits changes to their USE scope and keeps earlier index ownership', () =
 	]);
 });
 
+test.each(['mysql', 'doris'] as const)(
+	'blocks a reused unqualified table name across qualified renames (%s)',
+	(dialect) => {
+		const schema = parseMysqlSchema(
+			`CREATE TABLE app.a (id INT);
+		RENAME TABLE app.a TO app.b;
+		CREATE INDEX old_ix ON b (id);
+		RENAME TABLE app.b TO app.c;
+		CREATE TABLE b (id INT);
+		CREATE INDEX new_ix ON b (id);`,
+			{ dialect },
+		);
+		const result = resolveMysqlSchema(schema);
+		expect(result.links.map(({ name, target }) => [name, target])).toEqual([
+			['new_ix', { name: 'b', definitionIndex: 0 }],
+		]);
+		expect(result.diagnostics).toMatchObject([
+			{ kind: 'index', code: 'ambiguous-table', statementIndex: 2, target: { name: 'b' } },
+		]);
+		expect(resolveMysqlSchema(JSON.parse(JSON.stringify(schema)) as MysqlSchema)).toStrictEqual(result);
+	},
+);
+
+test('a missing Doris catalog does not hide changes in the known database or cross into a different database', () => {
+	const { links, diagnostics } = resolveMysqlSchema(
+		parseMysqlSchema(
+			`CREATE TABLE src.app.t (id INT);
+			CREATE INDEX old_ix ON app.t (id);
+			DROP TABLE src.app.t;
+			CREATE INDEX forward_other ON other.t (id);
+			CREATE TABLE other.t (id INT);
+			CREATE TABLE app.t (id INT);
+			CREATE INDEX new_ix ON app.t (id);`,
+			{ dialect: 'doris' },
+		),
+	);
+	expect(links.map(({ name, target }) => [name, target.database])).toEqual([
+		['forward_other', 'other'],
+		['new_ix', 'app'],
+	]);
+	expect(diagnostics).toMatchObject([{ code: 'ambiguous-table', statementIndex: 1, target: { db: 'app', name: 't' } }]);
+});
+
+test('a missing Doris database does not hide changes in the known catalog or cross into a different catalog', () => {
+	const { links, diagnostics } = resolveMysqlSchema(
+		parseMysqlSchema(
+			`CREATE TABLE current.app.t (id INT);
+			CREATE INDEX old_ix ON t (id);
+			DROP TABLE current.app.t;
+			DROP TABLE elsewhere.app.spare;
+			CREATE INDEX forward_other ON spare (id);
+			CREATE TABLE spare (id INT);
+			CREATE TABLE t (id INT);
+			CREATE INDEX new_ix ON t (id);`,
+			{ dialect: 'doris', defaultCatalog: 'current' },
+		),
+	);
+	expect(links.map(({ name, target }) => [name, target.catalog])).toEqual([
+		['forward_other', 'current'],
+		['new_ix', 'current'],
+	]);
+	expect(diagnostics).toMatchObject([{ code: 'ambiguous-table', statementIndex: 1, target: { name: 't' } }]);
+});
+
+test('a qualified temporary drop may affect an unqualified index, but not a permanent-only foreign key', () => {
+	const { links, diagnostics } = resolveMysqlSchema(
+		parseMysqlSchema(`
+			CREATE INDEX old_ix ON t (id);
+			CREATE TABLE child (p INT, FOREIGN KEY (p) REFERENCES t (id));
+			DROP TEMPORARY TABLE app.t;
+			CREATE TABLE t (id INT);
+			CREATE INDEX new_ix ON t (id);
+		`),
+	);
+	expect(links.map(({ kind, name, statementIndex }) => [kind, name, statementIndex])).toEqual([
+		['foreign-key', undefined, 1],
+		['index', 'new_ix', 4],
+	]);
+	expect(diagnostics).toMatchObject([
+		{ kind: 'index', code: 'ambiguous-table', statementIndex: 0, target: { name: 't' } },
+	]);
+});
+
 test('temporary drops do not invalidate the permanent target of a MySQL foreign key', () => {
 	const { links, diagnostics } = resolveMysqlSchema(
 		parseMysqlSchema(`

@@ -83,6 +83,15 @@ test('models vector matching and aggregation grouping without folding names', ()
 	expect(formatPromql(parsePromql('up + on(job) GROUP_LEFT errors'))).toBe('up + on(job) group_left() errors');
 });
 
+test('keeps zero-argument calls and nonempty aggregates representable', () => {
+	const call: PromqlExpr = { type: 'Call', name: 'time', args: [] };
+	const aggregate: PromqlExpr = { type: 'Aggregate', operator: 'sum', args: [vector('up')] };
+	expect(parsePromql('time()')).toEqual(call);
+	expect(formatPromql(call)).toBe('time()');
+	expect(parsePromql('sum(up)')).toEqual(aggregate);
+	expect(formatPromql(aggregate)).toBe('sum(up)');
+});
+
 test('attaches time modifiers to the selector or subquery they follow', () => {
 	const [offset, at] = ['offset -2m', '@ start()'];
 	const selector = 'http_requests_total{method="GET",code!~"5.."}[5m]';
@@ -161,6 +170,10 @@ test('formatter rejects unrepresentable hand-built values', () => {
 	expect(() => formatPromql(vector('up or other'))).toThrow(TypeError);
 	expect(() => formatPromql(vector('NaN'))).toThrow(TypeError);
 	expect(() => formatPromql({ type: 'Call', name: 'sum', args: [vector('up')] })).toThrow(TypeError);
+	expect(() => formatPromql({ type: 'Aggregate', operator: 'sum', args: [] })).toThrow(TypeError);
+	expect(() =>
+		formatPromql({ type: 'Aggregate', operator: 'sum', args: [], grouping: { kind: 'by', labels: ['job'] } }),
+	).toThrow(TypeError);
 	expect(() => formatPromql({ type: 'Subquery', expr: vector('up'), range: '1m', step: '0' })).toThrow(TypeError);
 	expect(() => formatPromql({ type: 'MatrixSelector', metric: 'up', matchers: [], range: '5m] or foo[5m' })).toThrow(
 		TypeError,

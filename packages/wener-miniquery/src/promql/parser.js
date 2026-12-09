@@ -565,7 +565,7 @@ function peg$parse(input, options) {
   function peg$parseMain() {
     let s0, s1, s2, s3, s4, s5;
 
-    const key = peg$currPos * 64 + 0;
+    const key = peg$currPos * 65 + 0;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -614,7 +614,7 @@ function peg$parse(input, options) {
   function peg$parseOrExpr() {
     let s0, s1, s2, s3, s4, s5, s6, s7, s8, s9;
 
-    const key = peg$currPos * 64 + 1;
+    const key = peg$currPos * 65 + 1;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -664,7 +664,7 @@ function peg$parse(input, options) {
   function peg$parseAndExpr() {
     let s0, s1, s2, s3, s4, s5, s6, s7, s8, s9;
 
-    const key = peg$currPos * 64 + 2;
+    const key = peg$currPos * 65 + 2;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -717,7 +717,7 @@ function peg$parse(input, options) {
   function peg$parseCompareExpr() {
     let s0, s1, s2, s3, s4, s5, s6, s7, s8, s9;
 
-    const key = peg$currPos * 64 + 3;
+    const key = peg$currPos * 65 + 3;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -767,7 +767,7 @@ function peg$parse(input, options) {
   function peg$parseAddExpr() {
     let s0, s1, s2, s3, s4, s5, s6, s7, s8, s9;
 
-    const key = peg$currPos * 64 + 4;
+    const key = peg$currPos * 65 + 4;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -823,7 +823,7 @@ function peg$parse(input, options) {
   function peg$parseMulExpr() {
     let s0, s1, s2, s3, s4, s5, s6, s7, s8, s9;
 
-    const key = peg$currPos * 64 + 5;
+    const key = peg$currPos * 65 + 5;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -882,7 +882,7 @@ function peg$parse(input, options) {
   function peg$parseUnaryExpr() {
     let s0, s1, s2, s3;
 
-    const key = peg$currPos * 64 + 6;
+    const key = peg$currPos * 65 + 6;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -925,7 +925,7 @@ function peg$parse(input, options) {
   function peg$parsePowerExpr() {
     let s0, s1, s2, s3, s4, s5, s6, s7, s8;
 
-    const key = peg$currPos * 64 + 7;
+    const key = peg$currPos * 65 + 7;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -979,7 +979,7 @@ function peg$parse(input, options) {
   function peg$parseBinaryModifiers() {
     let s0, s1, s2, s3;
 
-    const key = peg$currPos * 64 + 8;
+    const key = peg$currPos * 65 + 8;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -1017,7 +1017,7 @@ function peg$parse(input, options) {
   function peg$parseVectorMatching() {
     let s0, s1, s2, s3, s4, s5, s6;
 
-    const key = peg$currPos * 64 + 9;
+    const key = peg$currPos * 65 + 9;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -1066,7 +1066,7 @@ function peg$parse(input, options) {
   function peg$parseGroupModifier() {
     let s0, s1, s2, s3, s4, s5;
 
-    const key = peg$currPos * 64 + 10;
+    const key = peg$currPos * 65 + 10;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -1127,7 +1127,7 @@ function peg$parse(input, options) {
   function peg$parsePostfixExpr() {
     let s0, s1, s2, s3, s4, s5;
 
-    const key = peg$currPos * 64 + 11;
+    const key = peg$currPos * 65 + 11;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -1168,7 +1168,7 @@ function peg$parse(input, options) {
   function peg$parseSubquerySuffix() {
     let s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13;
 
-    const key = peg$currPos * 64 + 12;
+    const key = peg$currPos * 65 + 12;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -1258,7 +1258,7 @@ function peg$parse(input, options) {
   function peg$parsePrimaryExpr() {
     let s0, s1, s2, s3, s4, s5;
 
-    const key = peg$currPos * 64 + 13;
+    const key = peg$currPos * 65 + 13;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -1338,7 +1338,7 @@ function peg$parse(input, options) {
   function peg$parseAggregateExpr() {
     let s0, s1, s2, s3, s4, s5, s6, s7;
 
-    const key = peg$currPos * 64 + 14;
+    const key = peg$currPos * 65 + 14;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -1355,7 +1355,7 @@ function peg$parse(input, options) {
       s4 = peg$parseGrouping();
       if (s4 !== peg$FAILED) {
         s5 = peg$parse_();
-        s6 = peg$parseArguments();
+        s6 = peg$parseAggregateArguments();
         if (s6 !== peg$FAILED) {
           peg$savedPos = s3;
           s3 = peg$f17(s1, s4, s6);
@@ -1369,7 +1369,7 @@ function peg$parse(input, options) {
       }
       if (s3 === peg$FAILED) {
         s3 = peg$currPos;
-        s4 = peg$parseArguments();
+        s4 = peg$parseAggregateArguments();
         if (s4 !== peg$FAILED) {
           s5 = peg$currPos;
           s6 = peg$parse_();
@@ -1407,10 +1407,102 @@ function peg$parse(input, options) {
     return s0;
   }
 
+  function peg$parseAggregateArguments() {
+    let s0, s1, s2, s3, s4, s5, s6, s7, s8, s9;
+
+    const key = peg$currPos * 65 + 15;
+    const cached = peg$resultsCache.get(key);
+
+    if (cached) {
+      peg$currPos = cached.nextPos;
+
+      return cached.result;
+    }
+
+    s0 = peg$currPos;
+    if (input.charCodeAt(peg$currPos) === 40) {
+      s1 = peg$c1;
+      peg$currPos++;
+    } else {
+      s1 = peg$FAILED;
+      if (peg$silentFails === 0) { peg$fail(peg$e4); }
+    }
+    if (s1 !== peg$FAILED) {
+      s2 = peg$parse_();
+      s3 = peg$currPos;
+      s4 = [];
+      s5 = peg$parseOrExpr();
+      while (s5 !== peg$FAILED) {
+        s4.push(s5);
+        s5 = peg$currPos;
+        s6 = peg$currPos;
+        s7 = peg$parse_();
+        if (input.charCodeAt(peg$currPos) === 44) {
+          s8 = peg$c6;
+          peg$currPos++;
+        } else {
+          s8 = peg$FAILED;
+          if (peg$silentFails === 0) { peg$fail(peg$e9); }
+        }
+        if (s8 !== peg$FAILED) {
+          s9 = peg$parse_();
+          s7 = [s7, s8, s9];
+          s6 = s7;
+        } else {
+          peg$currPos = s6;
+          s6 = peg$FAILED;
+        }
+        if (s6 !== peg$FAILED) {
+          s6 = peg$parseOrExpr();
+          if (s6 === peg$FAILED) {
+            peg$currPos = s5;
+            s5 = peg$FAILED;
+          } else {
+            s5 = s6;
+          }
+        } else {
+          s5 = s6;
+        }
+      }
+      if (s4.length < 1) {
+        peg$currPos = s3;
+        s3 = peg$FAILED;
+      } else {
+        s3 = s4;
+      }
+      if (s3 !== peg$FAILED) {
+        s4 = peg$parse_();
+        if (input.charCodeAt(peg$currPos) === 41) {
+          s5 = peg$c5;
+          peg$currPos++;
+        } else {
+          s5 = peg$FAILED;
+          if (peg$silentFails === 0) { peg$fail(peg$e8); }
+        }
+        if (s5 !== peg$FAILED) {
+          s0 = s3;
+        } else {
+          peg$currPos = s0;
+          s0 = peg$FAILED;
+        }
+      } else {
+        peg$currPos = s0;
+        s0 = peg$FAILED;
+      }
+    } else {
+      peg$currPos = s0;
+      s0 = peg$FAILED;
+    }
+
+    peg$resultsCache.set(key, { nextPos: peg$currPos, result: s0 });
+
+    return s0;
+  }
+
   function peg$parseCallExpr() {
     let s0, s1, s2, s3;
 
-    const key = peg$currPos * 64 + 15;
+    const key = peg$currPos * 65 + 16;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -1444,7 +1536,7 @@ function peg$parse(input, options) {
   function peg$parseArguments() {
     let s0, s1, s2, s3, s4, s5, s6, s7, s8;
 
-    const key = peg$currPos * 64 + 16;
+    const key = peg$currPos * 65 + 17;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -1524,7 +1616,7 @@ function peg$parse(input, options) {
   function peg$parseGrouping() {
     let s0, s1, s2, s3;
 
-    const key = peg$currPos * 64 + 17;
+    const key = peg$currPos * 65 + 18;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -1561,7 +1653,7 @@ function peg$parse(input, options) {
   function peg$parseGroupingLabels() {
     let s0, s1, s2, s3, s4, s5, s6, s7, s8, s9;
 
-    const key = peg$currPos * 64 + 18;
+    const key = peg$currPos * 65 + 19;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -1695,7 +1787,7 @@ function peg$parse(input, options) {
   function peg$parseSeriesSelector() {
     let s0, s1, s2, s3, s4, s5, s6, s7, s8, s9;
 
-    const key = peg$currPos * 64 + 19;
+    const key = peg$currPos * 65 + 20;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -1794,7 +1886,7 @@ function peg$parse(input, options) {
   function peg$parseSelectorHead() {
     let s0, s1, s2, s3, s4;
 
-    const key = peg$currPos * 64 + 20;
+    const key = peg$currPos * 65 + 21;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -1842,7 +1934,7 @@ function peg$parse(input, options) {
   function peg$parseMatcherList() {
     let s0, s1, s2, s3, s4, s5, s6, s7, s8, s9;
 
-    const key = peg$currPos * 64 + 21;
+    const key = peg$currPos * 65 + 22;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -1976,7 +2068,7 @@ function peg$parse(input, options) {
   function peg$parseLabelMatcher() {
     let s0, s1, s2, s3, s4, s5;
 
-    const key = peg$currPos * 64 + 22;
+    const key = peg$currPos * 65 + 23;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -2029,7 +2121,7 @@ function peg$parse(input, options) {
   function peg$parseTimeModifier() {
     let s0, s1, s2, s3;
 
-    const key = peg$currPos * 64 + 23;
+    const key = peg$currPos * 65 + 24;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -2087,7 +2179,7 @@ function peg$parse(input, options) {
   function peg$parseRangeExtension() {
     let s0, s1;
 
-    const key = peg$currPos * 64 + 24;
+    const key = peg$currPos * 65 + 25;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -2112,7 +2204,7 @@ function peg$parse(input, options) {
   function peg$parseAtValue() {
     let s0, s1, s2, s3, s4, s5;
 
-    const key = peg$currPos * 64 + 25;
+    const key = peg$currPos * 65 + 26;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -2177,7 +2269,7 @@ function peg$parse(input, options) {
   function peg$parseOffsetDuration() {
     let s0, s1;
 
-    const key = peg$currPos * 64 + 26;
+    const key = peg$currPos * 65 + 27;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -2202,7 +2294,7 @@ function peg$parse(input, options) {
   function peg$parsePositiveDuration() {
     let s0, s1;
 
-    const key = peg$currPos * 64 + 27;
+    const key = peg$currPos * 65 + 28;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -2227,7 +2319,7 @@ function peg$parse(input, options) {
   function peg$parseRangeStart() {
     let s0, s1, s2, s3;
 
-    const key = peg$currPos * 64 + 28;
+    const key = peg$currPos * 65 + 29;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -2270,7 +2362,7 @@ function peg$parse(input, options) {
   function peg$parsesigned_number() {
     let s0, s1, s2, s3;
 
-    const key = peg$currPos * 64 + 29;
+    const key = peg$currPos * 65 + 30;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -2308,7 +2400,7 @@ function peg$parse(input, options) {
   function peg$parsecomparison_operator() {
     let s0;
 
-    const key = peg$currPos * 64 + 30;
+    const key = peg$currPos * 65 + 31;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -2387,7 +2479,7 @@ function peg$parse(input, options) {
   function peg$parsematcher_operator() {
     let s0;
 
-    const key = peg$currPos * 64 + 31;
+    const key = peg$currPos * 65 + 32;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -2439,7 +2531,7 @@ function peg$parse(input, options) {
   function peg$parseaggregation_operator() {
     let s0, s1, s2;
 
-    const key = peg$currPos * 64 + 32;
+    const key = peg$currPos * 65 + 33;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -2478,7 +2570,7 @@ function peg$parse(input, options) {
   function peg$parsemetric_name() {
     let s0, s1, s2;
 
-    const key = peg$currPos * 64 + 33;
+    const key = peg$currPos * 65 + 34;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -2517,7 +2609,7 @@ function peg$parse(input, options) {
   function peg$parsecall_name() {
     let s0, s1, s2;
 
-    const key = peg$currPos * 64 + 34;
+    const key = peg$currPos * 65 + 35;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -2556,7 +2648,7 @@ function peg$parse(input, options) {
   function peg$parsegrouping_label() {
     let s0, s1, s2;
 
-    const key = peg$currPos * 64 + 35;
+    const key = peg$currPos * 65 + 36;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -2604,7 +2696,7 @@ function peg$parse(input, options) {
   function peg$parselabel_name() {
     let s0, s1, s2, s3, s4;
 
-    const key = peg$currPos * 64 + 36;
+    const key = peg$currPos * 65 + 37;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -2649,7 +2741,7 @@ function peg$parse(input, options) {
   function peg$parsemetric_token() {
     let s0, s1, s2, s3, s4;
 
-    const key = peg$currPos * 64 + 37;
+    const key = peg$currPos * 65 + 38;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -2694,7 +2786,7 @@ function peg$parse(input, options) {
   function peg$parsemetric_char() {
     let s0;
 
-    const key = peg$currPos * 64 + 38;
+    const key = peg$currPos * 65 + 39;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -2719,7 +2811,7 @@ function peg$parse(input, options) {
   function peg$parseword_char() {
     let s0;
 
-    const key = peg$currPos * 64 + 39;
+    const key = peg$currPos * 65 + 40;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -2744,7 +2836,7 @@ function peg$parse(input, options) {
   function peg$parsenumber_token() {
     let s0, s1, s2, s3, s4, s5;
 
-    const key = peg$currPos * 64 + 40;
+    const key = peg$currPos * 65 + 41;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -2828,7 +2920,7 @@ function peg$parse(input, options) {
   function peg$parseduration_token() {
     let s0, s1, s2, s3, s4;
 
-    const key = peg$currPos * 64 + 41;
+    const key = peg$currPos * 65 + 42;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -2921,7 +3013,7 @@ function peg$parse(input, options) {
   function peg$parsehex_token() {
     let s0, s1, s2, s3, s4;
 
-    const key = peg$currPos * 64 + 42;
+    const key = peg$currPos * 65 + 43;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -2989,7 +3081,7 @@ function peg$parse(input, options) {
   function peg$parsedecimal_token() {
     let s0, s1, s2, s3, s4, s5, s6, s7;
 
-    const key = peg$currPos * 64 + 43;
+    const key = peg$currPos * 65 + 44;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -3176,7 +3268,7 @@ function peg$parse(input, options) {
   function peg$parsestring_value() {
     let s0, s1, s2, s3, s4, s5, s6, s7;
 
-    const key = peg$currPos * 64 + 44;
+    const key = peg$currPos * 65 + 45;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -3391,7 +3483,7 @@ function peg$parse(input, options) {
   function peg$parserange_extension() {
     let s0;
 
-    const key = peg$currPos * 64 + 45;
+    const key = peg$currPos * 65 + 46;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -3413,7 +3505,7 @@ function peg$parse(input, options) {
   function peg$parseOR() {
     let s0, s1, s2, s3;
 
-    const key = peg$currPos * 64 + 46;
+    const key = peg$currPos * 65 + 47;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -3461,7 +3553,7 @@ function peg$parse(input, options) {
   function peg$parseAND() {
     let s0, s1, s2, s3;
 
-    const key = peg$currPos * 64 + 47;
+    const key = peg$currPos * 65 + 48;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -3509,7 +3601,7 @@ function peg$parse(input, options) {
   function peg$parseUNLESS() {
     let s0, s1, s2, s3;
 
-    const key = peg$currPos * 64 + 48;
+    const key = peg$currPos * 65 + 49;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -3557,7 +3649,7 @@ function peg$parse(input, options) {
   function peg$parseATAN2() {
     let s0, s1, s2, s3;
 
-    const key = peg$currPos * 64 + 49;
+    const key = peg$currPos * 65 + 50;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -3605,7 +3697,7 @@ function peg$parse(input, options) {
   function peg$parseBOOL() {
     let s0, s1, s2, s3;
 
-    const key = peg$currPos * 64 + 50;
+    const key = peg$currPos * 65 + 51;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -3653,7 +3745,7 @@ function peg$parse(input, options) {
   function peg$parseON() {
     let s0, s1, s2, s3;
 
-    const key = peg$currPos * 64 + 51;
+    const key = peg$currPos * 65 + 52;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -3701,7 +3793,7 @@ function peg$parse(input, options) {
   function peg$parseIGNORING() {
     let s0, s1, s2, s3;
 
-    const key = peg$currPos * 64 + 52;
+    const key = peg$currPos * 65 + 53;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -3749,7 +3841,7 @@ function peg$parse(input, options) {
   function peg$parseGROUP_LEFT() {
     let s0, s1, s2, s3;
 
-    const key = peg$currPos * 64 + 53;
+    const key = peg$currPos * 65 + 54;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -3797,7 +3889,7 @@ function peg$parse(input, options) {
   function peg$parseGROUP_RIGHT() {
     let s0, s1, s2, s3;
 
-    const key = peg$currPos * 64 + 54;
+    const key = peg$currPos * 65 + 55;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -3845,7 +3937,7 @@ function peg$parse(input, options) {
   function peg$parseBY() {
     let s0, s1, s2, s3;
 
-    const key = peg$currPos * 64 + 55;
+    const key = peg$currPos * 65 + 56;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -3893,7 +3985,7 @@ function peg$parse(input, options) {
   function peg$parseWITHOUT() {
     let s0, s1, s2, s3;
 
-    const key = peg$currPos * 64 + 56;
+    const key = peg$currPos * 65 + 57;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -3941,7 +4033,7 @@ function peg$parse(input, options) {
   function peg$parseOFFSET() {
     let s0, s1, s2, s3;
 
-    const key = peg$currPos * 64 + 57;
+    const key = peg$currPos * 65 + 58;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -3989,7 +4081,7 @@ function peg$parse(input, options) {
   function peg$parseSTART() {
     let s0, s1, s2, s3;
 
-    const key = peg$currPos * 64 + 58;
+    const key = peg$currPos * 65 + 59;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -4037,7 +4129,7 @@ function peg$parse(input, options) {
   function peg$parseEND() {
     let s0, s1, s2, s3;
 
-    const key = peg$currPos * 64 + 59;
+    const key = peg$currPos * 65 + 60;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -4085,7 +4177,7 @@ function peg$parse(input, options) {
   function peg$parseANCHORED() {
     let s0, s1, s2, s3;
 
-    const key = peg$currPos * 64 + 60;
+    const key = peg$currPos * 65 + 61;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -4133,7 +4225,7 @@ function peg$parse(input, options) {
   function peg$parseSMOOTHED() {
     let s0, s1, s2, s3;
 
-    const key = peg$currPos * 64 + 61;
+    const key = peg$currPos * 65 + 62;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -4181,7 +4273,7 @@ function peg$parse(input, options) {
   function peg$parsespace() {
     let s0;
 
-    const key = peg$currPos * 64 + 62;
+    const key = peg$currPos * 65 + 63;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {
@@ -4206,7 +4298,7 @@ function peg$parse(input, options) {
   function peg$parse_() {
     let s0, s1, s2, s3, s4;
 
-    const key = peg$currPos * 64 + 63;
+    const key = peg$currPos * 65 + 64;
     const cached = peg$resultsCache.get(key);
 
     if (cached) {

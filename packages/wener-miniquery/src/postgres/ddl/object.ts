@@ -1,9 +1,4 @@
-import {
-	compactPostgresDataFormatter,
-	formatPostgresExpr,
-	formatPostgresType,
-	type PostgresDataFormatter,
-} from '../formatDataStatement';
+import { compactPostgresDataFormatter, formatPostgresType, type PostgresDataFormatter } from '../formatDataStatement';
 import { formatPostgresName, quotePostgresIdent } from '../formatQuery';
 import type { PostgresExpr, PostgresLocation, PostgresName, PostgresQuery, PostgresTypeName } from '../types';
 
@@ -197,7 +192,12 @@ function formatFunctionType(dataType: FunctionType): string {
 		: formatPostgresType(dataType);
 }
 
-function formatParameter({ mode, name, dataType, default: value }: PostgresFunctionParameter): string {
+type FormatExpr = PostgresDataFormatter['formatPostgresExpr'];
+
+function formatParameter(
+	{ mode, name, dataType, default: value }: PostgresFunctionParameter,
+	formatPostgresExpr: FormatExpr,
+): string {
 	return [
 		mode,
 		name === undefined ? undefined : quotePostgresIdent(name),
@@ -208,8 +208,10 @@ function formatParameter({ mode, name, dataType, default: value }: PostgresFunct
 		.join(' ');
 }
 
-function formatFunctionTarget({ name, parameters }: FunctionTarget): string {
-	return formatPostgresName(name) + (parameters ? `(${parameters.map(formatParameter).join(', ')})` : '');
+function formatFunctionTarget({ name, parameters }: FunctionTarget, formatPostgresExpr: FormatExpr): string {
+	const target = formatPostgresName(name);
+	if (parameters === undefined) return target;
+	return `${target}(${parameters.map((parameter) => formatParameter(parameter, formatPostgresExpr)).join(', ')})`;
 }
 
 function formatFunctionReturn(returns: FunctionReturn): string {
@@ -279,8 +281,8 @@ function formatExtensionOption(option: ExtensionOption): string {
 	}
 }
 
-function formatCommentTarget(target: CommentTarget): string {
-	if (target.kind === 'FUNCTION') return `FUNCTION ${formatFunctionTarget(target)}`;
+function formatCommentTarget(target: CommentTarget, formatPostgresExpr: FormatExpr): string {
+	if (target.kind === 'FUNCTION') return `FUNCTION ${formatFunctionTarget(target, formatPostgresExpr)}`;
 	if ('table' in target)
 		return `${target.kind} ${quotePostgresIdent(target.name)} ON ${formatPostgresName(target.table)}`;
 	return `${target.kind} ${formatPostgresName(target.name)}`;
@@ -289,7 +291,7 @@ function formatCommentTarget(target: CommentTarget): string {
 /** Format a PostgreSQL object DDL statement without adding the script delimiter. */
 export function formatPostgresObjectDdl(
 	stmt: PostgresObjectDdl,
-	{ layout, formatPostgresQuery }: PostgresDataFormatter = compactPostgresDataFormatter,
+	{ layout, formatPostgresExpr, formatPostgresQuery }: PostgresDataFormatter = compactPostgresDataFormatter,
 ): string {
 	switch (stmt.type) {
 		case 'Transaction':
@@ -305,7 +307,7 @@ export function formatPostgresObjectDdl(
 			return `GRANT ${privileges} ON TABLE ${stmt.tables.map(formatPostgresName).join(', ')} TO ${grantees.join(', ')}${stmt.grantOption ? ' WITH GRANT OPTION' : ''}`;
 		}
 		case 'CreateFunction': {
-			let sql = `CREATE ${stmt.replace ? 'OR REPLACE ' : ''}FUNCTION ${formatFunctionTarget(stmt)}`;
+			let sql = `CREATE ${stmt.replace ? 'OR REPLACE ' : ''}FUNCTION ${formatFunctionTarget(stmt, formatPostgresExpr)}`;
 			if (stmt.returns) sql += `${layout.line()}RETURNS ${formatFunctionReturn(stmt.returns)}`;
 			for (const attribute of stmt.attributes) sql += `${layout.line()}${formatFunctionAttribute(attribute)}`;
 			return `${sql}${layout.line()}AS ${stmt.symbol === undefined ? formatBody(stmt.body) : `${formatString(stmt.body)}, ${formatString(stmt.symbol)}`}`;
@@ -352,11 +354,11 @@ export function formatPostgresObjectDdl(
 		case 'CreateEnum':
 			return `CREATE TYPE ${formatPostgresName(stmt.name)} AS ENUM (${stmt.values.map(formatString).join(', ')})`;
 		case 'Comment':
-			return `COMMENT ON ${formatCommentTarget(stmt.target)} IS ${stmt.value === null ? 'NULL' : formatString(stmt.value)}`;
+			return `COMMENT ON ${formatCommentTarget(stmt.target, formatPostgresExpr)} IS ${stmt.value === null ? 'NULL' : formatString(stmt.value)}`;
 		case 'Drop': {
 			const names =
 				stmt.kind === 'FUNCTION'
-					? formatList(stmt.targets, formatFunctionTarget)
+					? formatList(stmt.targets, (target) => formatFunctionTarget(target, formatPostgresExpr))
 					: formatList(stmt.names, formatPostgresName);
 			const concurrently = stmt.kind === 'INDEX' && stmt.concurrently ? ' CONCURRENTLY' : '';
 			return `DROP ${stmt.kind}${concurrently}${stmt.ifExists ? ' IF EXISTS' : ''} ${names}${stmt.behavior ? ` ${stmt.behavior}` : ''}`;

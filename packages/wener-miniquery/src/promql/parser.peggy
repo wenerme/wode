@@ -96,9 +96,10 @@ PrimaryExpr
 
 AggregateExpr
   = operator:aggregation_operator _ body:(
-      grouping:Grouping _ args:Arguments { return { args, grouping }; }
-      / args:Arguments grouping:(_ @Grouping)? { return { args, ...(grouping && { grouping }) }; }
+      grouping:Grouping _ args:AggregateArguments { return { args, grouping }; }
+      / args:AggregateArguments grouping:(_ @Grouping)? { return { args, ...(grouping && { grouping }) }; }
     ) { return at({ type: 'Aggregate', operator, ...body }); }
+AggregateArguments = '(' _ @Expr|1.., _ ',' _| _ ')'
 
 CallExpr = name:call_name _ args:Arguments { return at({ type: 'Call', name, args }); }
 Arguments = '(' _ @Expr|.., _ ',' _| _ ')'

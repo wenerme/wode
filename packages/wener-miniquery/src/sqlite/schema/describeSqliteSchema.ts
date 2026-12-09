@@ -38,7 +38,8 @@ function statedNamespace<T>(
 }
 
 function indexTerm({ expr, direction }: SqliteOrdering): SchemaIndexTerm {
-	const atom = expr.type === 'Collate' ? expr.expr : expr;
+	let atom = expr;
+	while (atom.type === 'Collate') atom = atom.expr;
 	const order = direction === undefined ? {} : { direction };
 	const column =
 		atom.type === 'Column' && atom.name.length === 1

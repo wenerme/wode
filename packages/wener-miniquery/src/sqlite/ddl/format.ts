@@ -1,6 +1,7 @@
 import type { SqliteExpr, SqliteIdentifier } from '../ast/types';
 import { formatSqliteExpr, formatSqliteOrderBy, formatSqliteQuery } from '../formatQuery';
 import { formatSqliteIdentifier, formatSqliteName, formatSqliteTypeName, requireQuotedDateKeyword } from '../names';
+import { asciiUpper } from '../syntax';
 import type {
 	SqliteAlterTableAction,
 	SqliteColumnConstraint,
@@ -99,9 +100,14 @@ function formatDefault(value: SqliteDdlDefault): string {
 			return formatParenthesized(value.expr);
 		case 'literal':
 			return formatSqliteExpr(value.expr);
-		case 'name':
+		case 'name': {
 			requireQuotedDateKeyword(value.name);
+			const { name, quote } = value.name;
+			if (quote === undefined && /^(?:TRUE|FALSE)$/.test(asciiUpper(name))) {
+				throw new TypeError(`SQLite boolean keyword ${name} must be quoted in this position`);
+			}
 			return formatSqliteIdentifier(value.name);
+		}
 		case 'number':
 		case 'keyword':
 			return value.value;

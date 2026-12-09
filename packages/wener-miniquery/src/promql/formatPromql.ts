@@ -65,6 +65,7 @@ function fragments(expr: PromqlExpr, minPrecedence: number): Fragment[] {
 			return argsFragments(expr.name, expr.args);
 		case 'Aggregate': {
 			if (!aggregationOperators.has(expr.operator)) throw new TypeError('invalid PromQL aggregation operator');
+			if (expr.args.length === 0) throw new TypeError('PromQL aggregation requires at least one argument');
 			const grouping = expr.grouping;
 			if (!grouping) return argsFragments(expr.operator, expr.args);
 			if (grouping.kind !== 'by' && grouping.kind !== 'without') throw new TypeError('invalid PromQL grouping');

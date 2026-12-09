@@ -382,6 +382,35 @@ describe('resolvePostgresSchema', () => {
 		expect(unscoped.diagnostics).toMatchObject([{ code: 'ambiguous-table', target: ['app', 't'] }]);
 	});
 
+	it('does not link old indexes to unqualified declarations across qualified DDL', () => {
+		const schema = parsePostgresSchema(`
+			CREATE TABLE app.a (id INT);
+			ALTER TABLE app.a RENAME TO b;
+			CREATE INDEX old_ix ON b (id);
+			ALTER TABLE app.b RENAME TO c;
+			CREATE TABLE b (id INT);
+			CREATE INDEX new_ix ON b (id);
+			CREATE TABLE app.dropped (id INT);
+			CREATE INDEX before_drop ON dropped (id);
+			DROP TABLE app.dropped;
+			CREATE INDEX known_scope ON other.dropped (id);
+			CREATE TABLE other.dropped (id INT);
+			CREATE TABLE dropped (id INT);
+			CREATE INDEX after_drop ON dropped (id);
+		`);
+		const result = resolvePostgresSchema(schema);
+		expect(result.links.map(({ name, target }) => [name, target])).toEqual([
+			['new_ix', { name: 'b', kind: 'table' }],
+			['known_scope', { schema: 'other', name: 'dropped', kind: 'table' }],
+			['after_drop', { name: 'dropped', kind: 'table' }],
+		]);
+		expect(result.diagnostics).toMatchObject([
+			{ kind: 'index', statementIndex: 2, code: 'ambiguous-table', target: ['b'] },
+			{ kind: 'index', statementIndex: 7, code: 'ambiguous-table', target: ['dropped'] },
+		]);
+		expect(resolvePostgresSchema(JSON.parse(JSON.stringify(schema)) as PostgresSchema)).toStrictEqual(result);
+	});
+
 	it('does not treat removing a possible temporary name as introducing a shadow', () => {
 		const { links, diagnostics } = resolvePostgresSchema(
 			parsePostgresSchema(

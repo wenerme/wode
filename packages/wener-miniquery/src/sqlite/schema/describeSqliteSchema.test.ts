@@ -92,6 +92,24 @@ test('uses resolved SQLite index ownership and keeps index expressions, partial 
 	).toStrictEqual(description);
 });
 
+test('describes a column index term with chained COLLATE using only the outermost collation', () => {
+	const catalog = parseSqliteSchema(`
+		CREATE TABLE t (label TEXT);
+		CREATE INDEX ix ON t ((label COLLATE NOCASE) COLLATE RTRIM DESC);
+	`);
+	const { objects, diagnostics } = describeSqliteSchema(catalog);
+	expect(diagnostics).toEqual([]);
+	expect(objects).toStrictEqual([
+		{
+			type: 'table',
+			name: 't',
+			columns: [{ name: 'label', dataType: 'TEXT' }],
+			columnsComplete: true,
+			children: [{ type: 'index', name: 'ix', terms: [{ column: 'label', collation: 'RTRIM', direction: 'DESC' }] }],
+		},
+	]);
+});
+
 test('preserves unresolved SQLite indexes and repeated declarations without guessing an owner', () => {
 	const catalog = parseSqliteSchema(`
 		CREATE TABLE "__proto__" (id INT);

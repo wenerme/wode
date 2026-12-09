@@ -1,5 +1,8 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { formatPostgres, parsePostgres, visitPostgres } from '..';
+import { createPostgresDataFormatter } from '../formatDataStatement';
+import { createPostgresLayout } from '../formatLayout';
+import { formatPostgresObjectDdl } from './object';
 
 test('keeps function signatures, attributes and the full body literal', () => {
 	const body = '\nBEGIN\n  -- The inner delimiter is data.\n  RETURN $inner$a;b$inner$;\nEND;\n';
@@ -108,6 +111,22 @@ FOR EACH ROW WHEN (new.id > 0) EXECUTE FUNCTION app.audit('a;b', 5);`);
 		},
 	]);
 	expect(parsePostgres(formatPostgres(statements))).toEqual(statements);
+});
+
+test('uses the pretty context to format function defaults and trigger WHEN conditions', () => {
+	const [fn, trigger] = parsePostgres(`
+		CREATE FUNCTION f(a int DEFAULT CASE WHEN TRUE THEN 1 ELSE 0 END) RETURNS int LANGUAGE sql AS $$SELECT a$$;
+		CREATE TRIGGER audit BEFORE UPDATE ON items FOR EACH ROW WHEN (new.id > 0) EXECUTE FUNCTION on_update();
+	`);
+	if (fn?.type !== 'CreateFunction' || trigger?.type !== 'CreateTrigger')
+		throw new Error('expected function and trigger');
+	const formatter = createPostgresDataFormatter(createPostgresLayout({ layout: 'pretty' }));
+	const formatPostgresExpr = vi.fn(formatter.formatPostgresExpr);
+	const context = { ...formatter, formatPostgresExpr };
+	for (const statement of [fn, trigger]) {
+		expect(parsePostgres(formatPostgresObjectDdl(statement, context))).toEqual([statement]);
+	}
+	expect(formatPostgresExpr.mock.calls).toEqual([[fn.parameters[0].default], [trigger.when]]);
 });
 
 test('keeps sequence bounds lossless and distinguishes absent and empty signatures', () => {

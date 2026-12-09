@@ -16,8 +16,14 @@ function triggerKey({ schema, name }: Address, trigger: string): string {
 export function collectRelationChanges(schema: Readonly<PostgresSchema>, temporaryNames: ReadonlySet<string>) {
 	const declarations = new Map<string, number>();
 	const changes = new Map<string, number[]>();
+	const changesByName = new Map<string, number[]>();
 	const temporaryArrivals = new Map<string, number[]>();
 	let uncertainTriggers: Set<string> | undefined;
+
+	function recordChange(address: Address, position: number): void {
+		recordPosition(changes, key(address), position);
+		recordPosition(changesByName, address.name, position);
+	}
 
 	function possibleAddresses(path: readonly string[]): Address[] {
 		const address = resolveName(path, schema);
@@ -45,11 +51,9 @@ export function collectRelationChanges(schema: Readonly<PostgresSchema>, tempora
 					for (const from of possibleAddresses(statement.table)) {
 						const to =
 							action.kind === 'RenameTable' ? { ...from, name: action.name } : { ...from, schema: action.name };
-						const fromKey = key(from);
-						const toKey = key(to);
-						if (fromKey === toKey) continue;
-						recordPosition(changes, fromKey, position);
-						recordPosition(changes, toKey, position);
+						if (from.schema === to.schema && from.name === to.name) continue;
+						recordChange(from, position);
+						recordChange(to, position);
 						// Dropping a temporary name, or renaming away from one, cannot introduce a shadow there.
 						if (to.schema === 'pg_temp') recordPosition(temporaryArrivals, to.name, position);
 					}
@@ -58,7 +62,7 @@ export function collectRelationChanges(schema: Readonly<PostgresSchema>, tempora
 			case 'Drop':
 				if (statement.kind !== 'TABLE' && statement.kind !== 'VIEW') break;
 				for (const path of statement.names) {
-					for (const address of possibleAddresses(path)) recordPosition(changes, key(address), position);
+					for (const address of possibleAddresses(path)) recordChange(address, position);
 				}
 				break;
 		}
@@ -69,14 +73,17 @@ export function collectRelationChanges(schema: Readonly<PostgresSchema>, tempora
 		const id = key(address);
 		const declaration = declarations.get(id);
 		if (declaration === undefined) return false;
-		const unscoped = address.schema === undefined ? undefined : changes.get(key({ name: address.name }));
+		const { name, schema: namespace } = address;
+		// An unspecified schema can overlap any same-name change; a known schema only overlaps itself or an unknown one.
+		const matching = namespace === undefined ? changesByName.get(name) : changes.get(id);
+		const unscoped = namespace === undefined ? undefined : changes.get(key({ name }));
 		return (
-			crossesNameChange(changes.get(id), declaration, position) ||
+			crossesNameChange(matching, declaration, position) ||
 			crossesNameChange(unscoped, declaration, position) ||
 			// A renamed temporary object can shadow a permanent one regardless of when the latter was declared.
 			(path.length === 1 &&
-				address.schema !== 'pg_temp' &&
-				hasPosition(temporaryArrivals.get(address.name), 0, Math.max(declaration, position)))
+				namespace !== 'pg_temp' &&
+				hasPosition(temporaryArrivals.get(name), 0, Math.max(declaration, position)))
 		);
 	}
 
