@@ -23,6 +23,7 @@ export const AnthropicImageContentBlockSchema = z.looseObject({
 	source: z.union([
 		z.looseObject({ type: z.literal('base64'), media_type: z.string(), data: z.string() }),
 		z.looseObject({ type: z.literal('url'), url: z.string() }),
+		z.looseObject({ type: z.literal('file'), file_id: z.string() }),
 	]),
 });
 

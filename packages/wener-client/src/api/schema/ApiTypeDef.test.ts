@@ -49,7 +49,23 @@ describe('ApiTypeDef', () => {
 			expect(parseApiEndpoint(`/agents/${collection}`, ApiHttpMethod.POST)).toBeUndefined();
 		},
 	);
+	it.each([
+		'/v1/agents/environments/env_1/files',
+		'/gateway/v1/agents/environments/env_1/files/file_1/content',
+		'/proxy/agents/environments/env_1/files',
+		'https://api.example.test/gateway/v1/agents/environ%6dents/env_1/files?limit=10',
+	])('不把未建模的 Agents 子路由 %s 识别为 Files', (path) => {
+		for (const method of [ApiHttpMethod.GET, ApiHttpMethod.POST]) {
+			expect(parseApiEndpoint(path, method)).toBeUndefined();
+		}
+	});
 	it('优先匹配完整端点，方法不匹配时不转向短后缀', () => {
+		expect(parseApiEndpoint('/gateway/v1/files', ApiHttpMethod.GET)).toMatchObject({
+			type: ApiType.OpenAIFiles,
+			operation: 'files',
+			version: 'v1',
+			prefix: 'gateway',
+		});
 		expect(parseApiEndpoint('/v1/files/agents', ApiHttpMethod.GET)).toMatchObject({
 			type: ApiType.OpenAIFiles,
 			operation: 'files/retrieve',

@@ -177,12 +177,23 @@ const AnthropicKnownServerToolSchema = z.union([
 	AnthropicCodeExecutionToolSchema,
 	AnthropicToolSearchSchema,
 ]);
+const knownServerToolTypes = new Set<string>(
+	AnthropicKnownServerToolSchema.options.flatMap((tool) => {
+		const variants = 'options' in tool ? tool.options : [tool];
+		return variants.flatMap(({ shape: { type } }) =>
+			type instanceof z.ZodEnum ? [...type.options] : [...type.values],
+		);
+	}),
+);
 
 export const AnthropicServerToolSchema = z.union([
 	AnthropicKnownServerToolSchema,
 	// Keep names typed for new versions of known server tool families.
 	z.looseObject({
-		type: z.string().regex(/^(?:web_search|web_fetch|code_execution|tool_search_tool_(?:bm25|regex))_\d{8}$/),
+		type: z
+			.string()
+			.regex(/^(?:web_search|web_fetch|code_execution|tool_search_tool_(?:bm25|regex))_\d{8}$/)
+			.refine((type) => !knownServerToolTypes.has(type)),
 		name: z.string(),
 	}),
 ]);
@@ -210,8 +221,21 @@ export const AnthropicServerToolUsageSchema = z.looseObject({
 	web_fetch_requests: Integer.describe('Web fetch request count'),
 });
 
+export type AnthropicCacheControl = z.infer<typeof AnthropicCacheControlSchema>;
+export type AnthropicToolInput = z.infer<typeof AnthropicToolInputSchema>;
+export type AnthropicCustomTool = z.infer<typeof AnthropicCustomToolSchema>;
+export type AnthropicBashTool = z.infer<typeof AnthropicBashToolSchema>;
+export type AnthropicTextEditorTool = z.infer<typeof AnthropicTextEditorToolSchema>;
+export type AnthropicMemoryTool = z.infer<typeof AnthropicMemoryToolSchema>;
+export type AnthropicClientToolset = z.infer<typeof AnthropicClientToolsetSchema>;
 export type AnthropicClientTool = z.infer<typeof AnthropicClientToolSchema>;
+export type AnthropicWebSearchTool = z.infer<typeof AnthropicWebSearchToolSchema>;
+export type AnthropicWebFetchTool = z.infer<typeof AnthropicWebFetchToolSchema>;
+export type AnthropicCodeExecutionTool = z.infer<typeof AnthropicCodeExecutionToolSchema>;
+export type AnthropicToolSearch = z.infer<typeof AnthropicToolSearchSchema>;
 export type AnthropicServerTool = z.infer<typeof AnthropicServerToolSchema>;
 export type AnthropicKnownTool = z.infer<typeof AnthropicKnownToolSchema>;
 export type AnthropicTool = z.infer<typeof AnthropicToolSchema>;
+export type AnthropicKnownToolChoice = z.infer<typeof AnthropicKnownToolChoiceSchema>;
+export type AnthropicToolChoice = z.infer<typeof AnthropicToolChoiceSchema>;
 export type AnthropicServerToolUsage = z.infer<typeof AnthropicServerToolUsageSchema>;

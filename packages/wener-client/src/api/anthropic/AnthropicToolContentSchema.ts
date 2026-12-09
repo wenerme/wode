@@ -54,12 +54,17 @@ const toolReference = z.looseObject({ type: z.literal('tool_reference'), tool_na
 const toolReferenceParam = toolReference.extend({ cache_control: cacheControl });
 // Document source payloads, citations and browser state changes are preserved shallowly.
 const documentBlock = z.looseObject({ type: z.literal('document'), source: z.looseObject({ type: z.string() }) });
-const imageSource = z.discriminatedUnion('type', [
+const knownImageSource = z.discriminatedUnion('type', [
 	z.looseObject({ type: z.literal('base64'), media_type: z.string(), data: z.string() }),
 	z.looseObject({ type: z.literal('url'), url: z.string() }),
 	z.looseObject({ type: z.literal('file'), file_id: z.string() }),
 ]);
-const toolResultItem = z.discriminatedUnion('type', [
+const knownImageSourceTypes = new Set<string>(knownImageSource.options.map(({ shape }) => shape.type.value));
+const imageSource = z.union([
+	knownImageSource,
+	z.looseObject({ type: z.string().refine((type) => !knownImageSourceTypes.has(type)) }),
+]);
+const knownToolResultItem = z.discriminatedUnion('type', [
 	textParam,
 	z.looseObject({ type: z.literal('image'), source: imageSource, cache_control: cacheControl }),
 	documentBlock.extend({ cache_control: cacheControl }),
@@ -78,6 +83,11 @@ const toolResultItem = z.discriminatedUnion('type', [
 		),
 		cache_control: cacheControl,
 	}),
+]);
+const knownToolResultItemTypes = new Set<string>(knownToolResultItem.options.map(({ shape }) => shape.type.value));
+const toolResultItem = z.union([
+	knownToolResultItem,
+	z.looseObject({ type: z.string().refine((type) => !knownToolResultItemTypes.has(type)) }),
 ]);
 export const AnthropicToolResultContentBlockSchema = z.looseObject({
 	type: z.literal('tool_result'),
@@ -253,8 +263,19 @@ export const AnthropicServerToolResultParamSchema = z.discriminatedUnion('type',
 	}),
 ]);
 
+export type AnthropicToolCaller = z.infer<typeof AnthropicToolCallerSchema>;
 export type AnthropicOutputToolUseContentBlock = z.infer<typeof AnthropicOutputToolUseContentBlockSchema>;
 export type AnthropicToolUseContentBlock = z.infer<typeof AnthropicToolUseContentBlockSchema>;
-export type AnthropicToolResultContentBlock = z.infer<typeof AnthropicToolResultContentBlockSchema>;
 export type AnthropicServerToolUseContentBlock = z.infer<typeof AnthropicServerToolUseContentBlockSchema>;
+export type AnthropicServerToolUseParam = z.infer<typeof AnthropicServerToolUseParamSchema>;
+export type AnthropicToolResultContentBlock = z.infer<typeof AnthropicToolResultContentBlockSchema>;
+export type AnthropicWebSearchToolResultBlock = z.infer<typeof AnthropicWebSearchToolResultBlockSchema>;
+export type AnthropicWebFetchToolResultBlock = z.infer<typeof AnthropicWebFetchToolResultBlockSchema>;
+export type AnthropicCodeExecutionToolResultBlock = z.infer<typeof AnthropicCodeExecutionToolResultBlockSchema>;
+export type AnthropicBashCodeExecutionToolResultBlock = z.infer<typeof AnthropicBashCodeExecutionToolResultBlockSchema>;
+export type AnthropicTextEditorCodeExecutionToolResultBlock = z.infer<
+	typeof AnthropicTextEditorCodeExecutionToolResultBlockSchema
+>;
+export type AnthropicToolSearchToolResultBlock = z.infer<typeof AnthropicToolSearchToolResultBlockSchema>;
 export type AnthropicServerToolResultContentBlock = z.infer<typeof AnthropicServerToolResultContentBlockSchema>;
+export type AnthropicServerToolResultParam = z.infer<typeof AnthropicServerToolResultParamSchema>;

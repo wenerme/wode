@@ -139,4 +139,8 @@ export const OpenAIAgentSessionEventSchema = z.union([
 	}),
 ]);
 export type OpenAIAgentSessionInput = z.infer<typeof OpenAIAgentSessionInputSchema>;
+export type OpenAIAgentSessionEventsCreateRequest = z.infer<typeof OpenAIAgentSessionEventsCreateRequestSchema>;
+export type OpenAIAgentSessionEventsCreateResponse = z.infer<typeof OpenAIAgentSessionEventsCreateResponseSchema>;
+export type OpenAIAgentSessionEventsStreamRequest = z.infer<typeof OpenAIAgentSessionEventsStreamRequestSchema>;
+export type OpenAIAgentSessionKnownEvent = z.infer<typeof OpenAIAgentSessionKnownEventSchema>;
 export type OpenAIAgentSessionEvent = z.infer<typeof OpenAIAgentSessionEventSchema>;

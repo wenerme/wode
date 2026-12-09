@@ -13,6 +13,7 @@ import {
 	AnthropicToolUseContentBlockSchema,
 } from '../../anthropic';
 import {
+	AnthropicImageContentBlockSchema,
 	AnthropicMessagesCountTokensRequestSchema,
 	AnthropicMessagesCountTokensResponseSchema,
 	AnthropicMessagesRequestSchema,
@@ -60,6 +61,12 @@ describe('Anthropic Messages schemas', () => {
 		});
 
 		expect(request).toMatchObject({ model: 'claude-public', max_tokens: 1024 });
+	});
+
+	test('accepts file-backed images as typed message blocks', () => {
+		const image = { type: 'image', source: { type: 'file', file_id: 'file_1', provider_option: true } };
+		expect(AnthropicImageContentBlockSchema.parse(image)).toStrictEqual(image);
+		expect(AnthropicImageContentBlockSchema.safeParse({ ...image, source: { type: 'file' } }).success).toBe(false);
 	});
 
 	test('解析非流响应和usage分段stream events', () => {
@@ -168,6 +175,30 @@ describe('Anthropic Messages tools', () => {
 		});
 	});
 
+	test.each([
+		'web_search_20250305',
+		'web_search_20260209',
+		'web_search_20260318',
+		'web_fetch_20250910',
+		'web_fetch_20260209',
+		'web_fetch_20260309',
+		'web_fetch_20260318',
+		'code_execution_20250522',
+		'code_execution_20250825',
+		'code_execution_20260120',
+		'code_execution_20260521',
+		'tool_search_tool_bm25_20251119',
+		'tool_search_tool_regex_20251119',
+	])('rejects a wrong name for known server tool %s', (type) => {
+		expect(AnthropicServerToolSchema.safeParse({ type, name: 'WRONG' }).success).toBe(false);
+	});
+
+	test('rejects malformed options for an otherwise valid known server tool', () => {
+		expect(
+			AnthropicServerToolSchema.safeParse({ type: 'web_search_20260318', name: 'web_search', max_uses: 'bad' }).success,
+		).toBe(false);
+	});
+
 	test('distinguishes client invocations in history from output and keeps rich results', () => {
 		const use = { type: 'tool_use', id: 'toolu_1', name: 'lookup', input: null, toolset_name: null };
 		expect(AnthropicToolUseContentBlockSchema.parse(use)).toStrictEqual(use);
@@ -186,6 +217,37 @@ describe('Anthropic Messages tools', () => {
 			is_error: false,
 		};
 		expect(AnthropicToolResultContentBlockSchema.parse(result)).toStrictEqual(result);
+	});
+
+	test('preserves future tool result items and image sources in history', () => {
+		const result = {
+			type: 'tool_result',
+			tool_use_id: 'toolu_1',
+			content: [
+				{ type: 'text', text: 'visible' },
+				{ type: 'future_result_item', payload: { keep: null } },
+				{ type: 'image', source: { type: 'future_image_source', payload: { keep: null } } },
+			],
+		};
+		expect(AnthropicToolResultContentBlockSchema.parse(result)).toStrictEqual(result);
+		const request = { model: 'm', max_tokens: 8, messages: [{ role: 'user', content: [result] }] };
+		expect(AnthropicMessagesRequestSchema.parse(request)).toStrictEqual(request);
+	});
+
+	test.each([
+		{ type: 'text', text: 1 },
+		{ type: 'image', source: { type: 'base64', media_type: 'image/png' } },
+		{ type: 'image', source: { type: 'url', url: null } },
+		{ type: 'image', source: { type: 'file', file_id: 1 } },
+		{ type: 'document', source: null },
+		{ type: 'search_result', title: 'no source' },
+		{ type: 'tool_reference' },
+		{ type: 'browser_state', tabs: 'not tabs' },
+	])('does not fall back for a malformed known result item %j', (item) => {
+		expect(
+			AnthropicToolResultContentBlockSchema.safeParse({ type: 'tool_result', tool_use_id: 'toolu_1', content: [item] })
+				.success,
+		).toBe(false);
 	});
 
 	test('parses server invocation, result and partial input SSE without running tools', () => {

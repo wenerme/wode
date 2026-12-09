@@ -63,7 +63,7 @@ export const OpenAIAgentUpdateRequestSchema = agentParams.extend({
 export const OpenAIAgentCreateRequestSchema = OpenAIAgentUpdateRequestSchema.extend({ model: z.string() });
 export const OpenAIAgentListRequestSchema = z.looseObject({
 	after: z.string().optional(),
-	limit: z.number().optional(),
+	limit: z.number().multipleOf(1).positive().optional(),
 	order: z.enum(['asc', 'desc']).optional(),
 });
 export const OpenAIAgentListSchema = z.looseObject({ data: OpenAIAgentSchema.array(), has_more: z.boolean() });
@@ -141,5 +141,18 @@ export const OpenAIAgentSessionDeletedSchema = OpenAIAgentDeletedSchema.extend({
 	object: z.literal('agent.session.deleted'),
 });
 
+export type OpenAIAgentTypedPayload = z.infer<typeof OpenAIAgentTypedPayloadSchema>;
 export type OpenAIAgent = z.infer<typeof OpenAIAgentSchema>;
+export type OpenAIAgentUpdateRequest = z.infer<typeof OpenAIAgentUpdateRequestSchema>;
+export type OpenAIAgentCreateRequest = z.infer<typeof OpenAIAgentCreateRequestSchema>;
+export type OpenAIAgentListRequest = z.infer<typeof OpenAIAgentListRequestSchema>;
+export type OpenAIAgentList = z.infer<typeof OpenAIAgentListSchema>;
+export type OpenAIAgentDeleted = z.infer<typeof OpenAIAgentDeletedSchema>;
+export type OpenAIAgentUsage = z.infer<typeof OpenAIAgentUsageSchema>;
 export type OpenAIAgentSession = z.infer<typeof OpenAIAgentSessionSchema>;
+export type OpenAIAgentSessionInputMessage = z.infer<typeof OpenAIAgentSessionInputMessageSchema>;
+export type OpenAIAgentSessionUpdateRequest = z.infer<typeof OpenAIAgentSessionUpdateRequestSchema>;
+export type OpenAIAgentSessionCreateRequest = z.infer<typeof OpenAIAgentSessionCreateRequestSchema>;
+export type OpenAIAgentSessionListRequest = z.infer<typeof OpenAIAgentSessionListRequestSchema>;
+export type OpenAIAgentSessionList = z.infer<typeof OpenAIAgentSessionListSchema>;
+export type OpenAIAgentSessionDeleted = z.infer<typeof OpenAIAgentSessionDeletedSchema>;

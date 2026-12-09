@@ -294,10 +294,13 @@ const genericEndpointCandidates = ApiEndpointDefs.flatMap((definition) => {
 		: [candidate, { ...candidate, pathParts: templateParts.filter((part) => part !== '{version}'), versionIndex: -1 }];
 }).sort((a, b) => b.pathParts.length - a.pathParts.length || b.literals - a.literals);
 
-// Official collections not modeled here must not be treated as agent IDs.
+// Unmodeled agent collections and their descendants must not match a shorter endpoint suffix.
 const unsupportedAgentCollections = new Set(['automations', 'environments', 'history_stores', 'memory_stores']);
 
 function parseGeneric(parts: readonly string[], method?: ApiHttpMethod): ApiEndpoint | undefined {
+	if (parts.some((part, index) => part === 'agents' && unsupportedAgentCollections.has(parts[index + 1] ?? ''))) {
+		return undefined;
+	}
 	for (const { definition, pathParts, versionIndex } of genericEndpointCandidates) {
 		const start = parts.length - pathParts.length;
 		if (start < 0) continue;
@@ -311,9 +314,6 @@ function parseGeneric(parts: readonly string[], method?: ApiHttpMethod): ApiEndp
 		if (!matches) continue;
 		// A matching path with the wrong method cannot fall through to a shorter suffix.
 		if (definition.methods && method && !definition.methods.includes(method)) return undefined;
-		if (definition.operation === 'agents/detail' && unsupportedAgentCollections.has(actual.at(-1) ?? '')) {
-			return undefined;
-		}
 		const version = versionIndex >= 0 ? (actual[versionIndex] ?? '') : '';
 		const prefixParts = parts.slice(0, start);
 		if (versionIndex >= 0) prefixParts.push(...actual.slice(0, versionIndex));

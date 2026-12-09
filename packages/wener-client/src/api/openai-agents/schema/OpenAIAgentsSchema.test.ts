@@ -17,6 +17,13 @@ describe('OpenAI Managed Agents Beta wire', () => {
 		expect(Object.getPrototypeOf(parsed.metadata)).toBe(Object.prototype);
 		expect(wire.OpenAIAgentCreateRequestSchema.safeParse({ model: 'm', metadata: { count: 1 } }).success).toBe(false);
 	});
+	it('requires a positive integer limit for both agent lists', () => {
+		for (const schema of [wire.OpenAIAgentListRequestSchema, wire.OpenAIAgentSessionListRequestSchema]) {
+			expect(schema.parse({})).toStrictEqual({});
+			expect(schema.parse({ limit: 1 })).toStrictEqual({ limit: 1 });
+			for (const limit of [-1, 0, 1.5]) expect(schema.safeParse({ limit }).success).toBe(false);
+		}
+	});
 	it('preserves session snapshots inside SSE frames and enforces resource fields', () => {
 		const agent = {
 			id: 'a',
@@ -54,14 +61,60 @@ describe('OpenAI Managed Agents Beta wire', () => {
 		expect(wire.OpenAIAgentSessionSchema.safeParse({ ...session, prompt_cache_options: {} }).success).toBe(false);
 	});
 	it('keeps POST inputs and GET stream frames distinct', () => {
-		const request = { events: [{ type: 'agent.session.input.cancel' }] };
+		const request: wire.OpenAIAgentSessionEventsCreateRequest = {
+			events: [
+				{
+					type: 'agent.session.input.message',
+					input: [{ role: 'user', content: [{ type: 'input_text', text: 'hi' }] }],
+				},
+				{ type: 'agent.session.input.cancel' },
+				{ type: 'agent.session.input.tool_result', call_id: 'c', turn_id: 't', success: true, output: 'ok' },
+				{
+					type: 'agent.session.input.mcp_approval_request_result',
+					request_id: 'r',
+					response: { type: 'mcp_tool_call', decision: 'approve' },
+				},
+				{
+					type: 'agent.session.input.computer_use_approval_request_result',
+					request_id: 'r',
+					response: { type: 'computer_use' },
+				},
+			],
+		};
 		expect(wire.OpenAIAgentSessionEventsCreateRequestSchema.parse(request)).toEqual(request);
 		expect(wire.OpenAIAgentSessionEventsCreateResponseSchema.parse(undefined)).toBeUndefined();
+		for (const input of request.events) {
+			expect(wire.OpenAIAgentSessionEventSchema.safeParse({ ...input, event_id: 'e' }).success).toBe(false);
+		}
 		const future = { type: 'agent.session.future', event_id: 'e', extra: [1] };
 		expect(wire.OpenAIAgentSessionEventSchema.parse(future)).toEqual(future);
 		expect(wire.OpenAIAgentSessionInputSchema.safeParse(future).success).toBe(false);
 		expect(
 			wire.OpenAIAgentSessionEventSchema.safeParse({ ...future, type: 'agent.session.turn.output_text.delta' }).success,
 		).toBe(false);
+	});
+	it.each([
+		{ type: 'agent.session.input.message', input: [{ role: 'assistant', content: [] }] },
+		{ type: 'agent.session.input.tool_result', call_id: 'c', turn_id: 't', success: 'yes' },
+		{
+			type: 'agent.session.input.mcp_approval_request_result',
+			request_id: 'r',
+			response: { type: 'mcp_tool_call', decision: 'unknown' },
+		},
+		{ type: 'agent.session.input.computer_use_approval_request_result', request_id: 'r', response: {} },
+		{ type: 'agent.session.input.future' },
+	])('rejects unsupported or malformed client input $type', (input) => {
+		expect(wire.OpenAIAgentSessionEventsCreateRequestSchema.safeParse({ events: [input] }).success).toBe(false);
+		expect(wire.OpenAIAgentSessionEventSchema.safeParse({ ...input, event_id: 'e' }).success).toBe(false);
+	});
+	it.each([
+		'agent.session.requires_action',
+		'agent.session.turn.in_progress',
+		'agent.session.turn.cancelled',
+		'agent.session.turn.content_part.done',
+		'agent.session.environment.ready',
+		'agent.session.subagent.closed',
+	])('does not fall back when enum-discriminated event %s lacks its payload', (type) => {
+		expect(wire.OpenAIAgentSessionEventSchema.safeParse({ type, event_id: 'e' }).success).toBe(false);
 	});
 });

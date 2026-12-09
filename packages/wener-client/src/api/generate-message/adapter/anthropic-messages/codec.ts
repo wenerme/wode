@@ -69,7 +69,8 @@ function hasOwnHints(node: GenerateMessageNode | undefined): boolean {
 }
 
 function ext(node: GenerateMessageNode | undefined, key: string): unknown {
-	return node?.extensions?.[API]?.[key] ?? node?.extensions?.[VERTEX]?.[key];
+	const value = node?.extensions?.[API]?.[key];
+	return value === undefined ? node?.extensions?.[VERTEX]?.[key] : value;
 }
 
 /** `applyExtensions` that treats Vertex Anthropic extensions as native. */

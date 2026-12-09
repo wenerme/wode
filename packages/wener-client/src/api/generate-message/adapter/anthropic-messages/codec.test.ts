@@ -531,6 +531,38 @@ describe('AnthropicMessagesCodec response round trip', () => {
 		const decoded = roundTripResponse(responseSamples['plain text']!);
 		expect(decoded.usage).toEqual({ inputTokens: 10, outputTokens: 3, totalTokens: 13 });
 	});
+
+	it('keeps explicit null usage details instead of synthesizing them from reasoning tokens', () => {
+		const encoded = codec.encodeResponse(
+			{
+				choices: [],
+				usage: {
+					inputTokens: 3,
+					outputTokens: 5,
+					reasoningTokens: 2,
+					extensions: { [API]: { output_tokens_details: null } },
+				},
+			},
+			makeCtx(),
+		);
+		expect(encoded.usage).toEqual({ input_tokens: 3, output_tokens: 5, output_tokens_details: null });
+	});
+
+	it('falls back to Vertex extensions only when the Anthropic value is absent', () => {
+		const response: GenerateMessageResponse = {
+			choices: [{ index: 0, finishReason: 'stop', message: { role: 'assistant', content: [] } }],
+			extensions: { [VERTEX]: { stop_sequence: 'done' } },
+		};
+		expect(codec.encodeResponse(response, makeCtx(VERTEX, API))).toMatchObject({
+			stop_reason: 'stop_sequence',
+			stop_sequence: 'done',
+		});
+		const withNull = { ...response, extensions: { ...response.extensions, [API]: { stop_sequence: null } } };
+		expect(codec.encodeResponse(withNull, makeCtx(VERTEX, API))).toMatchObject({
+			stop_reason: 'end_turn',
+			stop_sequence: null,
+		});
+	});
 });
 
 const streamEvents: AnthropicMessagesStreamEvent[] = [
@@ -575,6 +607,29 @@ const streamEvents: AnthropicMessagesStreamEvent[] = [
 ];
 
 describe('AnthropicMessagesCodec stream', () => {
+	it('replays a null tool_use input placeholder without changing streamed arguments', () => {
+		const frames: AnthropicMessagesStreamEvent[] = [
+			streamEvents[0]!,
+			{
+				type: 'content_block_start',
+				index: 0,
+				content_block: { type: 'tool_use', id: 'toolu_1', name: 'lookup', input: null, caller: { type: 'direct' } },
+			},
+			{ type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: '{"key":1}' } },
+			{ type: 'content_block_stop', index: 0 },
+			streamEvents.at(-2)!,
+			{ type: 'message_stop' },
+		];
+		const ctx = makeCtx();
+		const decoder = codec.createStreamDecoder(ctx);
+		const events = [...frames.flatMap((frame) => decoder.push(frame)), ...decoder.end()];
+		expect(events.find((event) => event.type === 'part-end')).toMatchObject({
+			part: { type: 'tool-call', arguments: '{"key":1}' },
+		});
+		expect(encodeStream(events, ctx)).toStrictEqual(frames);
+		expect(ctx.diagnostics).toEqual([]);
+	});
+
 	it.each([{ input_tokens: 10 }, { output_tokens: 3 }, {}])(
 		'does not invent missing token counts for partial usage %j',
 		(usage) => {
