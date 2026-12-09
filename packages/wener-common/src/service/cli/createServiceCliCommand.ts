@@ -121,6 +121,7 @@ export function createServiceCliCommand<S, C>(
 	for (const operation of definition.commands) {
 		const command: CliCommand<C> = {
 			name: operation.name,
+			...(operation.output ? { output: operation.output } : {}),
 			aliases: operation.aliases,
 			description: operation.description,
 			examples: operation.examples,

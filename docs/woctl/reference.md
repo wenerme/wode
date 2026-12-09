@@ -11,8 +11,9 @@ Version: 0.2.0. Catalog schema: 1.
 | ` --help `, ` -h ` | boolean | Show help |  |
 | ` --context `, ` -c ` | string | Select a context for this command |  |
 | ` --json ` | boolean | Complete JSON output |  |
-| ` --output `, ` -o ` | string | Output format: table, json, yaml, csv, md, etc. |  |
+| ` --output `, ` -o ` | string | Data output: table, json, yaml, csv, md, etc. (default: table; compact JSON in agents) |  |
 | ` --format `, ` -f ` | string | Output fields, e.g. name,provider |  |
+| ` --compact ` | boolean, negatable | Compact JSON output; disable with --no-compact |  |
 | ` --log-level ` | string | Log level: trace, verbose, debug, info, warning, error |  |
 | ` --verbose ` | boolean | Enable verbose logging |  |
 
@@ -19904,7 +19905,7 @@ Options:
 
 | Option | Type | Description | Default |
 | --- | --- | --- | --- |
-| ` --output `, ` -o ` | string | Output: json, md, typescript, jsonschema | ` "json" ` |
+| ` --output `, ` -o ` | string | Output: json, md, typescript, jsonschema (default: json) |  |
 | ` --service-type ` | string | Filter by canonical service provider name or alias |  |
 | ` --output-file ` | string | Write the export to this path instead of stdout |  |
 | ` --json ` | boolean | Output the complete JSON catalog |  |

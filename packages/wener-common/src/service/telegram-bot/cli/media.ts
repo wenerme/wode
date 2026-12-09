@@ -65,6 +65,7 @@ export function telegramFileCommands(): Command[] {
 		},
 		{
 			group: 'file', name: 'download', argument: 'file-path', description: 'Download a file path from file info; writes --out or returns Base64 with --json',
+			output: 'fixed',
 			options: [{ name: 'out', description: 'Output file path; raw bytes are written through the host' }],
 			prepare(context) {
 				const input = parseInput(contract.downloadFile['~orpc'].inputSchema!, { filePath: argument(context.args, 0, 'File path') });

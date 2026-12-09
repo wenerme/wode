@@ -74,7 +74,7 @@ async function fixture(additional: Partial<FeishuHostPorts> = {}, host: Partial<
 }
 
 it('bounds the pull, resumes the same time/sort/identity, deduplicates, and separates JSONL from progress', async () => {
-	const f = await fixture();
+	const f = await fixture({}, { outputDefaults: { format: 'json', compact: true } });
 	expect(await f.run('chat', 'pull', 'archive', '--chat', 'oc_fixture', '--as', 'me', '--start', '10', '--end', '20', '--sort', 'desc', '--page-size', '2', '--page-limit', '1', '--redact'))
 		.toEqual({ exitCode: 2 });
 	expect(f.stdout.map((row) => JSON.parse(row))).toEqual([{ ...a, app_secret: expect.not.stringContaining('business field') }]);

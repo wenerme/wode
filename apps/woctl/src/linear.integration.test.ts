@@ -339,6 +339,27 @@ describe('Linear registered service commands', () => {
 		expect(stderr.join('\n')).toContain('--after cursor-next');
 	});
 
+	it('uses compact full JSON with pagination for an agent and honors explicit table and field projections', async () => {
+		const { cli, call, io, lines } = fixture(true);
+		const page = {
+			nodes: [{ id: 't1', key: 'ENG', name: 'Engineering', description: null }],
+			pageInfo: { hasNextPage: true, endCursor: 'cursor-next' },
+		};
+		call.mockResolvedValue(page);
+		const stderr: string[] = [];
+		const ctx = { ...io, outputDefaults: { format: 'json', compact: true } as const, stderr: (line: string) => stderr.push(line) };
+		expect(await cli.executeLine('linear team list', ctx)).toEqual({ exitCode: 0 });
+		expect(lines.at(-1)).toBe(`${JSON.stringify(page)}\n`);
+		expect(stderr).toEqual([]);
+		expect(await cli.executeLine('linear team list --output table', ctx)).toEqual({ exitCode: 3 });
+		expect(stderr.at(-1)).toContain('--after cursor-next');
+		expect(await cli.executeLine('linear team list --format pageInfo.endCursor', ctx)).toEqual({ exitCode: 3 });
+		expect(JSON.parse(lines.at(-1)!)).toEqual({ 'pageInfo.endCursor': 'cursor-next' });
+		expect(stderr.at(-1)).toContain('--after cursor-next');
+		expect(await cli.executeLine('linear team list --json', ctx)).toEqual({ exitCode: 0 });
+		expect(lines.at(-1)).toBe(`${JSON.stringify(page, null, 2)}\n`);
+	});
+
 	it('blocks mutation bypass via service call executeReadGraphql preflight and previews linear api --dry-run locally', async () => {
 		const { cli, getSchema, call, getEnv, lines, io } = fixture(true);
 		await expect(

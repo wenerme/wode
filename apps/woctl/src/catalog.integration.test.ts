@@ -29,6 +29,9 @@ it('exports a complete catalog and help without loading configuration or creatin
 	const listed = output();
 	await cli.executeLine('catalog --output json', listed.io);
 	expect(JSON.parse(listed.stdout.join(''))).toEqual(JSON.parse(JSON.stringify(catalog)));
+	const compact = output();
+	await cli.executeLine('catalog', { ...compact.io, outputDefaults: { format: 'json', compact: true } });
+	expect(compact.stdout.join('')).toBe(JSON.stringify(catalog));
 	await cli.executeLine('catalog --help', output().io);
 	expect(load).not.toHaveBeenCalled();
 	expect(getEnv).not.toHaveBeenCalled();

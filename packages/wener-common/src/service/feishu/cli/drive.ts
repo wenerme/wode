@@ -1,11 +1,20 @@
 import type { FeishuRefKind } from '@wener/client/feishu/resolve';
 import { type ServiceCliInputContext, type ServiceCliOptions, serviceCliString } from '../../cli/ServiceCliDefinition';
 import { ServiceCliInputError } from '../../cli/ServiceCliInputError';
+import { FEISHU_TASK_POLLS } from '../flows/wait';
 import { FeishuCliCommand } from '../IFeishuService';
 import * as s from '../schema';
 import { encodeFeishuBase64 } from '../transport';
-import { FEISHU_TASK_POLLS } from '../flows/wait';
 import { type FeishuFollow, feishuCommand } from './command';
+import { feishuDriveCommentCommands } from './drive-comment';
+import { feishuDriveFileCommands } from './drive-file';
+import { feishuDriveExportDownloadCommand } from './drive-media';
+import { feishuDriveTransferCommands } from './drive-transfer';
+import {
+	feishuDriveMediaUploadAliasCommand,
+	feishuDriveMediaUploadCommand,
+	feishuDriveUploadCommand,
+} from './drive-upload';
 import {
 	feishuArg,
 	feishuBoolean,
@@ -19,15 +28,6 @@ import {
 	feishuRequired,
 	feishuUserIdType,
 } from './input';
-import {
-	feishuDriveMediaUploadAliasCommand,
-	feishuDriveMediaUploadCommand,
-	feishuDriveUploadCommand,
-} from './drive-upload';
-import { feishuDriveExportDownloadCommand } from './drive-media';
-import { feishuDriveCommentCommands } from './drive-comment';
-import { feishuDriveFileCommands } from './drive-file';
-import { feishuDriveTransferCommands } from './drive-transfer';
 import { feishuCliTable } from './output';
 import { feishuRefArg, feishuRefOption, feishuRefToken } from './ref';
 
@@ -165,6 +165,7 @@ export const feishuDriveCommands = [
 	feishuCommand('downloadDriveFile', {
 		group: 'drive',
 		name: 'download',
+		output: 'fixed',
 		argument: 'file-token',
 		description: 'Download an uploaded Drive file, or one of its versions, to --out, or return Base64 with --json',
 		examples: [

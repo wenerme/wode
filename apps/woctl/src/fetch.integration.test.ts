@@ -16,7 +16,8 @@ function fixture() {
 describe('root fetch capability', () => {
 	it('fetches Markdown with metadata and keeps full pages with --no-main', async () => {
 		const f = fixture();
-		await f.cli.executeLine('fetch https://example.com --metadata', f.io);
+		const agent = { ...f.io, outputDefaults: { format: 'json', compact: true } as const };
+		await f.cli.executeLine('fetch https://example.com --metadata', agent);
 		expect(f.stdout.mock.lastCall![0]).toContain('Source: <https://example.com>');
 		expect(f.stdout.mock.lastCall![0]).toContain('Useful body');
 		expect(f.stdout.mock.lastCall![0]).not.toContain('Navigation');

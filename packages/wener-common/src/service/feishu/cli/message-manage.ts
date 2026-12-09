@@ -22,12 +22,12 @@ import {
 	feishuBase64TextLimit,
 	feishuBaseName,
 	feishuChoice,
-	feishuEnum,
 	feishuDecodeBase64Argument,
-	feishuFlag,
 	feishuDownloadOptions,
 	feishuDownloadTarget,
+	feishuEnum,
 	feishuFileSource,
+	feishuFlag,
 	feishuInteger,
 	feishuList,
 	feishuOneOf,
@@ -400,6 +400,7 @@ export const feishuMessageManageCommands = [
 	feishuCommand('downloadMessageResource', {
 		group: 'file',
 		name: 'download',
+		output: 'fixed',
 		arguments: '<message-id> <file-key>',
 		description: 'Download a message image or file to --out, or return Base64 with --json',
 		examples: [

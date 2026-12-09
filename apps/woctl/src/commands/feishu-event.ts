@@ -231,6 +231,7 @@ export function createFeishuEventCommand(
 			},
 			{
 				name: 'listen',
+				output: 'fixed',
 				description: 'Listen for Feishu events as JSONL over the native WebSocket event source (bot identity only)',
 				options: [
 					{ name: 'type', repeatable: true, description: 'Exact event type filter (repeatable or comma-separated)' },

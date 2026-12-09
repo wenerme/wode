@@ -137,8 +137,8 @@ function typescript(providers: readonly CliCatalogProvider[]): string {
 export function renderCliCatalog(catalog: CliCatalog, options: RenderWocliCatalogOptions): string {
 	const selected = select(catalog, options.serviceType);
 	switch (options.format) {
-		case 'json': return JSON.stringify(selected, null, 2);
-		case 'jsonschema': return JSON.stringify(CliCatalogJsonSchema, null, 2);
+		case 'json': return JSON.stringify(selected, null, options.compact ? 0 : 2);
+		case 'jsonschema': return JSON.stringify(CliCatalogJsonSchema, null, options.compact ? 0 : 2);
 		case 'md': return markdown(selected);
 		case 'typescript': return typescript(selected.providers);
 		default: throw new CliUsageError('Supported catalog output formats: json, md, typescript, jsonschema');

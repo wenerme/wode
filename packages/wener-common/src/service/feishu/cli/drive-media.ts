@@ -8,6 +8,7 @@ import { feishuCliTable } from './output';
 export const feishuDriveExportDownloadCommand = feishuCommand('downloadDriveExport', {
 	group: 'drive',
 	name: 'export-download',
+	output: 'fixed',
 	argument: 'file-token',
 	description: 'Download the file of a finished export task (its file_token) to --out, or return Base64 with --json',
 	examples: [

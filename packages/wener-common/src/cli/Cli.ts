@@ -1,9 +1,11 @@
 import {
+	applyCliOutputDefaults,
 	type CliCommand,
 	type CliCommandDefinition,
 	type CliCommandResult,
 	type CliOption,
 	type CliOptions,
+	type CliOutputDefaults,
 	CliOutputOptions,
 	CliUsageError,
 	resolveCliOutput,
@@ -16,6 +18,8 @@ import { renderCliHelp } from './renderCliHelp';
 export interface CliContext extends CliIO {
 	signal: AbortSignal;
 	columns?: number;
+	/** Optional output preference supplied by the executing host. */
+	outputDefaults?: CliOutputDefaults;
 }
 
 export interface CliParsedInput {
@@ -79,10 +83,14 @@ export class Cli<C extends CliContext = CliContext> {
 
 	/** Static effective global options, including the built-in help flag. */
 	describeOptions(): readonly CliOption[] {
-		return Object.freeze(this.#globals.map((option) => Object.freeze({
-			...option,
-			...(option.aliases ? { aliases: Object.freeze([...option.aliases]) } : {}),
-		})));
+		return Object.freeze(
+			this.#globals.map((option) =>
+				Object.freeze({
+					...option,
+					...(option.aliases ? { aliases: Object.freeze([...option.aliases]) } : {}),
+				}),
+			),
+		);
 	}
 
 	/** Parse the selected branch without running handlers or requiring complete positional arguments. */
@@ -169,7 +177,11 @@ export class Cli<C extends CliContext = CliContext> {
 		context.signal.throwIfAborted();
 		const raw = this.#resolveRaw(argv);
 		if (raw) return (await raw.run.call(raw.command, raw.argv, context)) ?? undefined;
-		const { path, command, definitions, args, options } = this.#parseCommand(argv);
+		const { path, command, definitions, args, options: parsedOptions } = this.#parseCommand(argv);
+		const options =
+			command && (command.output === undefined || command.output === 'standard')
+				? applyCliOutputDefaults(parsedOptions, context.outputDefaults)
+				: parsedOptions;
 		const name = this.name;
 		const commandsForHelp = this.#commands;
 		const helpFooter = this.#helpFooter;
@@ -194,9 +206,7 @@ export class Cli<C extends CliContext = CliContext> {
 
 /** The options a command path parses: every ancestor's (except one that keeps its own) and the last command's. */
 function pathOptions<C>(path: readonly CliCommand<C>[]): CliOption[] {
-	return path.flatMap((entry, index) =>
-		index === path.length - 1 || !entry.ownOptions ? (entry.options ?? []) : [],
-	);
+	return path.flatMap((entry, index) => (index === path.length - 1 || !entry.ownOptions ? (entry.options ?? []) : []));
 }
 
 function mergeOptions(options: readonly CliOption[]): CliOption[] {
@@ -249,6 +259,7 @@ function mergeCommand<C>(base: CliCommand<C>, incoming: CliCommand<C>): CliComma
 	}
 	return Object.freeze({
 		...base,
+		output: base.run ? base.output : (incoming.output ?? base.output),
 		aliases: Object.freeze(aliases),
 		description: base.description || incoming.description,
 		hidden: base.hidden ?? incoming.hidden,

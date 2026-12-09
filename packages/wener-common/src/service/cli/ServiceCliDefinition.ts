@@ -312,6 +312,8 @@ export type ServiceCliInvoke<S> = ((client: S, options: { signal?: AbortSignal }
 };
 
 export interface ServiceCliOperation<S> {
+	/** Keep the command's fallback when output selection affects behavior (e.g. Base64 vs a downloaded file). */
+	output?: 'standard' | 'fixed';
 	/** 供宿主在读取输入文件前完成选中服务的只读准入。 */
 	mutating?: boolean;
 	/** 标记该操作支持 dry-run；宿主可在 `--dry-run` 时放行只读配置的服务继续执行。 */

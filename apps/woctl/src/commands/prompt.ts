@@ -78,6 +78,7 @@ export function createPromptCommand(): CliCommand<CliExecution> {
 			},
 			{
 				name: 'show',
+				output: 'fixed',
 				arguments: '<name>',
 				description: 'Show a prompt preset; --json outputs the complete configuration',
 				async run({ args, options }, context) {
@@ -129,7 +130,7 @@ export function createPromptCommand(): CliCommand<CliExecution> {
 					const preset = await getPromptPreset(args[0], selected.prompts ?? {}, context);
 					const rendered = renderPromptTemplate(preset, await promptVariables(options, context));
 					const format = mode(options);
-					if (options.json || format === 'json') context.stdout(JSON.stringify(rendered, null, 2));
+					if (options.json || format === 'json') context.stdout(JSON.stringify(rendered, null, options.compact ? 0 : 2));
 					else
 						context.stdout(
 							format === 'md' || format === 'markdown'
@@ -237,7 +238,7 @@ export function createPromptCommand(): CliCommand<CliExecution> {
 			} else if (options.json) request.responseFormat = { type: 'json_object' };
 			if (options.dump) {
 				context.stdout(
-					JSON.stringify(redactMessageGenerationRequest(prepareMessageGenerationRequest(request)), null, 2),
+					JSON.stringify(redactMessageGenerationRequest(prepareMessageGenerationRequest(request)), null, options.compact ? 0 : 2),
 				);
 				return;
 			}
@@ -280,7 +281,7 @@ export function createPromptCommand(): CliCommand<CliExecution> {
 				result = completed;
 			} else result = await model.service.generateMessage(input, executionOptions);
 			context.signal.throwIfAborted();
-			if (format === 'json') context.stdout(JSON.stringify(result, null, 2));
+			if (format === 'json') context.stdout(JSON.stringify(result, null, options.compact ? 0 : 2));
 			else if (format === 'jsonl')
 				context.stdout(JSON.stringify({ text: result.text, model: result.model, usage: result.usage }));
 			else if (format === 'md' || format === 'markdown')

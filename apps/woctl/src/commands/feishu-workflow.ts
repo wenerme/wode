@@ -98,6 +98,7 @@ const isUnboundUserGrant = (error: unknown) =>
 
 const pull = (archive: FeishuArchiveHost | undefined): WoctlCommand => ({
 	name: 'pull',
+	output: 'fixed',
 	arguments: '<dir>',
 	description: 'Pull a bounded Feishu chat window into a private local JSONL archive',
 	options: [

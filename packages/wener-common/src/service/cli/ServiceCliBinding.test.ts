@@ -201,6 +201,7 @@ it('snapshots every metadata field of an operation and nothing else', () => {
 	const sample = {
 		name: 'run',
 		description: 'Run',
+		output: 'fixed',
 		group: 'group',
 		variadic: true,
 		mutating: true,

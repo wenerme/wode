@@ -99,10 +99,13 @@ describe('Telegram Bot built-in integration', () => {
 	});
 
 	it('downloads a file through native/wire projection and the host binary output', async () => {
-		const { cli, writeBytes, stdout, io, bytes } = setup();
+		const { cli, fetch, writeBytes, stdout, io, bytes } = setup();
+		const agent = { ...io, outputDefaults: { format: 'json', compact: true } as const };
+		await expect(cli.executeLine('tgbot file download documents/example.pdf --compact', agent)).rejects.toThrow('Provide --out');
+		expect(fetch).not.toHaveBeenCalled();
 		await cli.executeLine('tgbot file info fixture-file --json', io);
 		expect(JSON.parse(stdout.at(-1)!).result.file_path).toBe('documents/example.pdf');
-		await cli.executeLine('tgbot file download documents/example.pdf --out report.pdf --json', io);
+		await cli.executeLine('tgbot file download documents/example.pdf --out report.pdf --json', agent);
 		expect(writeBytes).toHaveBeenCalledWith('report.pdf', bytes, expect.objectContaining({ signal: expect.any(AbortSignal) }));
 		expect(JSON.parse(stdout.at(-1)!)).toMatchObject({ byteLength: 4, out: 'report.pdf' });
 		expect(stdout.at(-1)).not.toContain('base64');

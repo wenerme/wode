@@ -173,6 +173,25 @@ describe('root search capability', () => {
 		expect(fixture.calls.every((call) => (call.input as { raw?: boolean }).raw === true)).toBe(true);
 	});
 
+	it('adapts search results and service lists, but preserves chained Markdown and explicit raw admission', async () => {
+		const f = rootFixture({ defaults: { search: 'first', fetch: 'second' } });
+		const agent = { ...f.io, outputDefaults: { format: 'json', compact: true } as const };
+		await expect(f.cli.executeLine('search query --raw', agent)).rejects.toThrow('--raw requires');
+		expect(f.creates).not.toHaveBeenCalled();
+		await f.cli.executeLine('search --list-services', agent);
+		expect(JSON.parse(f.stdout.mock.lastCall![0])).toHaveLength(2);
+		expect(f.creates).not.toHaveBeenCalled();
+		await f.cli.executeLine('search query', agent);
+		const text = f.stdout.mock.lastCall![0];
+		const result = JSON.parse(text);
+		expect(text).toBe(`${JSON.stringify(result)}\n`);
+		expect(result.results[0]).toMatchObject({ rank: 1, title: 'First', text: 'Full text' });
+		await f.cli.executeLine('search query --output md', agent);
+		expect(f.stdout.mock.lastCall![0]).toContain('1. **First**');
+		await f.cli.executeLine('search query --fetch', agent);
+		expect(f.stdout.mock.lastCall![0]).toContain('# Article\n\nFetched body');
+	});
+
 	it('chains ranked results through the independently selected fetch capability', async () => {
 		const fixture = rootFixture({ defaults: { search: 'first', fetch: 'second' } });
 		await fixture.cli.executeLine('search query --offset 4 --fetch-rank 6 --fetch-max-characters 80 --fetch-no-main --json', fixture.io);

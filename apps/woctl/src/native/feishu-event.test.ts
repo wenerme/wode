@@ -160,6 +160,7 @@ describe('createNativeFeishuEventSourceFactory wired into woctl feishu event lis
 		const cli = createCli({
 			config,
 			getEnv,
+			outputDefaults: { format: 'json', compact: true },
 			hostExtensions: [createFeishuHostExtension({ eventSource })],
 		});
 		const stdout: string[] = [];

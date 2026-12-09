@@ -85,6 +85,13 @@ it.each(['drive download file_test', 'file download om_test file_test --type fil
 	const f = fixture();
 	const root = await mkdtemp(join(tmpdir(), 'woctl-download-'));
 	try {
+		const agent = { ...f.io, outputDefaults: { format: 'json', compact: true } as const };
+		await expect(f.cli.executeLine(`feishu ${command}`, agent)).rejects.toThrow(/--out|--json/u);
+		expect(f.fetcher).not.toHaveBeenCalled();
+		await f.cli.executeLine(`feishu ${command} --out saved.bin`, agent);
+		expect(f.writeBytes).toHaveBeenCalledWith('saved.bin', bytes, { existing: 'refuse', signal: expect.any(AbortSignal) });
+		expect(f.stdout.at(-1)).not.toContain('contentBase64');
+		f.fetcher.mockClear();
 		const path = join(root, 'existing.bin');
 		const line = `feishu ${command} --out "${path}"`;
 		for (const ports of [{ writeBytes: undefined }, { writePolicies: [] }]) {

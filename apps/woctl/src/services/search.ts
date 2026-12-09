@@ -1,4 +1,4 @@
-import { type CliOptions, CliUsageError } from '@wener/common/cli';
+import { applyCliOutputDefaults, type CliOptions, CliUsageError } from '@wener/common/cli';
 import type { FetchResponse } from '@wener/common/service/fetch';
 import {
 	type SearchRequest,
@@ -112,7 +112,6 @@ export function createSearchCommand(): WoctlCommand {
 		],
 		async run({ args, options }, context) {
 			if (options['list-services']) return listCapabilityServices(context, options, 'search');
-			const mode = capabilityOutputMode(options);
 			capabilityType(options, context);
 			// Validate all flags before reading stdin or creating any provider client.
 			const request = buildSearchRequest('', options);
@@ -126,6 +125,10 @@ export function createSearchCommand(): WoctlCommand {
 			)
 				throw new CliUsageError('--fetch-rank cannot be combined with --fetch, --fetch-limit or --fetch-offset');
 			const fetchEnabled = fetchRank !== undefined || fetchLimit !== undefined || options.fetch === true;
+			// Search-only results are data. A chained fetch defaults to readable document content, and --raw
+			// must still explicitly choose JSON/YAML rather than getting authorized by an implicit renderer.
+			const displayOptions = !fetchEnabled && !options.raw ? applyCliOutputDefaults(options, context.outputDefaults) : options;
+			const mode = capabilityOutputMode(displayOptions);
 			if (fetchEnabled && mode === 'name')
 				throw new CliUsageError('Search fetching does not support name output; use value for fetched content');
 			if (
@@ -218,7 +221,7 @@ export function createSearchCommand(): WoctlCommand {
 								)
 								.join('\n\n') || '_No search results._';
 					context.stdout(markdown);
-				} else if (options.raw) capabilityDataOutput(response.raw ?? response, mode, context);
+				} else if (options.raw) capabilityDataOutput(response.raw ?? response, mode, context, displayOptions);
 				else {
 					const result = ['json', 'yaml', 'yml', 'jsonl'].includes(mode)
 						? {
@@ -253,7 +256,7 @@ export function createSearchCommand(): WoctlCommand {
 										: {}),
 									highlight: row.highlight,
 								}));
-					capabilityDataOutput(result, mode, context);
+					capabilityDataOutput(result, mode, context, displayOptions);
 				}
 			});
 		},

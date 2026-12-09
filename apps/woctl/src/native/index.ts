@@ -3,6 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { CliUsageError } from '@wener/common/cli';
+import { getAgentCliOutputDefaults } from '@wener/common/cli/getAgentCliOutputDefaults';
 import { DEFAULT_CONFIG_DIRECTORY, DEFAULT_CONFIG_FILENAME, ENV, LEGACY_ENV } from '../const';
 import type { CliHost } from '../createCli';
 import { createFileConfigStore } from './config';
@@ -110,6 +111,7 @@ export function createNativeHost(options: { config: string }): CliHost {
 		createLocalFileSystem: ({ root }) => createNodeFileSystem({ root: resolve(cwd, root) }),
 		info: { runtime: 'node', node: process.version, platform: process.platform, arch: process.arch, cwd, configPath: options.config },
 		getEnv,
+		outputDefaults: getAgentCliOutputDefaults(),
 		env: {
 			[ENV.context]: process.env[ENV.context] ?? process.env[LEGACY_ENV.context],
 			[ENV.logLevel]: process.env[ENV.logLevel] ?? process.env[LEGACY_ENV.logLevel],

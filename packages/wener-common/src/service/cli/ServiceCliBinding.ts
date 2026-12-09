@@ -130,6 +130,7 @@ type OperationFields = { [K in keyof Required<ServiceCliOperationMetadata>]: Ope
 const OPERATION_FIELDS: OperationFields = {
 	name: same,
 	description: same,
+	output: same,
 	group: same,
 	variadic: same,
 	mutating: same,

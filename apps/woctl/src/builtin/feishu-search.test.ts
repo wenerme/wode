@@ -33,6 +33,17 @@ it('searches through the host, writes JSONL, and exits 3 when a table leaves res
 	const result = await cli.executeLine('feishu --as bot docs search plan', io);
 	expect(result?.exitCode).toBe(3);
 	expect(stderr.join('')).toContain('more results remain');
+	// The default agent JSON keeps the cursor, so a partial page remains machine-readable and succeeds.
+	stdout.length = 0;
+	stderr.length = 0;
+	const agent = { ...io, outputDefaults: { format: 'json', compact: true } as const };
+	expect(await cli.executeLine('feishu --as bot docs search plan', agent)).toEqual({ exitCode: 0 });
+	const agentPage = JSON.parse(stdout.join(''));
+	expect(agentPage).toMatchObject({ res_units: [{ title_highlighted: 'Plan' }], has_more: true, page_token: '{"offset":1}' });
+	expect(stdout.join('')).toBe(`${JSON.stringify(agentPage)}\n`);
+	expect(stderr).toEqual([]);
+	expect(await cli.executeLine('feishu --as bot docs search plan --output table', agent)).toEqual({ exitCode: 3 });
+	expect(stderr.join('')).toContain('more results remain');
 	// --page-all that stops at --page-limit with results left also exits 3, its cursor in --json.
 	stderr.length = 0;
 	stdout.length = 0;

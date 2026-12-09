@@ -4,6 +4,10 @@ set positional-arguments
 default:
     @just --list
 
+# Run only Git-listed shared CLI and offline host fixtures (`--list` or repeatable `--only FILE`).
+cli-test *args:
+    node scripts/cli-tests.mjs "$@"
+
 # Run only the Telegram, shared option and native host offline fixtures.
 telegram-test:
     node scripts/telegram-tests.mjs

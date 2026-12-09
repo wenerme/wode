@@ -55,6 +55,8 @@ const RESERVED_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
  */
 export const LINEAR_RESERVED_CLI_OPTIONS: ReadonlySet<string> = new Set([
 	'json',
+	'compact',
+	'no-compact',
 	'output',
 	'output-file',
 	'format',

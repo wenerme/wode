@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { beforeAll, expect, it } from 'vitest';
@@ -13,6 +13,41 @@ const cwd = fileURLToPath(new URL('..', import.meta.url));
 beforeAll(async () => {
 	await exec(process.execPath, ['--import', 'tsx', 'scripts/build.ts', 'cli'], { cwd });
 });
+
+it('detects agents in the real native host and keeps explicit output and document commands stable', async () => {
+	const directory = await mkdtemp(join(tmpdir(), 'woctl-agent-output-'));
+	try {
+		const config = join(directory, 'config.yaml');
+		await writeFile(config, 'services:\n  - name: system\n    type: system\nprompts:\n  greet:\n    template: Hello {{name}}\n');
+		// Start with no inherited agent indicators, even when Vitest itself is run by an agent.
+		const env = { HOME: directory, PATH: `${dirname(process.execPath)}:/usr/bin:/bin` };
+		const run = (agent: Record<string, string>, ...argv: string[]) =>
+			exec(process.execPath, [join(cwd, 'dist/cli.js'), '--config', config, ...argv], { cwd: directory, env: { ...env, ...agent }, timeout: 20_000 });
+		const echo = ['system', 'echo', '0012'];
+		const agent = { AI_AGENT: 'pi' };
+		const compact = '{"text":"0012"}\n';
+		const pretty = '{\n  "text": "0012"\n}\n';
+		const human = (await run({}, ...echo)).stdout;
+		expect(human).toContain('0012');
+		expect(() => JSON.parse(human)).toThrow();
+		expect((await run(agent, ...echo)).stdout).toBe(compact);
+		expect((await run({ CLAUDECODE: '1' }, ...echo)).stdout).toBe(compact);
+		expect((await run({ CODEX_THREAD_ID: 'fixture' }, ...echo)).stdout).toBe(compact);
+		expect((await run(agent, ...echo, '--json')).stdout).toBe(pretty);
+		expect((await run(agent, ...echo, '--no-compact')).stdout).toBe(pretty);
+		expect((await run({}, ...echo, '--json', '--compact')).stdout).toBe(compact);
+		expect((await run(agent, ...echo, '--output', 'table')).stdout).toBe(human);
+		expect((await run(agent, ...echo, '--help')).stdout).toContain('Usage:');
+		expect((await run(agent, '--version')).stdout.trim()).toBe(APP_VERSION);
+		expect((await run(agent, 'prompt', 'show', 'greet')).stdout.trim()).toBe('Hello {{name}}');
+		expect((await run(agent, 'prompt', 'render', 'greet', '--var', 'name=Agent')).stdout.trim()).toBe('Hello Agent');
+		const info = (await run(agent, 'info')).stdout;
+		expect(info.trim().split('\n')).toHaveLength(1);
+		expect(JSON.parse(info).terminal.stdoutIsTTY).toBe(false);
+	} finally {
+		await rm(directory, { recursive: true, force: true });
+	}
+}, 120_000);
 
 it('runs SQL through the actual single-file CLI build and persists a temporary SQLite database', async () => {
 	const directory = await mkdtemp(join(tmpdir(), 'woctl-sql-built-'));

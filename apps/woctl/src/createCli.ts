@@ -10,6 +10,7 @@ import {
 	type CliContext,
 	type CliOption,
 	type CliOptions,
+	type CliOutputDefaults,
 	type CliTerminalInfo,
 	CliUsageError,
 	resolveCliOutputSelection,
@@ -148,6 +149,8 @@ export interface CliHost {
 	env?: Readonly<Record<string, string | undefined>>;
 	getEnv?(name: string): string | undefined;
 	term?: CliTerminalInfo;
+	/** Default presentation for standard data commands, independent of the terminal and service data. */
+	outputDefaults?: CliOutputDefaults;
 	generate?(request: MessageGenerationRequest, options: MessageGenerationOptions): Promise<MessageGenerationResult>;
 	readText?(value: string, options: { signal: AbortSignal; maxBytes: number }): Promise<string>;
 	/** Binary `@file`/`-` input with the same size bound as readText. */
@@ -453,8 +456,9 @@ export function createCli(host: CliHost) {
 			description: 'Select a context for this command',
 		},
 		{ name: 'json', type: 'boolean', description: 'Complete JSON output' },
-		{ name: 'output', aliases: ['o'], description: 'Output format: table, json, yaml, csv, md, etc.' },
+		{ name: 'output', aliases: ['o'], description: 'Data output: table, json, yaml, csv, md, etc. (default: table; compact JSON in agents)' },
 		{ name: 'format', aliases: ['f'], description: 'Output fields, e.g. name,provider' },
+		{ name: 'compact', type: 'boolean', negatable: true, description: 'Compact JSON output; disable with --no-compact' },
 		{ name: 'log-level', description: 'Log level: trace, verbose, debug, info, warning, error' },
 		{ name: 'verbose', type: 'boolean', description: 'Enable verbose logging' },
 	];
@@ -1015,6 +1019,7 @@ export function createCli(host: CliHost) {
 			}
 			const context: CliExecution = {
 				...io,
+				outputDefaults: io.outputDefaults ?? host.outputDefaults,
 				host: snapshot.host,
 				selectedContext: snapshot.selectedContext,
 				configRevision: snapshot.configRevision,
