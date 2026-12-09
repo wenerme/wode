@@ -84,15 +84,23 @@ ignored at runtime but are not typed, so that every group value is still checked
 
 ## Semantics and limits
 
-The result follows SQL when the generated expression is executed by SQL: `$ne` and `$nin` do not match `NULL`
-(Mongo also matches missing fields), `$exists` does not tell a missing field from `null`, and an array value is
-`IN` (Mongo matches an equal array). The in-memory `resolveQuery` evaluator uses JavaScript's two-valued
-semantics, so its treatment of `NULL`/`undefined` may differ from SQL. A nested object addresses nested fields
-rather than matching a whole embedded document.
+`compileDocumentPredicate` from `@wener/miniquery/doc/eval` lowers the same filter operations to MiniQuery AST. It
+can be used with `Array.prototype.filter`. Missing fields are treated as `NULL`; `$ne` and `$nin` with nonempty
+lists do not match `NULL`, and `$exists` does not tell a missing field from `null`. Scalar array shorthand
+means `IN`, not array equality, and nested paths do not expand array elements. A nested object addresses
+nested fields rather than matching a whole embedded document.
 
-The converter can emit `LIKE`, regular-expression (`~`), `LENGTH` (`$size`) and array-containment (`@>` / `$all`)
-expressions. The default `resolveQuery` evaluator does not implement those four MiniQuery operations; use the SQL
-formatter or a resolver with matching function/operator support when executing them.
+For example, `{ a: { $in: [1, null] } }` is `a IN (1) OR a IS NULL`, not `a IN (1, NULL)`. The same record
+and evaluation options give the same result whether compiled from Doc Query or from its rendered MiniQuery.
+This does not imply a general conversion from MiniQuery to Doc Query: arithmetic, comparisons between fields,
+`CASE` and arbitrary function calls have no direct Doc Query spelling. The output is MiniQuery source; a
+database may require different syntax or semantics.
+
+The [compiled evaluator](../eval/README.md) supports `LIKE`, `LENGTH` and flat array containment. `$regex`
+requires an explicit `compileRegex` option, and `$text` requires `onSearch` (plus any functions it calls).
+The evaluation entry can compile an AST from `onSearch` directly; the text-facing APIs still require the
+returned expression to be representable in MiniQuery text.
+The older `resolveQuery` still uses JavaScript semantics and does not provide these operators by default.
 
 Rejected with an error instead of producing a wrong condition:
 

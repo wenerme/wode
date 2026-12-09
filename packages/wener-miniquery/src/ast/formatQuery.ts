@@ -1,41 +1,7 @@
+import { isQueryName, quoteQueryString } from './queryText';
 import type { Expr } from './types';
 
-// Words the grammar does not accept as names (see `KEYWORDS` in parser.peggy).
-const KEYWORDS = new Set([
-	'AND',
-	'AS',
-	'BETWEEN',
-	'CASE',
-	'ELSE',
-	'END',
-	'FALSE',
-	'ILIKE',
-	'IN',
-	'IS',
-	'LIKE',
-	'NOT',
-	'NULL',
-	'OR',
-	'RLIKE',
-	'THEN',
-	'TRUE',
-	'WHEN',
-]);
-
-/** Whether a reference segment or function name can be written in MiniQuery. */
-export function isQueryName(name: string): boolean {
-	return /^[a-zA-Z][_a-zA-Z0-9]*$/.test(name) && !KEYWORDS.has(name.toUpperCase());
-}
-
-/**
- * Quote a string literal. MiniQuery strings have no escapes: a value is written between `"` or `'`, whichever
- * it does not contain; a value containing both can not be written.
- */
-export function quoteQueryString(value: string): string {
-	if (!value.includes('"')) return `"${value}"`;
-	if (!value.includes("'")) return `'${value}'`;
-	throw new Error(`String can not be written in MiniQuery, it contains both quote characters: ${value}`);
-}
+export { isQueryName, quoteQueryString } from './queryText';
 
 /**
  * Format an expression as MiniQuery text that parses back to a semantically equivalent normalized expression. Throws for values the

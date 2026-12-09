@@ -15,6 +15,8 @@
 		".": "./src/index.ts",
 		"./ast": "./src/ast/index.ts",
 		"./doc": "./src/doc/index.ts",
+		"./doc/eval": "./src/doc/eval/index.ts",
+		"./eval": "./src/eval/index.ts",
 		"./mikro-orm": "./src/mikro-orm/index.ts",
 		"./mysql": "./src/mysql/index.ts",
 		"./mysql/ast": "./src/mysql/ast/index.ts",
@@ -78,6 +80,14 @@
 			"./doc": {
 				"types": "./src/doc/index.ts",
 				"default": "./lib/doc/index.js"
+			},
+			"./doc/eval": {
+				"types": "./src/doc/eval/index.ts",
+				"default": "./lib/doc/eval/index.js"
+			},
+			"./eval": {
+				"types": "./src/eval/index.ts",
+				"default": "./lib/eval/index.js"
 			},
 			"./mikro-orm": {
 				"types": "./src/mikro-orm/index.ts",

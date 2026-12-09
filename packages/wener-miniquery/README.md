@@ -8,6 +8,8 @@ SQL Where like **safe** filter expression for ORM.
 
 - src/ast
   - AST based parse/format/eval
+- src/eval and src/doc/eval
+  - Compile MiniQuery and Doc Query to reusable in-memory predicates. See the [evaluation contract](src/eval/README.md).
 - src/mikro-orm
   - MikroORM based query builder
   - SQL to MikroORM [Query Builder](https://mikro-orm.io/docs/query-builder)
@@ -35,6 +37,22 @@ SQL Where like **safe** filter expression for ORM.
   - MongoDB like query DSL
   - best for intermediate representation structured query
   - format to SQL/MiniQuery then processed by src/ast or src/mikro-orm
+
+**In-memory evaluation**
+
+```ts
+import { parseQuery } from '@wener/miniquery/ast';
+import { compilePredicate } from '@wener/miniquery/eval';
+import { compileDocumentPredicate } from '@wener/miniquery/doc/eval';
+
+const rows = [{ profile: { age: 21 } }, { profile: { age: 15 } }, {}];
+rows.filter(compilePredicate(parseQuery('profile.age >= 18')));
+rows.filter(compileDocumentPredicate({ 'profile.age': { $gte: 18 } }));
+// Both keep only the first row.
+```
+
+Both entries compile the same expression AST without loading a parser. The new predicates use SQL-style null
+logic, not the legacy `resolveQuery` behavior. Custom functions and regex matching are opt-in.
 
 **SQL dialect entry points**
 
