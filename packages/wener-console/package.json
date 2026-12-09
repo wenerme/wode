@@ -118,7 +118,7 @@
 		"@urql/exchange-graphcache": "^9.0.3",
 		"@urql/exchange-persisted": "^5.0.1",
 		"@urql/exchange-retry": "^2.0.0",
-		"@wener/reaction": "^1.2.27",
+		"@wener/reaction": "workspace:^",
 		"@wener/utils": "workspace:^",
 		"clsx": "^2.1.1",
 		"dataloader": "^2.2.3",

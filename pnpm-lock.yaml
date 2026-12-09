@@ -1270,7 +1270,7 @@ importers:
         specifier: ^10.4.0
         version: 10.4.0
       react:
-        specifier: ^19.3.1
+        specifier: ^19.0.0
         version: 19.3.1
       readable-stream:
         specifier: ^4.8.0
@@ -1989,7 +1989,7 @@ importers:
         specifier: ^2.0.0
         version: 2.0.0(@urql/core@6.0.4(graphql@16.15.0))
       '@wener/reaction':
-        specifier: ^1.2.27
+        specifier: workspace:^
         version: link:../wener-reaction
       '@wener/utils':
         specifier: workspace:^
@@ -2058,8 +2058,8 @@ importers:
         specifier: ^24.13.5
         version: 24.13.5
       '@wener/utils':
-        specifier: ^1.1.60
-        version: 1.1.60
+        specifier: workspace:^
+        version: link:../wener-utils
       commander:
         specifier: ^15.1.0
         version: 15.1.0
@@ -7746,10 +7746,6 @@ packages:
 
   '@wecom/jssdk@2.4.4':
     resolution: {integrity: sha512-CoMxyTvlpR2sz+KC+0kfnbdJj19EjJg7HAU/52LUW6dPUDEvW3NV40LNhWUnvqFg49y3zJswyGVFeraDcKc0Kw==}
-
-  '@wener/utils@1.1.60':
-    resolution: {integrity: sha512-WjOp3DnaD+YUmC8ffl1G2UC+vXFjcigkzgZLhxS7WkL1kbsqGEYMUzVi5FCCNnyAFx75ZC25ZoTmlku7/T8H9g==}
-    engines: {node: '>=24.11.0'}
 
   '@whatwg-node/disposablestack@0.0.6':
     resolution: {integrity: sha512-LOtTn+JgJvX8WfBVJtF08TGrdjuFzGJc4mkP8EdDI8ADbvO7kiexYep1o8dwnt0okb0jYclCDXF13xU7Ge4zSw==}
@@ -18561,8 +18557,6 @@ snapshots:
   '@webgpu/types@0.1.21': {}
 
   '@wecom/jssdk@2.4.4': {}
-
-  '@wener/utils@1.1.60': {}
 
   '@whatwg-node/disposablestack@0.0.6':
     dependencies:

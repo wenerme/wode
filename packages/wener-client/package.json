@@ -147,7 +147,7 @@
 		"ts-pattern": "^5.9.2",
 		"undici": "^8.14.1",
 		"vite": "catalog:",
-		"vitest": "^5.1.2",
+		"vitest": "catalog:",
 		"ws": "^8.23.1",
 		"yaml": "^2.9.1"
 	},

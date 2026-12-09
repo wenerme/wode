@@ -48,7 +48,7 @@
 		"@orpc/contract": "^1.17.3",
 		"@orpc/server": "^1.17.3",
 		"@types/node": "^24.13.5",
-		"@wener/utils": "^1.1.60",
+		"@wener/utils": "workspace:^",
 		"commander": "^15.1.0",
 		"common": "workspace:^1.0.0",
 		"consola": "^3.4.2",

@@ -72,7 +72,7 @@
 		"tsx": "^4.23.15",
 		"turbo": "^2.11.14",
 		"typescript": "7.0.2",
-		"vite": "^8.4.1",
+		"vite": "catalog:",
 		"vitest": "catalog:",
 		"wrangler": "^4.171.1"
 	},

@@ -84,10 +84,18 @@ export class Unpkg {
 			logger.info(`getPackageFile: untar ${pkgId}`);
 			await list({
 				input: await this.getPackageTarball(packageName),
-				strict: true,
+				onwarn(code, message) {
+					// A truncated or unreadable archive must not be marked as fully indexed.
+					if (code === 'TAR_BAD_ARCHIVE') throw Object.assign(new Error(`${code}: ${message}`), { code });
+					logger.warn(`Tar: ${code}: ${message}`);
+				},
 				async onEntry(entry) {
-					const p = entry.path.substring(entry.path.indexOf('/'));
-					if (hasCachedEntries && await storage.getPackageFileDataByPackageAndPath({ package: pkgId, path: p })) return;
+					if (entry.type !== 'File' && entry.type !== 'OldFile' && entry.type !== 'ContiguousFile') return;
+					const slash = entry.path.indexOf('/');
+					const p = slash === -1 ? `/${entry.path}` : entry.path.slice(slash);
+					if (hasCachedEntries && (await storage.getPackageFileDataByPackageAndPath({ package: pkgId, path: p }))) {
+						return;
+					}
 					const data = Buffer.from(await entry.bytes());
 					logger.info(`Tar: ${entry.type} -  ${p} - ${entry.size} - ${path.extname(p)} `);
 					await storage.savePackageFile({ package: pkgId, size: entry.size ?? 0, path: p, data });
