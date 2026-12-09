@@ -15,9 +15,11 @@ export function createTelegramMtprotoTerminal(): TelegramMtprotoAuthPorts['termi
 	return {
 		isInteractive: () => Boolean(process.stdin.isTTY && process.stderr.isTTY),
 		async showQr(url, expiresAt, signal) {
-			if (!/^tg:\/\/login\?token=[A-Za-z0-9_-]{1,512}$/u.test(url)) throw new CliUsageError('Invalid Telegram QR login challenge');
+			if (!/^tg:\/\/login\?token=[A-Za-z0-9_-]{1,512}$/u.test(url))
+				throw new CliUsageError('Invalid Telegram QR login challenge');
 			const output = process.stderr;
-			if (!process.stdin.isTTY || !output.isTTY) throw new CliUsageError('Telegram QR login requires an interactive terminal on stdin and stderr');
+			if (!process.stdin.isTTY || !output.isTTY)
+				throw new CliUsageError('Telegram QR login requires an interactive terminal on stdin and stderr');
 			signal.throwIfAborted();
 			const { default: qrcode } = await import('qrcode');
 			const qr = await qrcode.toString(url, { type: 'terminal', small: true });
@@ -46,17 +48,24 @@ async function readPassword({ hint, attempt }: TelegramMtprotoPasswordPrompt, si
 	signal.throwIfAborted();
 	const wasRaw = input.isRaw;
 	const wasFlowing = input.readableFlowing;
+	let rawChanged = false;
+	let prompted = false;
 	let abort: (() => void) | undefined;
 	let keypress: ((text: string | undefined, key: Key) => void) | undefined;
 	let end: (() => void) | undefined;
 	const characters: string[] = [];
 	try {
 		input.setRawMode(true);
+		rawChanged = true;
 		emitKeypressEvents(input);
-		const safeHint = hint?.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ').trim().slice(0, 120);
+		const safeHint = hint
+			?.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ')
+			.trim()
+			.slice(0, 120);
 		if (attempt > 1) output.write('Password not accepted. Try again.\n');
 		if (safeHint) output.write(`Password hint: ${safeHint}\n`);
 		output.write('Telegram two-step verification password (hidden): ');
+		prompted = true;
 		return await new Promise<string>((resolve, reject) => {
 			abort = () => reject(signal.reason);
 			end = () => reject(new CliUsageError('Telegram password input closed'));
@@ -67,7 +76,10 @@ async function readPassword({ hint, attempt }: TelegramMtprotoPasswordPrompt, si
 					if (characters.length) resolve(characters.join(''));
 					return;
 				}
-				if (key.name === 'backspace') { characters.pop(); return; }
+				if (key.name === 'backspace') {
+					characters.pop();
+					return;
+				}
 				if (text && !key.ctrl && !key.meta && !/[\p{Cc}]/u.test(text)) {
 					characters.push(...text);
 					if (characters.length > 1024) reject(new CliUsageError('Telegram password input is too long'));
@@ -83,9 +95,15 @@ async function readPassword({ hint, attempt }: TelegramMtprotoPasswordPrompt, si
 		if (keypress) input.removeListener('keypress', keypress);
 		if (end) input.removeListener('end', end);
 		if (abort) signal.removeEventListener('abort', abort);
-		input.setRawMode(wasRaw);
-		if (!wasFlowing) input.pause();
+		if (rawChanged) {
+			try {
+				input.setRawMode(wasRaw);
+			} catch {
+				/* The terminal may have closed; preserve the prompt result or error. */
+			}
+			if (!wasFlowing) input.pause();
+		}
 		characters.fill('');
-		output.write('\n');
+		if (prompted) output.write('\n');
 	}
 }

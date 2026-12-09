@@ -86,10 +86,10 @@ woctl service list --context local --json
 
 context 会继承共享服务。同名服务会整条替换共享配置。删除 context 自有条目后，继承的条目可能重新出现。服务和 AI 配置编辑命令写入当前 context 文件；保存会保留扩展字段，但会重新排版 YAML，原有注释不会保留。
 
-| 环境变量 | 用途 |
-| --- | --- |
-| `WOCTL_CONFIG` | 配置文件路径 |
-| `WOCTL_CONTEXT` | 本次调用使用的 context |
+| 环境变量          | 用途                                  |
+| ----------------- | ------------------------------------- |
+| `WOCTL_CONFIG`    | 配置文件路径                          |
+| `WOCTL_CONTEXT`   | 本次调用使用的 context                |
 | `WOCTL_LOG_LEVEL` | 日志级别，也可通过 `--log-level` 设置 |
 
 旧的 `WOCLI_*` 环境变量仍可作为读取回退，`WOCTL_*` 优先。已有配置文件可以通过 `--config` 显式指定。
@@ -216,7 +216,7 @@ woctl feishu api list --api-service im --risk read --json
 
 ## Telegram Bot
 
-Telegram 账号用 `woctl tg auth login` 扫码登录，再用 `woctl tg whoami` 验证会话。首版需要 macOS Keychain、Xcode Command Line Tools，以及自己的 `TELEGRAM_API_ID` 和 `TELEGRAM_API_HASH`。参见 [MTProto 指南](https://github.com/wenerme/wode/blob/develop/docs/woctl/service/telegram-mtproto.md)。
+Telegram 账号用 `woctl tg auth login` 扫码登录，再用 `woctl tg whoami` 验证会话。CLI 在同一个 Node.js 进程内访问 macOS Keychain，无需 Swift 或 Xcode Command Line Tools。安装时保留可选依赖，首次登录提供自己的 `TELEGRAM_API_ID` 和 `TELEGRAM_API_HASH`。参见 [MTProto 指南](https://github.com/wenerme/wode/blob/develop/docs/woctl/service/telegram-mtproto.md)。
 
 `telegram-bot`（短别名 `tgbot`）使用 Telegram Bot API。可以直接用临时 token 调用，无需保存连接：
 
@@ -269,7 +269,7 @@ mcpServers:
   local-tools:
     transport: stdio
     command: node
-    args: [/path/to/mcp-server.mjs]
+    args: [ /path/to/mcp-server.mjs ]
   remote-tools:
     transport: http
     url: https://example.com/mcp

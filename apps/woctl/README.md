@@ -86,10 +86,10 @@ woctl service list --context local --json
 
 A context inherits shared services. A service with the same name replaces the shared entry in full. Removing a context's own entry can reveal the inherited entry again. Configuration-editing commands save service and AI changes to the selected context file. Saving preserves extra fields but rewrites YAML formatting and comments.
 
-| Variable | Purpose |
-| --- | --- |
-| `WOCTL_CONFIG` | Configuration file path |
-| `WOCTL_CONTEXT` | Context for this invocation |
+| Variable          | Purpose                                    |
+| ----------------- | ------------------------------------------ |
+| `WOCTL_CONFIG`    | Configuration file path                    |
+| `WOCTL_CONTEXT`   | Context for this invocation                |
 | `WOCTL_LOG_LEVEL` | Log level; also available as `--log-level` |
 
 The older `WOCLI_*` variables remain readable as fallbacks. `WOCTL_*` takes precedence. Existing configuration files can be selected explicitly with `--config`.
@@ -216,7 +216,7 @@ Listing and describing catalog APIs works without credentials. Actual requests r
 
 ## Telegram Bot
 
-For Telegram user accounts, use `woctl tg auth login` and `woctl tg whoami`. QR sign-in requires macOS Keychain, Xcode Command Line Tools, and your own `TELEGRAM_API_ID` and `TELEGRAM_API_HASH`. See the [MTProto guide](https://github.com/wenerme/wode/blob/develop/docs/woctl/service/telegram-mtproto.md).
+For Telegram user accounts, use `woctl tg auth login` and `woctl tg whoami`. The CLI accesses macOS Keychain in the same Node.js process; no Swift or Xcode Command Line Tools are needed. Keep optional dependencies enabled when installing and provide your own `TELEGRAM_API_ID` and `TELEGRAM_API_HASH` for the first sign-in. See the [MTProto guide](https://github.com/wenerme/wode/blob/develop/docs/woctl/service/telegram-mtproto.md).
 
 `telegram-bot` (alias `tgbot`) uses the Telegram Bot API. Use an ad hoc token without saving a connection:
 
@@ -269,7 +269,7 @@ mcpServers:
   local-tools:
     transport: stdio
     command: node
-    args: [/path/to/mcp-server.mjs]
+    args: [ /path/to/mcp-server.mjs ]
   remote-tools:
     transport: http
     url: https://example.com/mcp
