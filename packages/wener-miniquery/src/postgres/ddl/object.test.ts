@@ -67,6 +67,19 @@ AS $fn$${body}$fn$ LANGUAGE plpgsql SECURITY DEFINER PARALLEL SAFE`;
 	expect(parsePostgres(formatPostgres(statements))).toEqual(statements);
 });
 
+test('indents function result and attributes in pretty mode without changing the body', () => {
+	const body = '\nBEGIN\n  RETURN NEW;\nEND;\n';
+	const ast = parsePostgres(`CREATE FUNCTION f() RETURNS trigger LANGUAGE plpgsql VOLATILE AS $$${body}$$;`);
+	const pretty = formatPostgres(ast, { layout: 'pretty', indent: '\t', trailingSemicolon: true });
+	expect(pretty).toBe(`CREATE FUNCTION f()
+	RETURNS trigger
+	LANGUAGE 'plpgsql'
+	VOLATILE
+AS $$${body}$$;`);
+	expect(parsePostgres(pretty)).toEqual(ast);
+	expect(formatPostgres(ast)).toBe(`CREATE FUNCTION f() RETURNS trigger LANGUAGE 'plpgsql' VOLATILE AS $$${body}$$`);
+});
+
 test('keeps DO bodies intact across script delimiters and dollar-tag collisions', () => {
 	const sql = `DO $source$begin perform '$$'; end; -- end $body1$$source$ LANGUAGE plpgsql;
 DO 'the decoded body ends with a dollar$';

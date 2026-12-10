@@ -42,10 +42,20 @@ visitPostgres(query, (node) => {
 The default `compact` layout keeps statements short and separates them with `;\n`.
 Use `{ layout: 'pretty' }` with `formatPostgres`, `formatPostgresQuery`, or
 `formatPostgresExpr` to break at clauses and indent nested queries and DDL lists.
+Pretty mode aligns column names, types, and clauses in `CREATE TABLE` and uses
+operator precedence to omit redundant parentheses. It keeps parentheses where
+required, such as a CHECK constraint's delimiters or a grouped right operand.
+`CREATE INDEX` keeps the key list and clauses inline, even in pretty mode.
 Set `indent` to a string of spaces or tabs (default: two spaces). Script and
 query formatters accept `trailingSemicolon: true`; expressions never get a
-terminator. Layout does not change identifier quoting or re-indent function bodies,
-multiline strings, or other literal content. There is no line-width override.
+terminator. Neither layout re-indents function bodies, multiline strings, or
+other literal content. There is no line-width override.
+
+Both layouts now default to `quoteIdentifiers: 'minimal'`: ordinary lowercase
+names such as `subject_id`, `text`, and `jsonb` are emitted unquoted. Names that
+need quoting to preserve their case, boundaries, or meaning stay quoted.
+Set `quoteIdentifiers: 'always'` for the former all-quoted spelling. The exported
+`quotePostgresIdent` helper still always quotes its input.
 
 Consecutive subscripts keep their dimension list: `a[1][2]` is different from
 `(a[1])[2]`. When constructing an AST by hand, set `groupedBase: true` on the

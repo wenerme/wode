@@ -107,8 +107,8 @@ test('keeps a GROUP BY list distinct from an explicit row constructor', () => {
 	const row = parsePostgresQuery('SELECT count(*) FROM t GROUP BY ROW(a,b)');
 	expect(list).toMatchObject({ groupBy: [{ type: 'Row', implicit: true }] });
 	expect(row).not.toEqual(list);
-	expect(formatPostgresQuery(list)).toContain('GROUP BY ("a", "b")');
-	expect(formatPostgresQuery(row)).toContain('GROUP BY ROW("a", "b")');
+	expect(formatPostgresQuery(list)).toContain('GROUP BY (a, b)');
+	expect(formatPostgresQuery(row)).toContain('GROUP BY ROW(a, b)');
 });
 
 test('models extract and collation inside expressions used by schema constraints', () => {

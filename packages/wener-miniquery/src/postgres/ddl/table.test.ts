@@ -136,6 +136,28 @@ describe('PostgreSQL table DDL', () => {
 		});
 	});
 
+	it.each([
+		['candidate_tid_eid_uq', ['tid', 'eid'], 'eid'],
+		['candidate_tid_cid_rid_uq', ['tid', 'cid', 'rid'], 'cid'],
+	])('keeps pretty partial index %s on one line, with only necessary quotes', (name, keys, column) => {
+		const quotedKeys = keys.map((key) => `"${key}"`).join(',\n');
+		const statements = parsePostgres(`CREATE UNIQUE INDEX IF NOT EXISTS "${name}" ON "candidate" (
+			${quotedKeys}
+		) NULLS NOT DISTINCT
+		WHERE ("${column}" IS NOT NULL);`);
+		const pretty = { layout: 'pretty', trailingSemicolon: true } as const;
+		const minimal = formatPostgres(statements, pretty);
+		const always = formatPostgres(statements, { ...pretty, quoteIdentifiers: 'always' });
+		expect(minimal).toBe(
+			`CREATE UNIQUE INDEX IF NOT EXISTS ${name} ON candidate (${keys.join(', ')}) NULLS NOT DISTINCT WHERE ${column} IS NOT NULL;`,
+		);
+		expect(always).toBe(
+			`CREATE UNIQUE INDEX IF NOT EXISTS "${name}" ON "candidate" (${keys.map((key) => `"${key}"`).join(', ')}) NULLS NOT DISTINCT WHERE "${column}" IS NOT NULL;`,
+		);
+		expect(parsePostgres(minimal)).toEqual(statements);
+		expect(parsePostgres(always)).toEqual(statements);
+	});
+
 	it('preserves ALTER TABLE action order and typed USING expressions', () => {
 		const [stmt] = roundTrip(`ALTER TABLE IF EXISTS ONLY (warehouse.shelf)
 			ADD COLUMN IF NOT EXISTS marker TEXT DEFAULT 'new',
@@ -166,6 +188,85 @@ describe('PostgreSQL table DDL', () => {
 			query: { type: 'Select' },
 			withData: false,
 		});
+	});
+
+	it('aligns column types and constraints only in a pretty CREATE TABLE definition', () => {
+		const sql = `CREATE TABLE warehouse.stock (
+			id INT NOT NULL, amount NUMERIC(8, 2) DEFAULT (0), spare INT,
+			"line
+break" INT NOT NULL, code "domain
+type" NOT NULL,
+			CONSTRAINT stock_pk PRIMARY KEY (id), LIKE warehouse.base INCLUDING DEFAULTS
+		)`;
+		const statements = parsePostgres(sql);
+		const formatted = formatPostgres(statements, { layout: 'pretty' });
+		expect(formatted).toBe(`CREATE TABLE warehouse.stock (
+  id     INT           NOT NULL,
+  amount NUMERIC(8, 2) DEFAULT 0,
+  spare  INT,
+  "line
+break" INT NOT NULL,
+  code "domain
+type" NOT NULL,
+  CONSTRAINT stock_pk PRIMARY KEY (id),
+  LIKE warehouse.base INCLUDING DEFAULTS
+)`);
+		expect(parsePostgres(formatted)).toEqual(statements);
+	});
+
+	it('omits only the redundant DEFAULT grouping in pretty layout', () => {
+		const statements = parsePostgres(`CREATE TABLE stock (
+			a INT DEFAULT (CURRENT_TIMESTAMP),
+			b INT DEFAULT (lower('NEW')),
+			c INT DEFAULT (CAST(1 AS INT)),
+			d INT DEFAULT ('x' COLLATE "C"),
+			e INT DEFAULT (1 + 2),
+			f INT GENERATED ALWAYS AS (1 + 2) STORED,
+			CHECK (e > 0)
+		)`);
+		const formatted = formatPostgres(statements, { layout: 'pretty' });
+		expect(formatted).toBe(`CREATE TABLE stock (
+  a INT DEFAULT CURRENT_TIMESTAMP,
+  b INT DEFAULT lower('NEW'),
+  c INT DEFAULT CAST(1 AS INT),
+  d INT DEFAULT ('x' COLLATE "C"),
+  e INT DEFAULT (1 + 2),
+  f INT GENERATED ALWAYS AS (1 + 2) STORED,
+  CHECK (e > 0)
+)`);
+		expect(parsePostgres(formatted)).toEqual(statements);
+	});
+
+	it('keeps compact DEFAULT parentheses and does not align ALTER TABLE additions', () => {
+		const statements = parsePostgres(`ALTER TABLE stock
+			ADD COLUMN id INT DEFAULT 0, ADD COLUMN quantity BIGINT NOT NULL, ALTER COLUMN quantity SET DEFAULT 1`);
+		const compact = formatPostgres(statements);
+		const pretty = formatPostgres(statements, { layout: 'pretty' });
+		expect(compact).toBe(
+			'ALTER TABLE stock ADD COLUMN id INT DEFAULT (0), ADD COLUMN quantity BIGINT NOT NULL, ALTER COLUMN quantity SET DEFAULT (1)',
+		);
+		expect(pretty).toBe(`ALTER TABLE stock
+  ADD COLUMN id INT DEFAULT 0,
+  ADD COLUMN quantity BIGINT NOT NULL,
+  ALTER COLUMN quantity SET DEFAULT 1`);
+		expect(parsePostgres(compact)).toEqual(statements);
+		expect(parsePostgres(pretty)).toEqual(statements);
+	});
+
+	it('quotes actual names according to the option but preserves relation option value kinds', () => {
+		const statements = parsePostgres(`CREATE INDEX ix ON public."Stock" USING btree
+			("select" COLLATE "C" public.ops (mode = "fast", flag = enabled), (qty + 1))
+			INCLUDE (qty) WITH (fillfactor = 85) TABLESPACE heap`);
+		const pretty = formatPostgres(statements, { layout: 'pretty' });
+		const always = formatPostgres(statements, { quoteIdentifiers: 'always' });
+		expect(pretty).toBe(
+			'CREATE INDEX ix ON public."Stock" USING btree ("select" COLLATE "C" public.ops (mode = "fast", flag = enabled), (qty + 1)) INCLUDE (qty) WITH (fillfactor = 85) TABLESPACE heap',
+		);
+		expect(always).toBe(
+			'CREATE INDEX "ix" ON "public"."Stock" USING "btree" ("select" COLLATE "C" "public"."ops" ("mode" = "fast", "flag" = enabled), (("qty" + 1))) INCLUDE ("qty") WITH ("fillfactor" = 85) TABLESPACE "heap"',
+		);
+		expect(parsePostgres(pretty)).toEqual(statements);
+		expect(parsePostgres(always)).toEqual(statements);
 	});
 
 	it.each([

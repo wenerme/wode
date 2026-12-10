@@ -1,7 +1,6 @@
 import { definitionCount, describeColumns } from '../../schema/description';
 import type { SchemaNamespace } from '../../schema/types';
-import { formatPostgresExpr, formatPostgresType } from '../formatDataStatement';
-import { formatPostgresName } from '../formatQuery';
+import { quotedCompactPostgresDataFormatter } from '../formatDataStatement';
 import type { PostgresDdlStatement } from '../types';
 import type {
 	DescribePostgresSchemaOptions,
@@ -13,6 +12,8 @@ import { collectTemporaryRelationNames, own, resolveRelationName } from './names
 import { collectRelationChanges } from './relationChanges';
 import { resolvePostgresSchema } from './resolve';
 import type { PostgresSchema, PostgresSchemaComment, PostgresSchemaNamespace } from './types';
+
+const { formatPostgresExpr, formatPostgresName, formatPostgresType } = quotedCompactPostgresDataFormatter;
 
 type Relation = Extract<PostgresSchemaObjectDescription, { type: 'table' | 'view' }>;
 type Index = Extract<PostgresSchemaObjectDescription, { type: 'index' }>;

@@ -1,5 +1,5 @@
-import { compactPostgresDataFormatter, formatPostgresType, type PostgresDataFormatter } from '../formatDataStatement';
-import { formatPostgresName, quotePostgresIdent } from '../formatQuery';
+import { compactPostgresDataFormatter, type PostgresDataFormatter } from '../formatDataStatement';
+import { quotePostgresIdent } from '../formatIdentifiers';
 import type { PostgresExpr, PostgresLocation, PostgresName, PostgresQuery, PostgresTypeName } from '../types';
 
 type Located = { loc?: PostgresLocation };
@@ -162,10 +162,13 @@ function formatNumber(value: string, pattern = numberPattern): string {
 	return value;
 }
 
-function formatValue({ kind, value }: ObjectValue | Role | SessionAuthorization): string {
+function formatValue(
+	{ kind, value }: ObjectValue | Role | SessionAuthorization,
+	ident: PostgresDataFormatter['formatPostgresIdent'],
+): string {
 	switch (kind) {
 		case 'identifier':
-			return quotePostgresIdent(value);
+			return ident(value);
 		case 'string':
 			return formatString(value);
 		case 'number':
@@ -180,51 +183,55 @@ function formatList<T>(items: readonly T[], format: (item: T) => string, separat
 	return items.map(format).join(separator);
 }
 
-function formatSetting(setting: FunctionSetting): string {
-	const name = formatPostgresName(setting.name);
+function formatSetting(setting: FunctionSetting, context: PostgresDataFormatter): string {
+	// A bare name in SET can be read as LOCAL/SESSION scope, not a setting name.
+	const [first] = setting.name;
+	const name =
+		setting.name.length === 1 && (first === 'local' || first === 'session')
+			? quotePostgresIdent(first)
+			: context.formatPostgresName(setting.name);
 	if (setting.kind === 'fromCurrent') return `${name} FROM CURRENT`;
-	return `${name} TO ${setting.value === 'DEFAULT' ? 'DEFAULT' : formatList(setting.value, formatValue)}`;
+	return `${name} TO ${setting.value === 'DEFAULT' ? 'DEFAULT' : formatList(setting.value, (v) => formatValue(v, context.formatPostgresIdent))}`;
 }
 
-function formatFunctionType(dataType: FunctionType): string {
+function formatFunctionType(dataType: FunctionType, context: PostgresDataFormatter): string {
 	return dataType.type === 'FunctionColumnType'
-		? `${formatPostgresName(dataType.column)}%TYPE`
-		: formatPostgresType(dataType);
+		? `${context.formatPostgresName(dataType.column)}%TYPE`
+		: context.formatPostgresType(dataType);
 }
-
-type FormatExpr = PostgresDataFormatter['formatPostgresExpr'];
 
 function formatParameter(
 	{ mode, name, dataType, default: value }: PostgresFunctionParameter,
-	formatPostgresExpr: FormatExpr,
+	context: PostgresDataFormatter,
 ): string {
 	return [
 		mode,
-		name === undefined ? undefined : quotePostgresIdent(name),
-		formatFunctionType(dataType),
-		value && `DEFAULT ${formatPostgresExpr(value)}`,
+		name === undefined ? undefined : context.formatPostgresIdent(name),
+		formatFunctionType(dataType, context),
+		value && `DEFAULT ${context.formatPostgresExpr(value)}`,
 	]
 		.filter(Boolean)
 		.join(' ');
 }
 
-function formatFunctionTarget({ name, parameters }: FunctionTarget, formatPostgresExpr: FormatExpr): string {
-	const target = formatPostgresName(name);
+function formatFunctionTarget({ name, parameters }: FunctionTarget, context: PostgresDataFormatter): string {
+	const target = context.formatPostgresName(name);
 	if (parameters === undefined) return target;
-	return `${target}(${parameters.map((parameter) => formatParameter(parameter, formatPostgresExpr)).join(', ')})`;
+	return `${target}(${parameters.map((parameter) => formatParameter(parameter, context)).join(', ')})`;
 }
 
-function formatFunctionReturn(returns: FunctionReturn): string {
-	if (returns.kind === 'type') return `${returns.setOf ? 'SETOF ' : ''}${formatFunctionType(returns.dataType)}`;
-	return `TABLE (${formatList(returns.columns, ({ name, dataType }) => `${quotePostgresIdent(name)} ${formatFunctionType(dataType)}`)})`;
+function formatFunctionReturn(returns: FunctionReturn, context: PostgresDataFormatter): string {
+	if (returns.kind === 'type')
+		return `${returns.setOf ? 'SETOF ' : ''}${formatFunctionType(returns.dataType, context)}`;
+	return `TABLE (${formatList(returns.columns, ({ name, dataType }) => `${context.formatPostgresIdent(name)} ${formatFunctionType(dataType, context)}`)})`;
 }
 
-function formatFunctionAttribute(attribute: FunctionAttribute): string {
+function formatFunctionAttribute(attribute: FunctionAttribute, context: PostgresDataFormatter): string {
 	switch (attribute.kind) {
 		case 'language':
 			return `LANGUAGE ${formatString(attribute.name)}`;
 		case 'transform':
-			return `TRANSFORM ${formatList(attribute.types, (type) => `FOR TYPE ${formatPostgresType(type)}`)}`;
+			return `TRANSFORM ${formatList(attribute.types, (type) => `FOR TYPE ${context.formatPostgresType(type)}`)}`;
 		case 'window':
 			return 'WINDOW';
 		case 'volatility':
@@ -241,17 +248,17 @@ function formatFunctionAttribute(attribute: FunctionAttribute): string {
 		case 'rows':
 			return `${attribute.kind.toUpperCase()} ${formatNumber(attribute.value)}`;
 		case 'support':
-			return `SUPPORT ${formatPostgresName(attribute.name)}`;
+			return `SUPPORT ${context.formatPostgresName(attribute.name)}`;
 		case 'set':
-			return `SET ${formatSetting(attribute.setting)}`;
+			return `SET ${formatSetting(attribute.setting, context)}`;
 	}
 }
 
-function formatSequenceOption(option: SequenceOption): string {
+function formatSequenceOption(option: SequenceOption, context: PostgresDataFormatter): string {
 	const integer = (value: string) => formatNumber(value, /^[+-]?\d+$/);
 	switch (option.kind) {
 		case 'as':
-			return `AS ${formatPostgresType(option.dataType)}`;
+			return `AS ${context.formatPostgresType(option.dataType)}`;
 		case 'increment':
 			return `INCREMENT BY ${integer(option.value)}`;
 		case 'start':
@@ -266,14 +273,14 @@ function formatSequenceOption(option: SequenceOption): string {
 		case 'cycle':
 			return option.value ? 'CYCLE' : 'NO CYCLE';
 		case 'ownedBy':
-			return `OWNED BY ${option.column === null ? 'NONE' : formatPostgresName(option.column)}`;
+			return `OWNED BY ${option.column === null ? 'NONE' : context.formatPostgresName(option.column)}`;
 	}
 }
 
-function formatExtensionOption(option: ExtensionOption): string {
+function formatExtensionOption(option: ExtensionOption, context: PostgresDataFormatter): string {
 	switch (option.kind) {
 		case 'schema':
-			return `SCHEMA ${quotePostgresIdent(option.name)}`;
+			return `SCHEMA ${context.formatPostgresIdent(option.name)}`;
 		case 'version':
 			return `VERSION ${formatString(option.value)}`;
 		case 'cascade':
@@ -281,18 +288,25 @@ function formatExtensionOption(option: ExtensionOption): string {
 	}
 }
 
-function formatCommentTarget(target: CommentTarget, formatPostgresExpr: FormatExpr): string {
-	if (target.kind === 'FUNCTION') return `FUNCTION ${formatFunctionTarget(target, formatPostgresExpr)}`;
+function formatCommentTarget(target: CommentTarget, context: PostgresDataFormatter): string {
+	if (target.kind === 'FUNCTION') return `FUNCTION ${formatFunctionTarget(target, context)}`;
 	if ('table' in target)
-		return `${target.kind} ${quotePostgresIdent(target.name)} ON ${formatPostgresName(target.table)}`;
-	return `${target.kind} ${formatPostgresName(target.name)}`;
+		return `${target.kind} ${context.formatPostgresIdent(target.name)} ON ${context.formatPostgresName(target.table)}`;
+	return `${target.kind} ${context.formatPostgresName(target.name)}`;
 }
 
 /** Format a PostgreSQL object DDL statement without adding the script delimiter. */
 export function formatPostgresObjectDdl(
 	stmt: PostgresObjectDdl,
-	{ layout, formatPostgresExpr, formatPostgresQuery }: PostgresDataFormatter = compactPostgresDataFormatter,
+	context: PostgresDataFormatter = compactPostgresDataFormatter,
 ): string {
+	const {
+		layout,
+		formatPostgresExpr,
+		formatPostgresQuery,
+		formatPostgresIdent: ident,
+		formatPostgresName: name,
+	} = context;
 	switch (stmt.type) {
 		case 'Transaction':
 			if (stmt.chain !== undefined && stmt.command !== 'COMMIT' && stmt.command !== 'ROLLBACK') {
@@ -303,25 +317,35 @@ export function formatPostgresObjectDdl(
 			if (!stmt.tables.length || !stmt.grantees.length || !stmt.privileges.length)
 				throw new Error('GRANT requires privileges, tables and grantees');
 			const privileges = stmt.privileges === 'ALL' ? 'ALL PRIVILEGES' : stmt.privileges.join(', ');
-			const grantees = stmt.grantees.map(({ kind, value }) => (kind === 'keyword' ? value : quotePostgresIdent(value)));
-			return `GRANT ${privileges} ON TABLE ${stmt.tables.map(formatPostgresName).join(', ')} TO ${grantees.join(', ')}${stmt.grantOption ? ' WITH GRANT OPTION' : ''}`;
+			const grantees = stmt.grantees.map(({ kind, value }) => {
+				if (kind === 'keyword') return value;
+				return value === 'public' ? quotePostgresIdent(value) : ident(value);
+			});
+			return `GRANT ${privileges} ON TABLE ${stmt.tables.map(name).join(', ')} TO ${grantees.join(', ')}${stmt.grantOption ? ' WITH GRANT OPTION' : ''}`;
 		}
 		case 'CreateFunction': {
-			let sql = `CREATE ${stmt.replace ? 'OR REPLACE ' : ''}FUNCTION ${formatFunctionTarget(stmt, formatPostgresExpr)}`;
-			if (stmt.returns) sql += `${layout.line()}RETURNS ${formatFunctionReturn(stmt.returns)}`;
-			for (const attribute of stmt.attributes) sql += `${layout.line()}${formatFunctionAttribute(attribute)}`;
-			return `${sql}${layout.line()}AS ${stmt.symbol === undefined ? formatBody(stmt.body) : `${formatString(stmt.body)}, ${formatString(stmt.symbol)}`}`;
+			const head = `CREATE ${stmt.replace ? 'OR REPLACE ' : ''}FUNCTION ${formatFunctionTarget(stmt, context)}`;
+			const clauses = layout.nested(() => {
+				let sql = stmt.returns ? `${layout.line()}RETURNS ${formatFunctionReturn(stmt.returns, context)}` : '';
+				for (const attribute of stmt.attributes) {
+					sql += `${layout.line()}${formatFunctionAttribute(attribute, context)}`;
+				}
+				return sql;
+			});
+			return `${head}${clauses}${layout.line()}AS ${stmt.symbol === undefined ? formatBody(stmt.body) : `${formatString(stmt.body)}, ${formatString(stmt.symbol)}`}`;
 		}
 		case 'CreateExtension': {
-			const target = quotePostgresIdent(stmt.name);
-			const options = stmt.options.length ? ` WITH ${stmt.options.map(formatExtensionOption).join(' ')}` : '';
+			const target = ident(stmt.name);
+			const options = stmt.options.length
+				? ` WITH ${stmt.options.map((option) => formatExtensionOption(option, context)).join(' ')}`
+				: '';
 			return `CREATE EXTENSION ${stmt.ifNotExists ? 'IF NOT EXISTS ' : ''}${target}${options}`;
 		}
 		case 'CreateView': {
-			let sql = `CREATE ${stmt.replace ? 'OR REPLACE ' : ''}${stmt.temporary ? 'TEMPORARY ' : ''}${stmt.recursive ? 'RECURSIVE ' : ''}VIEW ${formatPostgresName(stmt.name)}`;
-			if (stmt.columns) sql += ` (${formatList(stmt.columns, quotePostgresIdent)})`;
+			let sql = `CREATE ${stmt.replace ? 'OR REPLACE ' : ''}${stmt.temporary ? 'TEMPORARY ' : ''}${stmt.recursive ? 'RECURSIVE ' : ''}VIEW ${name(stmt.name)}`;
+			if (stmt.columns) sql += ` (${formatList(stmt.columns, ident)})`;
 			if (stmt.options) {
-				sql += ` WITH (${formatList(stmt.options, ({ name, value }) => quotePostgresIdent(name) + (value ? ` = ${formatValue(value)}` : ''))})`;
+				sql += ` WITH (${formatList(stmt.options, ({ name, value }) => ident(name) + (value ? ` = ${formatValue(value, ident)}` : ''))})`;
 			}
 			sql += ` AS${layout.line()}${formatPostgresQuery(stmt.query)}`;
 			return sql + (stmt.checkOption ? `${layout.line()}WITH ${stmt.checkOption} CHECK OPTION` : '');
@@ -331,35 +355,38 @@ export function formatPostgresObjectDdl(
 				stmt.events,
 				(event) => {
 					if (event.kind !== 'UPDATE' || !event.columns) return event.kind;
-					return `UPDATE OF ${formatList(event.columns, quotePostgresIdent)}`;
+					return `UPDATE OF ${formatList(event.columns, ident)}`;
 				},
 				' OR ',
 			);
-			let sql = `CREATE ${stmt.replace ? 'OR REPLACE ' : ''}TRIGGER ${quotePostgresIdent(stmt.name)} ${stmt.timing} ${events} ON ${formatPostgresName(stmt.table)}`;
+			let sql = `CREATE ${stmt.replace ? 'OR REPLACE ' : ''}TRIGGER ${ident(stmt.name)} ${stmt.timing} ${events} ON ${name(stmt.table)}`;
 			if (stmt.referencing)
-				sql += ` REFERENCING ${formatList(stmt.referencing, ({ kind, name }) => `${kind} TABLE AS ${quotePostgresIdent(name)}`, ' ')}`;
+				sql += ` REFERENCING ${formatList(stmt.referencing, ({ kind, name }) => `${kind} TABLE AS ${ident(name)}`, ' ')}`;
 			if (stmt.each) sql += ` FOR EACH ${stmt.each}`;
 			if (stmt.when) sql += ` WHEN (${formatPostgresExpr(stmt.when)})`;
-			return `${sql} EXECUTE FUNCTION ${formatPostgresName(stmt.function)}(${stmt.args.map(formatValue).join(', ')})`;
+			return `${sql} EXECUTE FUNCTION ${name(stmt.function)}(${stmt.args.map((arg) => formatValue(arg, ident)).join(', ')})`;
 		}
 		case 'CreateSequence': {
-			const sql = `CREATE ${stmt.persistence ? `${stmt.persistence} ` : ''}SEQUENCE ${stmt.ifNotExists ? 'IF NOT EXISTS ' : ''}${formatPostgresName(stmt.name)}`;
-			return sql + (stmt.options.length ? ` ${stmt.options.map(formatSequenceOption).join(' ')}` : '');
+			const sql = `CREATE ${stmt.persistence ? `${stmt.persistence} ` : ''}SEQUENCE ${stmt.ifNotExists ? 'IF NOT EXISTS ' : ''}${name(stmt.name)}`;
+			return (
+				sql +
+				(stmt.options.length ? ` ${stmt.options.map((option) => formatSequenceOption(option, context)).join(' ')}` : '')
+			);
 		}
 		case 'CreateSchema': {
 			if (stmt.name === undefined && !stmt.authorization) throw new Error('Expected PostgreSQL schema name or owner');
-			const name = stmt.name === undefined ? '' : ` ${quotePostgresIdent(stmt.name)}`;
-			return `CREATE SCHEMA${stmt.ifNotExists ? ' IF NOT EXISTS' : ''}${name}${stmt.authorization ? ` AUTHORIZATION ${formatValue(stmt.authorization)}` : ''}`;
+			const schema = stmt.name === undefined ? '' : ` ${ident(stmt.name)}`;
+			return `CREATE SCHEMA${stmt.ifNotExists ? ' IF NOT EXISTS' : ''}${schema}${stmt.authorization ? ` AUTHORIZATION ${formatValue(stmt.authorization, ident)}` : ''}`;
 		}
 		case 'CreateEnum':
-			return `CREATE TYPE ${formatPostgresName(stmt.name)} AS ENUM (${stmt.values.map(formatString).join(', ')})`;
+			return `CREATE TYPE ${name(stmt.name)} AS ENUM (${stmt.values.map(formatString).join(', ')})`;
 		case 'Comment':
-			return `COMMENT ON ${formatCommentTarget(stmt.target, formatPostgresExpr)} IS ${stmt.value === null ? 'NULL' : formatString(stmt.value)}`;
+			return `COMMENT ON ${formatCommentTarget(stmt.target, context)} IS ${stmt.value === null ? 'NULL' : formatString(stmt.value)}`;
 		case 'Drop': {
 			const names =
 				stmt.kind === 'FUNCTION'
-					? formatList(stmt.targets, (target) => formatFunctionTarget(target, formatPostgresExpr))
-					: formatList(stmt.names, formatPostgresName);
+					? formatList(stmt.targets, (target) => formatFunctionTarget(target, context))
+					: formatList(stmt.names, name);
 			const concurrently = stmt.kind === 'INDEX' && stmt.concurrently ? ' CONCURRENTLY' : '';
 			return `DROP ${stmt.kind}${concurrently}${stmt.ifExists ? ' IF EXISTS' : ''} ${names}${stmt.behavior ? ` ${stmt.behavior}` : ''}`;
 		}
@@ -367,7 +394,7 @@ export function formatPostgresObjectDdl(
 			return `DO ${stmt.language === undefined ? '' : `LANGUAGE ${formatString(stmt.language)} `}${formatBody(stmt.body)}`;
 		case 'Set': {
 			const { setting, scope } = stmt;
-			return `SET ${scope ? `${scope} ` : ''}${setting.kind === 'authorization' ? `SESSION AUTHORIZATION ${formatValue(setting.value)}` : formatSetting(setting)}`;
+			return `SET ${scope ? `${scope} ` : ''}${setting.kind === 'authorization' ? `SESSION AUTHORIZATION ${formatValue(setting.value, ident)}` : formatSetting(setting, context)}`;
 		}
 	}
 }

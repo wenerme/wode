@@ -3,8 +3,9 @@ import {
 	createPostgresLayout,
 	type PostgresFormatOptions,
 	type PostgresLayout,
+	quotedCompactPostgresLayout,
 } from './formatLayout';
-import { createPostgresQueryFormatter, formatPostgresName, quotePostgresIdent } from './formatQuery';
+import { createPostgresQueryFormatter } from './formatQuery';
 import type {
 	PostgresAssignment,
 	PostgresDataStatement,
@@ -18,7 +19,7 @@ import type {
 
 export function createPostgresDataFormatter(layout: PostgresLayout) {
 	const formatter = createPostgresQueryFormatter(formatDataStatement, layout);
-	const { formatPostgresExpr, formatPostgresQuery } = formatter;
+	const { formatPostgresExpr, formatPostgresIdent, formatPostgresName, formatPostgresQuery } = formatter;
 
 	function formatDataStatement(statement: PostgresDataStatement): string {
 		switch (statement.type) {
@@ -75,7 +76,7 @@ export function createPostgresDataFormatter(layout: PostgresLayout) {
 		return layout.list(
 			assignments,
 			({ column, value }) =>
-				`${quotePostgresIdent(column)} = ${value === 'DEFAULT' ? value : formatPostgresExpr(value)}`,
+				`${formatPostgresIdent(column)} = ${value === 'DEFAULT' ? value : formatPostgresExpr(value)}`,
 		);
 	}
 
@@ -95,7 +96,7 @@ export function createPostgresDataFormatter(layout: PostgresLayout) {
 		if (target) {
 			sql +=
 				'constraint' in target
-					? ` ON CONSTRAINT ${quotePostgresIdent(target.constraint)}`
+					? ` ON CONSTRAINT ${formatPostgresIdent(target.constraint)}`
 					: ` ${formatColumns(target.columns)}${formatWhere(target.where, ' ')}`;
 		}
 		if (conflict.action === 'NOTHING') return `${sql} DO NOTHING`;
@@ -115,35 +116,37 @@ export function createPostgresDataFormatter(layout: PostgresLayout) {
 		return `${sql} DO UPDATE SET${formatAssignments(conflict.assignments)}${formatWhere(conflict.where)}`;
 	}
 
+	function formatTable({ name, alias }: PostgresRelation): string {
+		if (alias?.columns) throw new Error('PostgreSQL write target aliases cannot contain column lists');
+		return formatPostgresName(name) + (alias ? ` AS ${formatPostgresIdent(alias.name)}` : '');
+	}
+
+	function formatColumns(columns: readonly string[]): string {
+		if (!columns.length) throw new Error('Expected at least one PostgreSQL column name');
+		return `(${columns.map(formatPostgresIdent).join(', ')})`;
+	}
+
 	return { ...formatter, layout, formatDataStatement };
 }
 
 export type PostgresDataFormatter = ReturnType<typeof createPostgresDataFormatter>;
 export const compactPostgresDataFormatter = /* @__PURE__ */ createPostgresDataFormatter(compactPostgresLayout);
-export const formatPostgresType = compactPostgresDataFormatter.formatPostgresType;
+export const quotedCompactPostgresDataFormatter =
+	/* @__PURE__ */ createPostgresDataFormatter(quotedCompactPostgresLayout);
 
-function formatterFor(options?: PostgresFormatOptions): PostgresDataFormatter {
+export function postgresDataFormatterFor(options?: PostgresFormatOptions): PostgresDataFormatter {
 	const layout = createPostgresLayout(options);
-	return layout.pretty ? createPostgresDataFormatter(layout) : compactPostgresDataFormatter;
+	if (layout.pretty) return createPostgresDataFormatter(layout);
+	return layout.quoteIdentifiers === 'always' ? quotedCompactPostgresDataFormatter : compactPostgresDataFormatter;
 }
 
 export function formatPostgresExpr(
 	expr: PostgresExpr,
-	options?: Pick<PostgresFormatOptions, 'layout' | 'indent'>,
+	options?: Omit<PostgresFormatOptions, 'trailingSemicolon'>,
 ): string {
-	return formatterFor(options).formatPostgresExpr(expr);
+	return postgresDataFormatterFor(options).formatPostgresExpr(expr);
 }
 
 export function formatPostgresQuery(query: PostgresQuery, options?: PostgresFormatOptions): string {
-	return formatterFor(options).formatPostgresQuery(query) + (options?.trailingSemicolon ? ';' : '');
-}
-
-function formatTable({ name, alias }: PostgresRelation): string {
-	if (alias?.columns) throw new Error('PostgreSQL write target aliases cannot contain column lists');
-	return formatPostgresName(name) + (alias ? ` AS ${quotePostgresIdent(alias.name)}` : '');
-}
-
-function formatColumns(columns: readonly string[]): string {
-	if (!columns.length) throw new Error('Expected at least one PostgreSQL column name');
-	return `(${columns.map(quotePostgresIdent).join(', ')})`;
+	return postgresDataFormatterFor(options).formatPostgresQuery(query) + (options?.trailingSemicolon ? ';' : '');
 }

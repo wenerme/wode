@@ -1,11 +1,7 @@
 import { formatPostgresObjectDdl } from './ddl/object';
 import { formatPostgresTableDdl } from './ddl/table';
-import {
-	compactPostgresDataFormatter,
-	createPostgresDataFormatter,
-	type PostgresDataFormatter,
-} from './formatDataStatement';
-import { createPostgresLayout, type PostgresFormatOptions } from './formatLayout';
+import { type PostgresDataFormatter, postgresDataFormatterFor } from './formatDataStatement';
+import type { PostgresFormatOptions } from './formatLayout';
 import type { PostgresStatement } from './types';
 
 function formatStatement(statement: PostgresStatement, context: PostgresDataFormatter): string {
@@ -32,11 +28,10 @@ export function formatPostgres(
 	statement: PostgresStatement | readonly PostgresStatement[],
 	options?: PostgresFormatOptions,
 ): string {
-	const layout = createPostgresLayout(options);
-	const context = layout.pretty ? createPostgresDataFormatter(layout) : compactPostgresDataFormatter;
+	const context = postgresDataFormatterFor(options);
 	const sql =
 		'type' in statement
 			? formatStatement(statement, context)
-			: statement.map((item) => formatStatement(item, context)).join(layout.pretty ? ';\n\n' : ';\n');
+			: statement.map((item) => formatStatement(item, context)).join(context.layout.pretty ? ';\n\n' : ';\n');
 	return sql && options?.trailingSemicolon ? `${sql};` : sql;
 }

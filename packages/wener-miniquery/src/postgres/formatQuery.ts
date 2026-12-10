@@ -1,3 +1,4 @@
+import { formatBarePostgresIdent, formatQualifiedPostgresName, quotePostgresIdent } from './formatIdentifiers';
 import { compactPostgresLayout, type PostgresLayout } from './formatLayout';
 import type {
 	PostgresAlias,
@@ -13,16 +14,7 @@ import type {
 	PostgresWith,
 } from './types';
 
-/** Quote a single PostgreSQL identifier component without changing its case. */
-export function quotePostgresIdent(name: string): string {
-	if (!name || name.includes('\0')) throw new Error('Invalid PostgreSQL identifier');
-	return `"${name.replaceAll('"', '""')}"`;
-}
-
-export function formatPostgresName(name: PostgresName): string {
-	if (!name.length || name.length > 4) throw new Error('Invalid PostgreSQL qualified name');
-	return name.map(quotePostgresIdent).join('.');
-}
+export { quotePostgresIdent } from './formatIdentifiers';
 
 const numberToken = /^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
 const builtinTypes: ReadonlySet<PostgresBuiltinType> = new Set([
@@ -48,9 +40,47 @@ function requireItems(items: readonly unknown[], description: string): void {
 	if (!items.length) throw new Error(`Expected at least one PostgreSQL ${description}`);
 }
 
-function formatNames(names: readonly string[]): string {
-	requireItems(names, 'column name');
-	return `(${names.map(quotePostgresIdent).join(', ')})`;
+// Match the expression layers in grammar/expressions.peggy. A larger level binds more tightly.
+const precedence = {
+	or: 1,
+	and: 2,
+	not: 3,
+	is: 4,
+	comparison: 5,
+	predicate: 6,
+	operator: 7,
+	sum: 8,
+	product: 9,
+	power: 10,
+	collate: 11,
+	sign: 12,
+} as const;
+
+function binaryPrecedence(operator: string): number {
+	switch (operator) {
+		case 'OR':
+			return precedence.or;
+		case 'AND':
+			return precedence.and;
+		case '=':
+		case '<>':
+		case '<':
+		case '<=':
+		case '>':
+		case '>=':
+			return precedence.comparison;
+		case '+':
+		case '-':
+			return precedence.sum;
+		case '*':
+		case '/':
+		case '%':
+			return precedence.product;
+		case '^':
+			return precedence.power;
+		default:
+			return precedence.operator;
+	}
 }
 
 /** Let the full entry supply write CTE formatting without importing it from the query entry. */
@@ -58,6 +88,14 @@ export function createPostgresQueryFormatter(
 	formatCteStatement?: (statement: PostgresDataStatement) => string,
 	layout: PostgresLayout = compactPostgresLayout,
 ) {
+	const formatPostgresIdent = layout.quoteIdentifiers === 'always' ? quotePostgresIdent : formatBarePostgresIdent;
+	const formatPostgresName = (name: PostgresName) => formatQualifiedPostgresName(name, formatPostgresIdent);
+
+	function formatNames(names: readonly string[]): string {
+		requireItems(names, 'column name');
+		return `(${names.map(formatPostgresIdent).join(', ')})`;
+	}
+
 	function formatQueryCte(statement: PostgresDataStatement): string {
 		if (statement.type === 'Insert' || statement.type === 'Update' || statement.type === 'Delete') {
 			throw new Error('The PostgreSQL query entry cannot format a data-modifying CTE');
@@ -108,9 +146,15 @@ export function createPostgresQueryFormatter(
 		return values.map(formatPostgresExpr).join(', ');
 	}
 
-	/** Format a PostgreSQL expression. Parentheses preserve the tree regardless of operator precedence. */
 	function formatPostgresExpr(expr: PostgresExpr): string {
+		return formatExpr(expr, 0);
+	}
+
+	function formatExpr(expr: PostgresExpr, minimum: number, restricted = false): string {
 		const f = formatPostgresExpr;
+		const child = (expr: PostgresExpr, minimum: number) => formatExpr(expr, minimum, restricted);
+		const group = (level: number, sql: string, required = false) =>
+			!layout.pretty || level < minimum || required ? `(${sql})` : sql;
 		switch (expr.type) {
 			case 'Literal':
 				switch (expr.kind) {
@@ -133,8 +177,10 @@ export function createPostgresQueryFormatter(
 				return `$${expr.index}`;
 			case 'Column':
 				return formatPostgresName(expr.name);
-			case 'Unary':
-				return `(${expr.operator} ${f(expr.expr)})`;
+			case 'Unary': {
+				const level = expr.operator === 'NOT' ? precedence.not : precedence.sign;
+				return group(level, `${expr.operator} ${child(expr.expr, level)}`);
+			}
 			case 'Binary': {
 				const { operator } = expr;
 				if (operator !== 'AND' && operator !== 'OR') {
@@ -149,28 +195,53 @@ export function createPostgresQueryFormatter(
 						throw new Error('Invalid PostgreSQL operator');
 					}
 				}
-				return `(${f(expr.left)} ${operator} ${f(expr.right)})`;
+				const level = binaryPrecedence(operator);
+				// A same-level right operand is grouped, even for matching operators, to preserve the tree.
+				const left = child(expr.left, level === precedence.comparison ? level + 1 : level);
+				return group(level, `${left} ${operator} ${child(expr.right, level + 1)}`);
 			}
 			case 'Is':
-				return `(${f(expr.expr)} IS ${expr.not ? 'NOT ' : ''}${expr.test})`;
+				return group(
+					precedence.is,
+					`${formatExpr(expr.expr, precedence.comparison)} IS ${expr.not ? 'NOT ' : ''}${expr.test}`,
+				);
 			case 'DistinctFrom':
-				return `(${f(expr.left)} IS ${expr.not ? 'NOT ' : ''}DISTINCT FROM ${f(expr.right)})`;
+				return group(
+					precedence.is,
+					`${formatExpr(expr.left, precedence.comparison)} IS ${expr.not ? 'NOT ' : ''}DISTINCT FROM ${formatExpr(expr.right, precedence.comparison)}`,
+				);
 			case 'Between':
-				return `(${f(expr.expr)}${expr.not ? ' NOT' : ''} BETWEEN ${expr.symmetric ? 'SYMMETRIC ' : ''}${f(expr.lower)} AND ${f(expr.upper)})`;
+				return group(
+					precedence.predicate,
+					`${formatExpr(expr.expr, precedence.operator)}${expr.not ? ' NOT' : ''} BETWEEN ${expr.symmetric ? 'SYMMETRIC ' : ''}${formatExpr(expr.lower, precedence.operator, true)} AND ${formatExpr(expr.upper, precedence.operator)}`,
+				);
 			case 'In': {
 				const { values } = expr;
 				if (Array.isArray(values)) requireItems(values, 'IN value');
 				const set = Array.isArray(values)
 					? `(${formatExprs(values)})`
 					: layout.block(() => formatPostgresQuery(values));
-				return `(${f(expr.expr)}${expr.not ? ' NOT' : ''} IN ${set})`;
+				return group(
+					precedence.predicate,
+					`${formatExpr(expr.expr, precedence.operator)}${expr.not ? ' NOT' : ''} IN ${set}`,
+				);
 			}
-			case 'Like':
-				return `(${f(expr.expr)}${expr.not ? ' NOT' : ''} ${expr.insensitive ? 'ILIKE' : 'LIKE'} ${f(expr.pattern)}${expr.escape ? ` ESCAPE ${f(expr.escape)}` : ''})`;
+			case 'Like': {
+				const escape = expr.escape ? ` ESCAPE ${formatExpr(expr.escape, precedence.operator)}` : '';
+				return group(
+					precedence.predicate,
+					`${formatExpr(expr.expr, precedence.operator)}${expr.not ? ' NOT' : ''} ${expr.insensitive ? 'ILIKE' : 'LIKE'} ${formatExpr(expr.pattern, precedence.operator)}${escape}`,
+				);
+			}
 			case 'Cast':
 				return `CAST(${f(expr.expr)} AS ${formatPostgresType(expr.target)})`;
 			case 'Collate':
-				return `(${f(expr.expr)} COLLATE ${formatPostgresName(expr.collation)})`;
+				// PostgreSQL's native b_expr (the lower BETWEEN bound) does not include bare COLLATE.
+				return group(
+					precedence.collate,
+					`${child(expr.expr, precedence.collate)} COLLATE ${formatPostgresName(expr.collation)}`,
+					restricted,
+				);
 			case 'Extract':
 				return `EXTRACT(${f({ type: 'Literal', kind: 'string', value: expr.field })} FROM ${f(expr.expr)})`;
 			case 'Case':
@@ -189,7 +260,7 @@ export function createPostgresQueryFormatter(
 								.map((arg) => {
 									if (arg.type === 'NamedArgument') {
 										named = true;
-										return `${quotePostgresIdent(arg.name)} => ${f(arg.value)}`;
+										return `${formatPostgresIdent(arg.name)} => ${f(arg.value)}`;
 									}
 									if (named) throw new Error('A positional argument cannot follow a named argument');
 									return f(arg);
@@ -197,7 +268,13 @@ export function createPostgresQueryFormatter(
 								.join(', ');
 				const orderBy = expr.orderBy ? ` ORDER BY ${formatOrderBy(expr.orderBy)}` : '';
 				const filter = expr.filter ? ` FILTER (WHERE ${f(expr.filter)})` : '';
-				return `${formatPostgresName(expr.name)}(${expr.distinct ? 'DISTINCT ' : ''}${args}${orderBy})${filter}`;
+				const [first] = expr.name;
+				// GROUP BY gives these unqualified calls distinct grouping-set syntax in PostgreSQL.
+				const name =
+					expr.name.length === 1 && (first === 'cube' || first === 'rollup')
+						? quotePostgresIdent(first)
+						: formatPostgresName(expr.name);
+				return `${name}(${expr.distinct ? 'DISTINCT ' : ''}${args}${orderBy})${filter}`;
 			}
 			case 'SpecialCall':
 				if (!expr.args.length || (expr.name === 'NULLIF' && expr.args.length !== 2))
@@ -225,7 +302,10 @@ export function createPostgresQueryFormatter(
 				}
 				const base = f(expr.expr);
 				// A subquery already has parentheses; consecutive subscripts must remain in the same dimension list.
-				const wrap = expr.expr.type !== 'Subquery' && (expr.expr.type !== 'Subscript' || expr.groupedBase);
+				const wrap =
+					expr.expr.type !== 'Subquery' &&
+					!(layout.pretty && expr.expr.type === 'Column') &&
+					(expr.expr.type !== 'Subscript' || expr.groupedBase);
 				return `${wrap ? `(${base})` : base}[${f(expr.index)}]`;
 			}
 		}
@@ -237,9 +317,9 @@ export function createPostgresQueryFormatter(
 			if (expr.type === 'Star') {
 				if (!expr.qualifier && alias !== undefined) throw new Error('PostgreSQL unqualified star cannot have an alias');
 				const star = expr.qualifier ? `${formatPostgresName(expr.qualifier)}.*` : '*';
-				return star + (alias === undefined ? '' : ` AS ${quotePostgresIdent(alias)}`);
+				return star + (alias === undefined ? '' : ` AS ${formatPostgresIdent(alias)}`);
 			}
-			return formatPostgresExpr(expr) + (alias === undefined ? '' : ` AS ${quotePostgresIdent(alias)}`);
+			return formatPostgresExpr(expr) + (alias === undefined ? '' : ` AS ${formatPostgresIdent(alias)}`);
 		});
 	}
 
@@ -254,7 +334,7 @@ export function createPostgresQueryFormatter(
 	}
 
 	function formatAlias(alias?: PostgresAlias): string {
-		return alias ? ` AS ${quotePostgresIdent(alias.name)}${alias.columns ? formatNames(alias.columns) : ''}` : '';
+		return alias ? ` AS ${formatPostgresIdent(alias.name)}${alias.columns ? formatNames(alias.columns) : ''}` : '';
 	}
 
 	function formatFrom(t: PostgresFrom): string {
@@ -290,7 +370,7 @@ export function createPostgresQueryFormatter(
 		requireItems(withClause.items, 'CTE');
 		const items = layout.list(withClause.items, ({ name, columns, materialized, statement }) => {
 			const hint = materialized === undefined ? '' : materialized ? 'MATERIALIZED ' : 'NOT MATERIALIZED ';
-			return `${quotePostgresIdent(name)}${columns ? formatNames(columns) : ''} AS ${hint}${layout.block(() => formatCteBody(statement))}`;
+			return `${formatPostgresIdent(name)}${columns ? formatNames(columns) : ''} AS ${hint}${layout.block(() => formatCteBody(statement))}`;
 		});
 		return `WITH${withClause.recursive ? ' RECURSIVE' : ''}${items}${layout.line()}`;
 	}
@@ -357,6 +437,8 @@ export function createPostgresQueryFormatter(
 	return {
 		formatPostgresExpr,
 		formatPostgresFrom,
+		formatPostgresIdent,
+		formatPostgresName,
 		formatPostgresQuery,
 		formatPostgresTargets,
 		formatPostgresType,
