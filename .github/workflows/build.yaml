@@ -84,6 +84,34 @@ jobs:
           pnpm -C apps/storybook exec playwright install --with-deps chromium --only-shell
           pnpm -C apps/storybook smoke
 
+  waku-apps:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.4.2
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.15.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Check and build Waku apps
+        env:
+          VERCEL: '1'
+        run: |
+          for app in wode apis; do
+            pnpm -C "apps/$app" typecheck
+            pnpm -C "apps/$app" test
+            pnpm -C "apps/$app" build
+          done
+      # The pinned Waku Vercel adapter produces Node 22 functions.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+      - run: node scripts/check-waku-vercel.mjs
+
   pages:
     if: github.repository == 'wenerme/wode' && github.event_name == 'push' && github.ref_name == github.event.repository.default_branch
     needs: build
