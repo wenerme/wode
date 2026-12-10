@@ -1,13 +1,15 @@
 export { Cli, type CliContext } from './Cli';
 export {
+	applyCliOutputDefaults,
 	type CliCommand,
 	type CliCommandDefinition,
-	type CliExample,
 	type CliCommandHandler,
 	type CliCommandResult,
+	type CliExample,
 	type CliInput,
 	type CliOption,
 	type CliOptions,
+	type CliOutputDefaults,
 	CliOutputOptions,
 	CliUsageError,
 	defineCommand,

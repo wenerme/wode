@@ -1,0 +1,422 @@
+{
+	"domain": "slides",
+	"className": "FeishuSlidesApi",
+	"clientProperty": "slides",
+	"description": "Slides AI v1 XML presentations, slides, history versions and slide image rendering.",
+	"userScopes": [
+		{ "scope": "slides:presentation:read", "reason": "Read slides presentations, single slides, histories and revert status." },
+		{ "scope": "slides:presentation:create", "reason": "Create XML slides presentations." },
+		{ "scope": "slides:presentation:update", "reason": "Create, replace, delete slides and revert presentation history." },
+		{ "scope": "slides:presentation:screenshot", "reason": "List slide images and render slide XML previews." }
+	],
+	"outputs": {
+		"FeishuSlidesCreateOutputSchema": {
+			"fields": { "xml_presentation_id": "string", "slide_ids": "unknown", "revision_id": "integer", "url": "string", "issues": "unknown" }
+		},
+		"FeishuSlidesGetOutputSchema": {
+			"fields": { "xml_presentation": "object" }
+		},
+		"FeishuSlidesHistoryPageOutputSchema": {
+			"fields": { "entries": "unknown", "hasMore": "boolean", "pageToken": "string", "has_more": "boolean", "page_token": "string" }
+		},
+		"FeishuSlidesRevertOutputSchema": {
+			"fields": { "task_id": "string", "status": "string", "poll_after_ms": "integer", "history_version_id": "string" }
+		},
+		"FeishuSlidesRevertStatusOutputSchema": {
+			"fields": { "status": "string", "failed_block_tokens": "unknown", "history_version_id": "string" }
+		},
+		"FeishuSlideGetOutputSchema": {
+			"fields": { "slide": "object", "revision_id": "integer" }
+		},
+		"FeishuSlideCreateOutputSchema": {
+			"fields": { "slide_id": "string", "revision_id": "integer", "issues": "unknown" }
+		},
+		"FeishuSlideReplaceOutputSchema": {
+			"fields": { "revision_id": "integer", "failed_part_index": "integer", "failed_reason": "string" }
+		},
+		"FeishuSlideDeleteOutputSchema": {
+			"fields": { "revision_id": "integer" }
+		},
+		"FeishuSlideImagesOutputSchema": {
+			"fields": { "slide_images": "unknown", "total_count": "count", "revision": "integer" }
+		},
+		"FeishuSlideRenderOutputSchema": {
+			"fields": { "slide_image": "object" }
+		}
+	},
+	"operations": [
+		{
+			"name": "createSlidesPresentation",
+			"description": "Create an XML slides presentation.",
+			"catalog": "slides.xml_presentations.create",
+			"request": {
+				"body": { "xml_presentation": "xmlPresentation" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"defaultEmpty": true,
+				"fields": {
+					"xmlPresentation": { "ref": "jsonObject" }
+				}
+			},
+			"output": "FeishuSlidesCreateOutputSchema",
+			"cli": {
+				"group": "slides",
+				"name": "create",
+				"description": "Create an XML slides presentation",
+				"examples": [{ "command": "woctl feishu slides create --presentation '{\"title\":\"Deck\"}' --yes" }],
+				"options": [
+					{ "name": "presentation", "field": "xmlPresentation", "description": "Presentation JSON object, @file or -", "parser": "jsonObject" }
+				]
+			}
+		},
+		{
+			"name": "getSlidesPresentation",
+			"description": "Get an XML slides presentation by ID.",
+			"catalog": "slides.xml_presentations.get",
+			"request": {
+				"path": { "xml_presentation_id": "presentationId" },
+				"query": {
+					"revision_id": "revisionId",
+					"remove_attr_id": "removeAttrId"
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"presentationId": { "ref": "pathId", "required": true },
+					"revisionId": { "type": "integer", "min": 0 },
+					"removeAttrId": { "type": "boolean" }
+				}
+			},
+			"output": "FeishuSlidesGetOutputSchema",
+			"cli": {
+				"group": "slides",
+				"name": "get",
+				"argument": "presentation-id",
+				"description": "Get an XML slides presentation",
+				"examples": [{ "command": "woctl feishu slides get pres_123" }],
+				"args": [{ "field": "presentationId", "label": "Presentation ID" }],
+				"options": [
+					{ "name": "revision", "field": "revisionId", "description": "Specific revision ID", "parser": "integer", "min": 0 },
+					{ "name": "remove-attr-id", "field": "removeAttrId", "type": "boolean", "description": "Strip XML attr id values" }
+				]
+			}
+		},
+		{
+			"name": "getSlide",
+			"description": "Get a single slide from an XML presentation by ID or number.",
+			"catalog": "slides.xml_presentation.slide.get",
+			"request": {
+				"path": { "xml_presentation_id": "presentationId" },
+				"query": {
+					"slide_id": "slideId",
+					"slide_number": "slideNumber",
+					"revision_id": "revisionId"
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"presentationId": { "ref": "pathId", "required": true },
+					"slideId": { "ref": "pathId" },
+					"slideNumber": { "type": "integer", "min": 1 },
+					"revisionId": { "type": "integer", "min": 0 }
+				},
+				"checks": [
+					{ "ref": "requireAny", "fields": ["slideId", "slideNumber"], "message": "Provide --slide-id or --slide-number" }
+				]
+			},
+			"output": "FeishuSlideGetOutputSchema",
+			"cli": {
+				"group": "slides slide",
+				"name": "get",
+				"argument": "presentation-id",
+				"description": "Get a single slide by ID or 1-based slide number",
+				"examples": [{ "command": "woctl feishu slides slide get pres_123 --slide-number 1" }],
+				"args": [{ "field": "presentationId", "label": "Presentation ID" }],
+				"options": [
+					{ "name": "slide-id", "field": "slideId", "description": "Slide ID" },
+					{ "name": "slide-number", "field": "slideNumber", "description": "1-based slide number", "parser": "integer", "min": 1 },
+					{ "name": "revision", "field": "revisionId", "description": "Specific revision ID", "parser": "integer", "min": 0 }
+				],
+				"checks": [
+					{ "ref": "requireAny", "options": ["slide-id", "slide-number"], "message": "Provide --slide-id or --slide-number" }
+				]
+			}
+		},
+		{
+			"name": "createSlide",
+			"description": "Insert a new slide into an XML presentation.",
+			"catalog": "slides.xml_presentation.slide.create",
+			"request": {
+				"path": { "xml_presentation_id": "presentationId" },
+				"query": {
+					"revision_id": "revisionId",
+					"idempotency_key": "idempotencyKey"
+				},
+				"body": {
+					"slide": { "from": "slide", "transform": "parseJson" },
+					"before_slide_id": "beforeSlideId"
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"presentationId": { "ref": "pathId", "required": true },
+					"slide": { "ref": "jsonObjectString", "required": true },
+					"beforeSlideId": { "ref": "pathId" },
+					"revisionId": { "type": "integer", "min": 0 },
+					"idempotencyKey": { "ref": "clientToken" }
+				}
+			},
+			"output": "FeishuSlideCreateOutputSchema",
+			"cli": {
+				"group": "slides slide",
+				"name": "create",
+				"argument": "presentation-id",
+				"description": "Add a slide to an XML presentation",
+				"examples": [{ "command": "woctl feishu slides slide create pres_123 --slide @slide.json --yes" }],
+				"args": [{ "field": "presentationId", "label": "Presentation ID" }],
+				"options": [
+					{ "name": "slide", "field": "slide", "description": "Slide JSON object, @file or -", "parser": "textOrFile", "maxBytes": 262144, "required": true },
+					{ "name": "before-slide-id", "field": "beforeSlideId", "description": "Insert before this slide ID" },
+					{ "name": "revision", "field": "revisionId", "description": "Expected revision ID", "parser": "integer", "min": 0 },
+					{ "name": "idempotency-key", "field": "idempotencyKey", "description": "Idempotency key" }
+				]
+			}
+		},
+		{
+			"name": "replaceSlide",
+			"description": "Replace parts or full XML content of a slide in place.",
+			"catalog": "slides.xml_presentation.slide.replace",
+			"riskOverride": {
+				"risk": "high-risk-write",
+				"reason": "Replacing slide XML parts overwrites existing slide content in place for all collaborators."
+			},
+			"request": {
+				"path": { "xml_presentation_id": "presentationId" },
+				"query": {
+					"slide_id": "slideId",
+					"revision_id": "revisionId"
+				},
+				"body": {
+					"parts": { "from": "parts", "transform": "parseJson" },
+					"comment": "comment",
+					"idempotency_key": "idempotencyKey"
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"presentationId": { "ref": "pathId", "required": true },
+					"slideId": { "ref": "pathId", "required": true },
+					"parts": { "ref": "jsonArrayString", "required": true },
+					"comment": { "type": "string", "min": 1, "max": 1000 },
+					"revisionId": { "type": "integer", "min": 0 },
+					"idempotencyKey": { "ref": "clientToken" }
+				}
+			},
+			"output": "FeishuSlideReplaceOutputSchema",
+			"cli": {
+				"group": "slides slide",
+				"name": "replace",
+				"argument": "presentation-id",
+				"description": "Replace parts or XML content of a slide in place",
+				"examples": [{ "command": "woctl feishu slides slide replace pres_123 --slide-id s_1 --parts @parts.json --yes --confirm-high-risk" }],
+				"args": [{ "field": "presentationId", "label": "Presentation ID" }],
+				"options": [
+					{ "name": "slide-id", "field": "slideId", "description": "Target slide ID", "required": true },
+					{ "name": "parts", "field": "parts", "description": "Replacement parts JSON array, @file or -", "parser": "textOrFile", "maxBytes": 262144, "required": true },
+					{ "name": "comment", "field": "comment", "description": "Optional edit comment" },
+					{ "name": "revision", "field": "revisionId", "description": "Expected revision ID", "parser": "integer", "min": 0 },
+					{ "name": "idempotency-key", "field": "idempotencyKey", "description": "Idempotency key" }
+				]
+			}
+		},
+		{
+			"name": "deleteSlide",
+			"description": "Delete a slide from an XML presentation.",
+			"catalog": "slides.xml_presentation.slide.delete",
+			"riskOverride": {
+				"risk": "high-risk-write",
+				"reason": "Deleting a slide removes its content from the presentation for all collaborators."
+			},
+			"request": {
+				"path": { "xml_presentation_id": "presentationId" },
+				"query": {
+					"slide_id": "slideId",
+					"revision_id": "revisionId",
+					"idempotency_key": "idempotencyKey"
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"presentationId": { "ref": "pathId", "required": true },
+					"slideId": { "ref": "pathId", "required": true },
+					"revisionId": { "type": "integer", "min": 0 },
+					"idempotencyKey": { "ref": "clientToken" }
+				}
+			},
+			"output": "FeishuSlideDeleteOutputSchema",
+			"cli": {
+				"group": "slides slide",
+				"name": "delete",
+				"argument": "presentation-id",
+				"description": "Delete a slide from an XML presentation",
+				"examples": [{ "command": "woctl feishu slides slide delete pres_123 --slide-id s_1 --yes --confirm-high-risk" }],
+				"args": [{ "field": "presentationId", "label": "Presentation ID" }],
+				"options": [
+					{ "name": "slide-id", "field": "slideId", "description": "Slide ID to delete", "required": true },
+					{ "name": "revision", "field": "revisionId", "description": "Expected revision ID", "parser": "integer", "min": 0 },
+					{ "name": "idempotency-key", "field": "idempotencyKey", "description": "Idempotency key" }
+				]
+			}
+		},
+		{
+			"name": "listSlidesHistories",
+			"description": "List history versions of an XML presentation.",
+			"catalog": "slides.xml_presentation.history.list",
+			"request": {
+				"path": { "xml_presentation_id": "presentationId" },
+				"query": { "page_size": "pageSize", "page_token": "pageToken" },
+				"response": { "kind": "page", "key": "entries" }
+			},
+			"input": {
+				"fields": {
+					"presentationId": { "ref": "pathId", "required": true },
+					"pageSize": { "type": "pageSize", "max": 100 },
+					"pageToken": { "ref": "pageToken" }
+				}
+			},
+			"output": "FeishuSlidesHistoryPageOutputSchema",
+			"cli": {
+				"group": "slides history",
+				"name": "list",
+				"argument": "presentation-id",
+				"description": "List history versions of a presentation",
+				"examples": [{ "command": "woctl feishu slides history list pres_123" }],
+				"pagination": { "maxPageSize": 100, "itemsKey": "entries" },
+				"args": [{ "field": "presentationId", "label": "Presentation ID" }]
+			}
+		},
+		{
+			"name": "revertSlidesHistory",
+			"description": "Revert an XML presentation to a historical version.",
+			"catalog": "slides.xml_presentation.history.revert",
+			"riskOverride": {
+				"risk": "high-risk-write",
+				"reason": "Reverting a presentation overwrites current slides with a historical version for all collaborators."
+			},
+			"request": {
+				"path": { "xml_presentation_id": "presentationId" },
+				"body": { "history_version_id": "historyVersionId" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"presentationId": { "ref": "pathId", "required": true },
+					"historyVersionId": { "ref": "pathId", "required": true }
+				}
+			},
+			"output": "FeishuSlidesRevertOutputSchema",
+			"cli": {
+				"group": "slides history",
+				"name": "revert",
+				"argument": "presentation-id",
+				"description": "Revert an XML presentation to a historical version",
+				"examples": [{ "command": "woctl feishu slides history revert pres_123 --version v_1 --yes --confirm-high-risk" }],
+				"args": [{ "field": "presentationId", "label": "Presentation ID" }],
+				"options": [
+					{ "name": "version", "field": "historyVersionId", "description": "History version ID to revert to", "required": true }
+				]
+			}
+		},
+		{
+			"name": "getSlidesRevertStatus",
+			"description": "Check the status of a presentation history revert task.",
+			"catalog": "slides.xml_presentation.history.revert_status",
+			"request": {
+				"path": { "xml_presentation_id": "presentationId" },
+				"query": { "task_id": "taskId" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"presentationId": { "ref": "pathId", "required": true },
+					"taskId": { "ref": "pathId", "required": true }
+				}
+			},
+			"output": "FeishuSlidesRevertStatusOutputSchema",
+			"cli": {
+				"group": "slides history",
+				"name": "status",
+				"argument": "presentation-id",
+				"description": "Check status of a presentation history revert task",
+				"examples": [{ "command": "woctl feishu slides history status pres_123 --task-id task_1" }],
+				"args": [{ "field": "presentationId", "label": "Presentation ID" }],
+				"options": [
+					{ "name": "task-id", "field": "taskId", "description": "Revert task ID", "required": true }
+				]
+			}
+		},
+		{
+			"name": "listSlideImages",
+			"description": "Request rendered screenshot image metadata for slides in a presentation.",
+			"catalog": "slides.xml_presentation.slide_image.list",
+			"request": {
+				"path": { "xml_presentation_id": "presentationId" },
+				"body": {
+					"slide_ids": "slideIds",
+					"slide_numbers": { "from": "slideNumbers", "transform": "parseJson" }
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"presentationId": { "ref": "pathId", "required": true },
+					"slideIds": { "type": "stringArray", "itemRef": "pathId", "min": 1, "max": 10 },
+					"slideNumbers": { "ref": "jsonArrayString" }
+				}
+			},
+			"output": "FeishuSlideImagesOutputSchema",
+			"cli": {
+				"group": "slides image",
+				"name": "list",
+				"argument": "presentation-id",
+				"description": "List rendered slide image URLs for a presentation",
+				"examples": [{ "command": "woctl feishu slides image list pres_123 --slide-id s_1" }],
+				"args": [{ "field": "presentationId", "label": "Presentation ID" }],
+				"options": [
+					{ "name": "slide-id", "field": "slideIds", "description": "Slide ID; repeat up to 10", "repeatable": true },
+					{ "name": "slide-numbers", "field": "slideNumbers", "description": "JSON array of 1-based slide numbers, e.g. '[1,2]'", "parser": "textOrFile" }
+				]
+			}
+		},
+		{
+			"name": "renderSlideImage",
+			"description": "Render slide XML content into a preview image.",
+			"catalog": "slides.xml_presentation.slide_image.render",
+			"request": {
+				"body": { "content": "content" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"content": { "type": "string", "min": 1, "max": 262144, "required": true }
+				}
+			},
+			"output": "FeishuSlideRenderOutputSchema",
+			"cli": {
+				"group": "slides image",
+				"name": "render",
+				"description": "Render slide XML content into a preview image",
+				"examples": [{ "command": "woctl feishu slides image render --content @slide.xml --yes" }],
+				"options": [
+					{ "name": "content", "field": "content", "description": "Slide XML content, @file or -", "parser": "textOrFile", "maxBytes": 262144, "required": true }
+				]
+			}
+		}
+	]
+}

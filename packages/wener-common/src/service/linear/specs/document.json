@@ -1,0 +1,271 @@
+{
+	"domain": "document",
+	"description": "Linear documents: list, search, get, create, update, and delete.",
+	"operations": [
+		{
+			"name": "listDocuments",
+			"description": "List documents with cursor pagination, relation filters, title search, and GraphQL filters.",
+			"risk": "read",
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearDocuments",
+				"rootField": "documents",
+				"variables": {
+					"first": "Int!",
+					"after": "String",
+					"includeArchived": "Boolean!",
+					"filter": "DocumentFilter"
+				},
+				"args": {
+					"first": "$first",
+					"after": "$after",
+					"includeArchived": "$includeArchived",
+					"filter": "$filter"
+				},
+				"extraArgs": {
+					"orderBy": "updatedAt"
+				},
+				"selection": "nodes { ...document } pageInfo { hasNextPage endCursor }",
+				"unwrap": { "path": "documents" },
+				"variablesBuilder": "documentList"
+			},
+			"input": { "ref": "listDocuments", "defaultPage": true },
+			"output": "LinearDocumentConnectionSchema",
+			"cli": {
+				"group": "document",
+				"name": "list",
+				"aliases": ["ls"],
+				"description": "List documents",
+				"examples": [
+					{ "command": "woctl linear document list --limit 20", "description": "List recently updated documents." }
+				],
+				"table": "documents",
+				"pagination": true,
+				"includeArchived": true,
+				"options": [
+					{ "name": "project", "field": "projectId", "description": "Filter by project ID" },
+					{ "name": "initiative", "field": "initiativeId", "description": "Filter by initiative ID" },
+					{ "name": "issue", "field": "issueId", "description": "Filter by issue ID" },
+					{ "name": "creator", "field": "creatorId", "description": "Filter by creator user ID" },
+					{ "name": "query", "field": "query", "description": "Filter by title substring" },
+					{
+						"name": "filter",
+						"field": "filter",
+						"description": "Linear DocumentFilter JSON or @file",
+						"parser": "jsonObject",
+						"label": "Linear document filter"
+					}
+				]
+			}
+		},
+		{
+			"name": "searchDocuments",
+			"description": "Search documents by full-text relevance with optional team boost and comment matching.",
+			"risk": "read",
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearSearchDocuments",
+				"rootField": "searchDocuments",
+				"variables": {
+					"term": "String!",
+					"first": "Int!",
+					"after": "String",
+					"includeArchived": "Boolean!",
+					"includeComments": "Boolean",
+					"teamId": "String"
+				},
+				"args": {
+					"term": "$term",
+					"first": "$first",
+					"after": "$after",
+					"includeArchived": "$includeArchived",
+					"includeComments": "$includeComments",
+					"teamId": "$teamId"
+				},
+				"selection": "nodes { ...document } pageInfo { hasNextPage endCursor } totalCount",
+				"unwrap": { "path": "searchDocuments" },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "searchDocuments" },
+			"output": "LinearDocumentConnectionSchema",
+			"cli": {
+				"group": "document",
+				"name": "search",
+				"description": "Search documents by full text",
+				"argument": "query",
+				"examples": [
+					{ "command": "woctl linear document search \"architecture\" --limit 20", "description": "Search documents by text." }
+				],
+				"table": "documents",
+				"pagination": true,
+				"includeArchived": true,
+				"args": [{ "field": "term", "label": "Search query", "required": true }],
+				"options": [
+					{ "name": "team", "field": "teamId", "description": "Team ID to boost results" },
+					{
+						"name": "include-comments",
+						"field": "includeComments",
+						"description": "Search inside document comments",
+						"type": "boolean"
+					}
+				]
+			}
+		},
+		{
+			"name": "getDocument",
+			"description": "Get a single document by ID.",
+			"risk": "read",
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearDocument",
+				"rootField": "document",
+				"variables": { "id": "String!" },
+				"args": { "id": "$id" },
+				"selection": "...document",
+				"unwrap": { "path": "document" },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "getDocument" },
+			"output": "LinearDocumentSchema",
+			"cli": {
+				"group": "document",
+				"name": "get",
+				"aliases": ["view"],
+				"description": "Get one document",
+				"argument": "id",
+				"table": "document",
+				"args": [{ "field": "id", "label": "Document ID", "required": true }]
+			}
+		},
+		{
+			"name": "createDocument",
+			"description": "Create a document with optional markdown content and parent linkage; requires a writable service.",
+			"risk": "write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearDocumentCreate",
+				"rootField": "documentCreate",
+				"variables": { "input": "DocumentCreateInput!" },
+				"args": { "input": "$input" },
+				"selection": "success document { ...document }",
+				"unwrap": { "path": "documentCreate.document", "requireSuccess": true },
+				"variablesBuilder": "mutationInput"
+			},
+			"input": { "ref": "createDocument" },
+			"output": "LinearDocumentSchema",
+			"cli": {
+				"group": "document",
+				"name": "create",
+				"description": "Create a document",
+				"argument": "title",
+				"examples": [
+					{
+						"command": "woctl linear document create \"Design Doc\" --project PROJECT_ID --content @doc.md --yes",
+						"description": "Create a document linked to a project."
+					}
+				],
+				"table": "document",
+				"args": [{ "field": "title", "label": "Document title", "required": true }],
+				"options": [
+					{
+						"name": "content",
+						"field": "content",
+						"description": "Markdown content or @file",
+						"parser": "textOrFile",
+						"label": "Linear document content"
+					},
+					{ "name": "project", "field": "projectId", "description": "Project ID" },
+					{ "name": "initiative", "field": "initiativeId", "description": "Initiative ID" },
+					{ "name": "issue", "field": "issueId", "description": "Issue ID" },
+					{ "name": "team", "field": "teamId", "description": "Team ID" },
+					{ "name": "icon", "field": "icon", "description": "Document icon" },
+					{ "name": "color", "field": "color", "description": "Icon hex color" }
+				]
+			}
+		},
+		{
+			"name": "updateDocument",
+			"description": "Update document fields or markdown content; requires a writable service and at least one change.",
+			"risk": "write",
+			"destructiveHint": true,
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearDocumentUpdate",
+				"rootField": "documentUpdate",
+				"variables": { "id": "String!", "input": "DocumentUpdateInput!" },
+				"args": { "id": "$id", "input": "$input" },
+				"selection": "success document { ...document }",
+				"unwrap": { "path": "documentUpdate.document", "requireSuccess": true },
+				"variablesBuilder": "updateById"
+			},
+			"input": { "ref": "updateDocument", "requireChangeExcluding": ["id", "dryRun"] },
+			"output": "LinearDocumentSchema",
+			"cli": {
+				"group": "document",
+				"name": "update",
+				"description": "Update a document",
+				"argument": "id",
+				"table": "document",
+				"args": [{ "field": "id", "label": "Document ID", "required": true }],
+				"options": [
+					{ "name": "title", "field": "title", "description": "Document title" },
+					{
+						"name": "content",
+						"field": "content",
+						"description": "Markdown content or @file",
+						"parser": "textOrFile",
+						"label": "Linear document content"
+					},
+					{
+						"name": "project",
+						"field": "projectId",
+						"description": "Project ID",
+						"clearOption": "clear-project",
+						"clearDescription": "Clear project link"
+					},
+					{
+						"name": "initiative",
+						"field": "initiativeId",
+						"description": "Initiative ID",
+						"clearOption": "clear-initiative",
+						"clearDescription": "Clear initiative link"
+					},
+					{
+						"name": "issue",
+						"field": "issueId",
+						"description": "Issue ID",
+						"clearOption": "clear-issue",
+						"clearDescription": "Clear issue link"
+					},
+					{ "name": "icon", "field": "icon", "description": "Document icon" },
+					{ "name": "color", "field": "color", "description": "Icon hex color" }
+				]
+			}
+		},
+		{
+			"name": "deleteDocument",
+			"description": "Delete a document; high-risk write requiring confirmation.",
+			"risk": "high-risk-write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearDocumentDelete",
+				"rootField": "documentDelete",
+				"variables": { "id": "String!" },
+				"args": { "id": "$id" },
+				"selection": "success entity { ...document }",
+				"unwrap": { "path": "documentDelete", "requireSuccess": true },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "deleteDocument" },
+			"output": "LinearDocumentArchiveResultSchema",
+			"cli": {
+				"group": "document",
+				"name": "delete",
+				"description": "Delete a document",
+				"argument": "id",
+				"table": "archiveResult",
+				"args": [{ "field": "id", "label": "Document ID", "required": true }]
+			}
+		}
+	]
+}

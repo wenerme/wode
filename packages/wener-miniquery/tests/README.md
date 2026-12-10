@@ -6,18 +6,18 @@ boundaries, and explicit rejection cases. They are not a complete conformance
 suite for every MySQL/Doris server version, and they are never executed against
 a database.
 
-| File | Purpose |
-| --- | --- |
-| `test.mysql.sql` | Valid native MySQL statements, expressions, comments and audit cases |
-| `error.test.mysql.sql` | MySQL statements that must be rejected |
-| `test.doris.sql` | Doris syntax, including cases that MySQL must reject |
-| `test.miniquery.sql` | The original MiniQuery expression language, formatting and evaluation |
-| `sql.test.ts` | Loads fixtures and checks parse/format/parse, expected results and node coverage |
+| File                   | Purpose                                                                          |
+| ---------------------- | -------------------------------------------------------------------------------- |
+| `test.mysql.sql`       | Valid native MySQL statements, expressions, comments and audit cases             |
+| `error.test.mysql.sql` | MySQL statements that must be rejected                                           |
+| `test.doris.sql`       | Doris syntax, including cases that MySQL must reject                             |
+| `test.miniquery.sql`   | The original MiniQuery expression language, formatting and evaluation            |
+| `sql.test.ts`          | Loads fixtures and checks parse/format/parse, expected results and node coverage |
 
-The current corpus has 718 cases: MySQL 334 positive cases in `test.mysql.sql`
-and 324 rejection cases in `error.test.mysql.sql`, Doris 21 positive / 9
+The current corpus has 723 cases: MySQL 335 positive cases in `test.mysql.sql`
+and 328 rejection cases in `error.test.mysql.sql`, Doris 21 positive / 9
 rejection cases, and MiniQuery 26 positive / 4 rejection cases. Nineteen Doris
-cases also assert rejection under the MySQL dialect. The runner covers all 51
+cases also assert rejection under the MySQL dialect. The runner covers all 53
 current SQL AST node kinds (including `QueryGroup`, `JsonTable`, `Script` and
 `Comment`) and all nine MiniQuery expression node kinds; focused `src/` tests
 provide additional checks, including `src/mysql/reserved.test.ts` for every
@@ -52,10 +52,28 @@ server rejects, the reverse, fixtures whose expectation disagrees with the
 server, and parse/format round-trip failures. Use the native client or disable
 `IGNORE_SPACE`: some drivers enable it, which changes function-call syntax.
 
-Run `pnpm test:sql` for the corpus, or `pnpm test` for all package tests. Regenerate
-all four Peggy parsers with `pnpm generate` or `just generate`; all generation
+Run `pnpm test:sql` for the SQL corpus, dialect entry points and focused DDL tests,
+or `pnpm test` for all package tests. The PostgreSQL profile has a separate
+corpus in `postgresCases.ts`: `postgres.test.ts`
+prepares valid inputs and their formatted SQL in an in-memory PostgreSQL server
+(PGlite) and checks SQLSTATE `42601` for syntax errors. No fixture query is executed.
+
+SQLite query, write and DDL cases live under `src/sqlite/`. They use Node's built-in
+SQLite to compare behavior on synthetic in-memory fixtures, including precedence,
+parameter order and schema definitions. The published SQLite parser does not use
+Node's SQLite module or open a database.
+
+The SQL suite also checks the three `/schema` entry points. Module tests check
+declaration details, ordered DDL history, and qualification without executing input SQL.
+
+Regenerate the Peggy parsers with `pnpm generate` or `just generate`; all generation
 entry points are pinned to Peggy **5.1.1**. Existing focused tests for MiniQuery,
 search, ORM conversion and MySQL remain in `src/`.
+
+The PromQL corpus lives in `promqlCases.ts` and is exercised by `src/promql/promql.test.ts`.
+Use `just promql-oracle` (with a local `promtool` 3.16, or set `PROMTOOL` to its path)
+to compare original and formatted expressions, as well as explicit rejection cases.
+This runs only `promtool --experimental promql format`, not a server or query engine.
 
 ## Case format
 

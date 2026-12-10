@@ -1,0 +1,170 @@
+{
+	"domain": "milestone",
+	"description": "Linear project milestones: list, get, create, update, and delete.",
+	"operations": [
+		{
+			"name": "listMilestones",
+			"description": "List milestones belonging to a project with cursor pagination.",
+			"risk": "read",
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearProjectMilestones",
+				"rootField": "project",
+				"variables": {
+					"projectId": "String!",
+					"first": "Int!",
+					"after": "String",
+					"includeArchived": "Boolean!"
+				},
+				"args": { "id": "$projectId" },
+				"selection": "projectMilestones(first: $first, after: $after, includeArchived: $includeArchived) { nodes { ...milestone } pageInfo { hasNextPage endCursor } }",
+				"unwrap": { "path": "project.projectMilestones" },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "listMilestones" },
+			"output": "LinearProjectMilestoneConnectionSchema",
+			"cli": {
+				"group": "milestone",
+				"name": "list",
+				"aliases": ["ls"],
+				"description": "List milestones of a project",
+				"argument": "project",
+				"table": "milestones",
+				"pagination": true,
+				"includeArchived": true,
+				"args": [{ "field": "projectId", "label": "Project ID", "required": true }]
+			}
+		},
+		{
+			"name": "getMilestone",
+			"description": "Get a single project milestone by ID.",
+			"risk": "read",
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearProjectMilestone",
+				"rootField": "projectMilestone",
+				"variables": { "id": "String!" },
+				"args": { "id": "$id" },
+				"selection": "...milestone",
+				"unwrap": { "path": "projectMilestone" },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "getMilestone" },
+			"output": "LinearProjectMilestoneSchema",
+			"cli": {
+				"group": "milestone",
+				"name": "get",
+				"aliases": ["view"],
+				"description": "Get one project milestone",
+				"argument": "id",
+				"table": "milestone",
+				"args": [{ "field": "id", "label": "Milestone ID", "required": true }]
+			}
+		},
+		{
+			"name": "createMilestone",
+			"description": "Create a project milestone; requires a writable service.",
+			"risk": "write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearProjectMilestoneCreate",
+				"rootField": "projectMilestoneCreate",
+				"variables": { "input": "ProjectMilestoneCreateInput!" },
+				"args": { "input": "$input" },
+				"selection": "success projectMilestone { ...milestone }",
+				"unwrap": { "path": "projectMilestoneCreate.projectMilestone", "requireSuccess": true },
+				"variablesBuilder": "mutationInput"
+			},
+			"input": { "ref": "createMilestone" },
+			"output": "LinearProjectMilestoneSchema",
+			"cli": {
+				"group": "milestone",
+				"name": "create",
+				"description": "Create a project milestone",
+				"argument": "name",
+				"table": "milestone",
+				"args": [{ "field": "name", "label": "Milestone name", "required": true }],
+				"options": [
+					{ "name": "project", "field": "projectId", "description": "Project ID", "required": true },
+					{
+						"name": "description",
+						"field": "description",
+						"description": "Milestone description or @file",
+						"parser": "textOrFile",
+						"label": "Linear milestone description"
+					},
+					{ "name": "target-date", "field": "targetDate", "description": "Planned target date YYYY-MM-DD" }
+				]
+			}
+		},
+		{
+			"name": "updateMilestone",
+			"description": "Update a project milestone; requires a writable service and at least one change.",
+			"risk": "write",
+			"destructiveHint": true,
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearProjectMilestoneUpdate",
+				"rootField": "projectMilestoneUpdate",
+				"variables": { "id": "String!", "input": "ProjectMilestoneUpdateInput!" },
+				"args": { "id": "$id", "input": "$input" },
+				"selection": "success projectMilestone { ...milestone }",
+				"unwrap": { "path": "projectMilestoneUpdate.projectMilestone", "requireSuccess": true },
+				"variablesBuilder": "updateById"
+			},
+			"input": { "ref": "updateMilestone", "requireChangeExcluding": ["id", "dryRun"] },
+			"output": "LinearProjectMilestoneSchema",
+			"cli": {
+				"group": "milestone",
+				"name": "update",
+				"description": "Update a project milestone",
+				"argument": "id",
+				"table": "milestone",
+				"args": [{ "field": "id", "label": "Milestone ID", "required": true }],
+				"options": [
+					{ "name": "name", "field": "name", "description": "Milestone name" },
+					{
+						"name": "description",
+						"field": "description",
+						"description": "Milestone description or @file",
+						"parser": "textOrFile",
+						"label": "Linear milestone description"
+					},
+					{
+						"name": "target-date",
+						"field": "targetDate",
+						"description": "Planned target date YYYY-MM-DD",
+						"clearOption": "clear-target-date",
+						"clearDescription": "Clear target date"
+					},
+					{ "name": "project", "field": "projectId", "description": "Move milestone to project ID" }
+				]
+			}
+		},
+		{
+			"name": "deleteMilestone",
+			"description": "Delete a project milestone; high-risk write requiring confirmation.",
+			"risk": "high-risk-write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearProjectMilestoneDelete",
+				"rootField": "projectMilestoneDelete",
+				"variables": { "id": "String!" },
+				"args": { "id": "$id" },
+				"selection": "success entityId",
+				"unwrap": { "path": "projectMilestoneDelete", "requireSuccess": true },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "deleteMilestone" },
+			"output": "LinearDeleteResultSchema",
+			"cli": {
+				"group": "milestone",
+				"name": "delete",
+				"description": "Delete a project milestone",
+				"argument": "id",
+				"table": "deleteResult",
+				"args": [{ "field": "id", "label": "Milestone ID", "required": true }]
+			}
+		}
+	]
+}

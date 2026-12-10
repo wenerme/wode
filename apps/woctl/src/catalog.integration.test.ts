@@ -29,6 +29,9 @@ it('exports a complete catalog and help without loading configuration or creatin
 	const listed = output();
 	await cli.executeLine('catalog --output json', listed.io);
 	expect(JSON.parse(listed.stdout.join(''))).toEqual(JSON.parse(JSON.stringify(catalog)));
+	const compact = output();
+	await cli.executeLine('catalog', { ...compact.io, outputDefaults: { format: 'json', compact: true } });
+	expect(compact.stdout.join('')).toBe(JSON.stringify(catalog));
 	await cli.executeLine('catalog --help', output().io);
 	expect(load).not.toHaveBeenCalled();
 	expect(getEnv).not.toHaveBeenCalled();
@@ -87,4 +90,39 @@ it('requires an MCP host capability even if a service happens to be named mcp', 
 	});
 	expect((await cli.describe()).some((command) => command.name === 'mcp')).toBe(false);
 	await expect(cli.executeLine('mcp tools', output().io)).rejects.toThrow('Unknown command');
+});
+
+it('exposes only declared, non-credential options the provider schema defines', async () => {
+	const tool = { inputSchema: { type: 'object' }, annotations: { readOnlyHint: true } };
+	const close = vi.fn(async () => undefined);
+	const create = vi.fn<ServiceProvider['create']>(() => ({ getSchema: async () => ({ tools: { read: tool } }), call: async () => ({}), close }));
+	const optionsSchema = {
+		safeParse: (value: unknown) => ({ success: true as const, data: value }),
+		jsonSchema: { type: 'object', properties: { region: { type: 'string' }, apiKeyEnv: { type: 'string' } } },
+	};
+	const provider: ServiceProvider = { name: 'widget', capabilities: ['widget'], tools: { read: tool }, optionsSchema, create };
+	type Widget = { read(input: object): Promise<unknown> };
+	const seen: unknown[] = [];
+	const cliFor = (exposedConfig: string[]) => createCli({
+		config: createMemoryCliConfigStore({ services: [{ name: 'example', type: 'widget', options: { region: 'eu', apiKeyEnv: 'KEY', extra: 1 } }] }),
+		providers: [provider],
+		serviceCliBindings: [defineServiceCliBinding({
+			provider: { name: 'widget', provides: ['widget'] },
+			definition: {
+				name: 'widget', description: 'A fixture', exposedConfig,
+				commands: [{ name: 'read', description: 'Read', prepare: (context) => { seen.push(context.serviceConfig); return (client) => client.read({}); } }],
+			} satisfies ServiceCliDefinition<Widget>,
+			createClient: async (runtime, service) => ({ read: (input: object) => runtime.call({ params: { service }, body: { toolName: 'read', input } }) }),
+		})],
+	});
+	await cliFor(['region']).executeLine('widget read --json', output().io);
+	expect(seen).toEqual([{ region: 'eu' }]);
+	// A credential-like name fails at registration; a name the provider does not define fails before any client exists.
+	await expect((async () => cliFor(['apiKeyEnv']).describe())()).rejects.toThrow('Service CLI definition cannot expose the credential option apiKeyEnv');
+	create.mockClear();
+	await expect(cliFor(['extra']).executeLine('widget read --json', output().io)).rejects.toThrow(
+		'Service CLI definition exposes extra, which the provider options do not define',
+	);
+	expect(create).not.toHaveBeenCalled();
+	expect(seen).toHaveLength(1);
 });

@@ -1,6 +1,7 @@
 import { mkdir, realpath, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
+	applyCliOutputDefaults,
 	type CliCommand,
 	type CliOption,
 	type CliOptions,
@@ -98,7 +99,7 @@ function inspectOptions(options: CliOptions, context: CliExecution): PdfInspectO
 	};
 }
 function selection(options: CliOptions) {
-	return resolveCliOutputSelection({ ...options, output: options.json ? 'json' : (options.output ?? 'md') });
+	return { ...resolveCliOutputSelection(options, 'md'), compact: options.compact === true };
 }
 async function renderResult(
 	result: unknown,
@@ -282,7 +283,7 @@ function createParseCommand(): WoctlCommand {
 			...passwordOptions,
 		],
 		async run({ args, options }, context) {
-			const selected = selection(options);
+			const selected = selection(options['list-templates'] ? applyCliOutputDefaults(options, context.outputDefaults) : options);
 			const { listPdfParseTemplates, parsePdfWithTemplate } = await import('common/pdf/parser');
 			if (options['list-templates']) {
 				const result = listPdfParseTemplates();

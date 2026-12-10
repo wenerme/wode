@@ -39,7 +39,7 @@ woctl service add search --type duckduckgo
 woctl search 'MCP protocol' --limit 5 --json
 ```
 
-Root help lists service commands with a matching enabled connection in the selected context. You can still open an installed command directly, such as `woctl tg` or `woctl feishu --help`, before configuring a connection. Calls without a matching connection report how to add one; use `woctl service list` and `woctl context show` to inspect your configuration.
+Root help lists service commands with a matching enabled connection in the selected context. You can still open an installed command directly, such as `woctl tgbot` or `woctl feishu --help`, before configuring a connection. Calls without a matching connection report how to add one; use `woctl service list` and `woctl context show` to inspect your configuration.
 
 ## Configuration
 
@@ -86,10 +86,10 @@ woctl service list --context local --json
 
 A context inherits shared services. A service with the same name replaces the shared entry in full. Removing a context's own entry can reveal the inherited entry again. Configuration-editing commands save service and AI changes to the selected context file. Saving preserves extra fields but rewrites YAML formatting and comments.
 
-| Variable | Purpose |
-| --- | --- |
-| `WOCTL_CONFIG` | Configuration file path |
-| `WOCTL_CONTEXT` | Context for this invocation |
+| Variable          | Purpose                                    |
+| ----------------- | ------------------------------------------ |
+| `WOCTL_CONFIG`    | Configuration file path                    |
+| `WOCTL_CONTEXT`   | Context for this invocation                |
 | `WOCTL_LOG_LEVEL` | Log level; also available as `--log-level` |
 
 The older `WOCLI_*` variables remain readable as fallbacks. `WOCTL_*` takes precedence. Existing configuration files can be selected explicitly with `--config`.
@@ -216,28 +216,32 @@ Listing and describing catalog APIs works without credentials. Actual requests r
 
 ## Telegram Bot
 
-`telegram` (alias `tg`) uses the Telegram Bot API. Use an ad hoc token without saving a connection:
+For Telegram user accounts, use `woctl tg auth login` and `woctl tg whoami`. The CLI accesses macOS Keychain in the same Node.js process; no Swift or Xcode Command Line Tools are needed. Keep optional dependencies enabled when installing and provide your own `TELEGRAM_API_ID` and `TELEGRAM_API_HASH` for the first sign-in. See the [MTProto guide](https://github.com/wenerme/wode/blob/develop/docs/woctl/service/telegram-mtproto.md).
+
+`telegram-bot` (alias `tgbot`) uses the Telegram Bot API. Use an ad hoc token without saving a connection:
 
 ```sh
-woctl tg --token "$TOKEN" whoami --json
-woctl tg --token "$TOKEN" send --chat 123456789 --text 'Hello' --yes
+woctl tgbot --token "$TOKEN" whoami --json
+woctl tgbot --token "$TOKEN" send --chat 123456789 --text 'Hello' --yes
 ```
 
-The temporary service is named `telegram` and selected automatically. `--service <name>` changes its temporary name; `--read-only` restricts it to reads. Otherwise it allows writes with `--yes`. Inline credentials remain in memory for this invocation.
+The temporary service is named `telegram-bot` and selected automatically. `--service <name>` changes its temporary name; `--read-only` restricts it to reads. Otherwise it allows writes with `--yes`. Inline credentials remain in memory for this invocation.
+
+`tg` is reserved for MTProto. For existing Bot API configurations, change the service type and any default service key to `telegram-bot`; keep the instance name and token environment reference.
 
 For a saved connection, set `TELEGRAM_BOT_TOKEN` to your bot token, then add it:
 
 ```sh
-woctl service add bot --type telegram --writable --option botTokenEnv=TELEGRAM_BOT_TOKEN
-woctl tg whoami --json
-woctl tg send --chat 123456789 --text 'Hello' --yes
-woctl tg chat get @example_channel --json
-woctl tg send-document --chat 123456789 --file ./report.pdf --yes
-woctl tg webhook info --json
-woctl tg updates --limit 20 --yes --json
+woctl service add bot --type telegram-bot --writable --option botTokenEnv=TELEGRAM_BOT_TOKEN
+woctl tgbot whoami --json
+woctl tgbot send --chat 123456789 --text 'Hello' --yes
+woctl tgbot chat get @example_channel --json
+woctl tgbot send-document --chat 123456789 --file ./report.pdf --yes
+woctl tgbot webhook info --json
+woctl tgbot updates --limit 20 --yes --json
 ```
 
-Also supports message edits, deletion, forwarding, copying and pins, chat members, callbacks, bot command menus, file downloads and raw API calls. Writes require a writable connection and `--yes`. Reading updates can acknowledge the queue, so it also requires confirmation. This service uses bot tokens; personal account login is outside its scope. See the [Telegram guide](https://github.com/wenerme/wode/blob/develop/docs/woctl/service/telegram.md).
+Also supports message edits, deletion, forwarding, copying and pins, chat members, callbacks, bot command menus, file downloads and raw API calls. Writes require a writable connection and `--yes`. Reading updates can acknowledge the queue, so it also requires confirmation. This service uses bot tokens; personal account login is outside its scope. See the [Telegram guide](https://github.com/wenerme/wode/blob/develop/docs/woctl/service/telegram-bot.md).
 
 ## Prometheus and VictoriaMetrics
 
@@ -265,7 +269,7 @@ mcpServers:
   local-tools:
     transport: stdio
     command: node
-    args: [/path/to/mcp-server.mjs]
+    args: [ /path/to/mcp-server.mjs ]
   remote-tools:
     transport: http
     url: https://example.com/mcp

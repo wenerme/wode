@@ -50,6 +50,14 @@ describe('native XLSX commands via host.commands', () => {
 		const h = harness();
 		await h.run(['xlsx', 'sheets', file]);
 		expect(h.last().trim()).toBe('Sheet1');
+		const agent = harness({ outputDefaults: { format: 'json', compact: true } });
+		await agent.run(['xlsx', 'sheets', file]);
+		expect(JSON.parse(agent.last())).toMatchObject([{ name: 'Sheet1' }]);
+		expect(agent.last().trim().split('\n')).toHaveLength(1);
+		await agent.run(['xlsx', 'sheets', file, '-o', 'name']);
+		expect(agent.last().trim()).toBe('Sheet1');
+		await agent.run(['xlsx', 'read', file]);
+		expect(agent.last()).toContain('| c1');
 		await h.run(['xlsx', 'list', file, '-o', 'yaml']);
 		expect(h.last()).toContain('name: Sheet1');
 		expect(h.last()).not.toContain('sample:');

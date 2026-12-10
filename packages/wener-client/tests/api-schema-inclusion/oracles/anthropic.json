@@ -78,8 +78,8 @@
 			}
 		},
 		{
-			"name": "Usage -> GenericUsageSchema",
-			"target": "GenericUsageSchema",
+			"name": "Usage -> GenerateMessageRawUsageSchema",
+			"target": "GenerateMessageRawUsageSchema",
 			"schema": {
 				"$ref": "#/$defs/Usage"
 			}
@@ -124,13 +124,6 @@
 			"target": "GenerateMessageWireResponseSchema",
 			"schema": {
 				"$ref": "#/$defs/Message"
-			}
-		},
-		{
-			"name": "Usage -> GenericUsageSchema (common)",
-			"target": "GenerateMessageWireUsageSchema",
-			"schema": {
-				"$ref": "#/$defs/Usage"
 			}
 		},
 		{

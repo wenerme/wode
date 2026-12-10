@@ -1,0 +1,139 @@
+{
+	"domain": "label",
+	"description": "Linear issue labels: get, create, update, and delete.",
+	"operations": [
+		{
+			"name": "getLabel",
+			"description": "Get a single issue label by ID.",
+			"risk": "read",
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearLabel",
+				"rootField": "issueLabel",
+				"variables": { "id": "String!" },
+				"args": { "id": "$id" },
+				"selection": "...label",
+				"unwrap": { "path": "issueLabel" },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "getLabel" },
+			"output": "LinearLabelSchema",
+			"cli": {
+				"group": "label",
+				"name": "get",
+				"aliases": ["view"],
+				"description": "Get one issue label",
+				"argument": "id",
+				"table": "label",
+				"args": [{ "field": "id", "label": "Label ID", "required": true }]
+			}
+		},
+		{
+			"name": "createLabel",
+			"description": "Create an issue label (workspace-wide or team-scoped); requires a writable service.",
+			"risk": "write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearLabelCreate",
+				"rootField": "issueLabelCreate",
+				"variables": { "input": "IssueLabelCreateInput!" },
+				"args": { "input": "$input" },
+				"selection": "success issueLabel { ...label }",
+				"unwrap": { "path": "issueLabelCreate.issueLabel", "requireSuccess": true },
+				"variablesBuilder": "mutationInput"
+			},
+			"input": { "ref": "createLabel" },
+			"output": "LinearLabelSchema",
+			"cli": {
+				"group": "label",
+				"name": "create",
+				"description": "Create an issue label",
+				"argument": "name",
+				"table": "label",
+				"args": [{ "field": "name", "label": "Label name", "required": true }],
+				"options": [
+					{ "name": "team", "field": "teamId", "description": "Team ID (omit for workspace label)" },
+					{ "name": "color", "field": "color", "description": "HEX color (e.g. #eb5757)" },
+					{
+						"name": "description",
+						"field": "description",
+						"description": "Label description or @file",
+						"parser": "textOrFile",
+						"label": "Linear label description"
+					},
+					{ "name": "parent", "field": "parentId", "description": "Parent label group ID" },
+					{ "name": "group", "field": "isGroup", "description": "Create as a label group", "type": "boolean" }
+				]
+			}
+		},
+		{
+			"name": "updateLabel",
+			"description": "Update an issue label; requires a writable service and at least one change.",
+			"risk": "write",
+			"destructiveHint": true,
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearLabelUpdate",
+				"rootField": "issueLabelUpdate",
+				"variables": { "id": "String!", "input": "IssueLabelUpdateInput!" },
+				"args": { "id": "$id", "input": "$input" },
+				"selection": "success issueLabel { ...label }",
+				"unwrap": { "path": "issueLabelUpdate.issueLabel", "requireSuccess": true },
+				"variablesBuilder": "updateById"
+			},
+			"input": { "ref": "updateLabel", "requireChangeExcluding": ["id", "dryRun"] },
+			"output": "LinearLabelSchema",
+			"cli": {
+				"group": "label",
+				"name": "update",
+				"description": "Update an issue label",
+				"argument": "id",
+				"table": "label",
+				"args": [{ "field": "id", "label": "Label ID", "required": true }],
+				"options": [
+					{ "name": "name", "field": "name", "description": "Label name" },
+					{ "name": "color", "field": "color", "description": "HEX color (e.g. #eb5757)" },
+					{
+						"name": "description",
+						"field": "description",
+						"description": "Label description or @file",
+						"parser": "textOrFile",
+						"label": "Linear label description"
+					},
+					{
+						"name": "parent",
+						"field": "parentId",
+						"description": "Parent label group ID",
+						"clearOption": "clear-parent",
+						"clearDescription": "Clear parent label group"
+					}
+				]
+			}
+		},
+		{
+			"name": "deleteLabel",
+			"description": "Delete an issue label; high-risk write requiring confirmation.",
+			"risk": "high-risk-write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearLabelDelete",
+				"rootField": "issueLabelDelete",
+				"variables": { "id": "String!" },
+				"args": { "id": "$id" },
+				"selection": "success entityId",
+				"unwrap": { "path": "issueLabelDelete", "requireSuccess": true },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "deleteLabel" },
+			"output": "LinearDeleteResultSchema",
+			"cli": {
+				"group": "label",
+				"name": "delete",
+				"description": "Delete an issue label",
+				"argument": "id",
+				"table": "deleteResult",
+				"args": [{ "field": "id", "label": "Label ID", "required": true }]
+			}
+		}
+	]
+}

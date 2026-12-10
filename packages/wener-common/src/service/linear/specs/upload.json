@@ -1,0 +1,33 @@
+{
+	"domain": "upload",
+	"description": "Linear presigned file upload requests for attachments.",
+	"operations": [
+		{
+			"name": "requestFileUpload",
+			"description": "Request a presigned file upload URL and asset URL from Linear; requires a writable service.",
+			"risk": "write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearFileUpload",
+				"rootField": "fileUpload",
+				"variables": {
+					"contentType": "String!",
+					"filename": "String!",
+					"size": "Int!",
+					"makePublic": "Boolean"
+				},
+				"args": {
+					"contentType": "$contentType",
+					"filename": "$filename",
+					"size": "$size",
+					"makePublic": "$makePublic"
+				},
+				"selection": "success uploadFile { ...uploadFile }",
+				"unwrap": { "path": "fileUpload.uploadFile", "requireSuccess": true },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "requestFileUpload" },
+			"output": "LinearUploadFileSchema"
+		}
+	]
+}

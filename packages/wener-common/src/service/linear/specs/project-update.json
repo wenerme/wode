@@ -1,0 +1,180 @@
+{
+	"domain": "project-update",
+	"description": "Linear project updates: list, get, create, update, and archive.",
+	"operations": [
+		{
+			"name": "listProjectUpdates",
+			"description": "List project status updates with cursor pagination and optional project filter.",
+			"risk": "read",
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearProjectUpdates",
+				"rootField": "projectUpdates",
+				"variables": {
+					"first": "Int!",
+					"after": "String",
+					"includeArchived": "Boolean!",
+					"filter": "ProjectUpdateFilter"
+				},
+				"args": {
+					"first": "$first",
+					"after": "$after",
+					"includeArchived": "$includeArchived",
+					"filter": "$filter"
+				},
+				"selection": "nodes { ...projectUpdate } pageInfo { hasNextPage endCursor }",
+				"unwrap": { "path": "projectUpdates" },
+				"variablesBuilder": "projectUpdateList"
+			},
+			"input": { "ref": "listProjectUpdates", "defaultPage": true },
+			"output": "LinearProjectUpdateConnectionSchema",
+			"cli": {
+				"group": "project-update",
+				"name": "list",
+				"aliases": ["ls"],
+				"description": "List project updates",
+				"table": "projectUpdates",
+				"pagination": true,
+				"includeArchived": true,
+				"options": [
+					{ "name": "project", "field": "projectId", "description": "Filter by project ID" },
+					{
+						"name": "filter",
+						"field": "filter",
+						"description": "Linear ProjectUpdateFilter JSON or @file",
+						"parser": "jsonObject",
+						"label": "Linear project update filter"
+					}
+				]
+			}
+		},
+		{
+			"name": "getProjectUpdate",
+			"description": "Get a single project update by ID.",
+			"risk": "read",
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearProjectUpdateGet",
+				"rootField": "projectUpdate",
+				"variables": { "id": "String!" },
+				"args": { "id": "$id" },
+				"selection": "...projectUpdate",
+				"unwrap": { "path": "projectUpdate" },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "getProjectUpdate" },
+			"output": "LinearProjectUpdateSchema",
+			"cli": {
+				"group": "project-update",
+				"name": "get",
+				"aliases": ["view"],
+				"description": "Get one project update",
+				"argument": "id",
+				"table": "projectUpdate",
+				"args": [{ "field": "id", "label": "Project update ID", "required": true }]
+			}
+		},
+		{
+			"name": "createProjectUpdate",
+			"description": "Create a project status update; requires a writable service.",
+			"risk": "write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearProjectUpdateCreate",
+				"rootField": "projectUpdateCreate",
+				"variables": { "input": "ProjectUpdateCreateInput!" },
+				"args": { "input": "$input" },
+				"selection": "success projectUpdate { ...projectUpdate }",
+				"unwrap": { "path": "projectUpdateCreate.projectUpdate", "requireSuccess": true },
+				"variablesBuilder": "mutationInput"
+			},
+			"input": { "ref": "createProjectUpdate" },
+			"output": "LinearProjectUpdateSchema",
+			"cli": {
+				"group": "project-update",
+				"name": "create",
+				"description": "Create a project update",
+				"argument": "project",
+				"table": "projectUpdate",
+				"args": [{ "field": "projectId", "label": "Project ID", "required": true }],
+				"options": [
+					{
+						"name": "body",
+						"field": "body",
+						"description": "Project update markdown body or @file",
+						"parser": "textOrFile",
+						"label": "Linear project update body"
+					},
+					{ "name": "health", "field": "health", "description": "Project health: onTrack, atRisk, or offTrack" },
+					{
+						"name": "hide-diff",
+						"field": "isDiffHidden",
+						"description": "Hide diff from previous update",
+						"type": "boolean"
+					}
+				]
+			}
+		},
+		{
+			"name": "updateProjectUpdate",
+			"description": "Update a project status update; requires a writable service and at least one change.",
+			"risk": "write",
+			"destructiveHint": true,
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearProjectUpdateUpdate",
+				"rootField": "projectUpdateUpdate",
+				"variables": { "id": "String!", "input": "ProjectUpdateUpdateInput!" },
+				"args": { "id": "$id", "input": "$input" },
+				"selection": "success projectUpdate { ...projectUpdate }",
+				"unwrap": { "path": "projectUpdateUpdate.projectUpdate", "requireSuccess": true },
+				"variablesBuilder": "updateById"
+			},
+			"input": { "ref": "updateProjectUpdate", "requireChangeExcluding": ["id", "dryRun"] },
+			"output": "LinearProjectUpdateSchema",
+			"cli": {
+				"group": "project-update",
+				"name": "update",
+				"description": "Update a project update",
+				"argument": "id",
+				"table": "projectUpdate",
+				"args": [{ "field": "id", "label": "Project update ID", "required": true }],
+				"options": [
+					{
+						"name": "body",
+						"field": "body",
+						"description": "Project update markdown body or @file",
+						"parser": "textOrFile",
+						"label": "Linear project update body"
+					},
+					{ "name": "health", "field": "health", "description": "Project health: onTrack, atRisk, or offTrack" }
+				]
+			}
+		},
+		{
+			"name": "archiveProjectUpdate",
+			"description": "Archive a project status update; high-risk write requiring confirmation.",
+			"risk": "high-risk-write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearProjectUpdateArchive",
+				"rootField": "projectUpdateArchive",
+				"variables": { "id": "String!" },
+				"args": { "id": "$id" },
+				"selection": "success entity { ...projectUpdate }",
+				"unwrap": { "path": "projectUpdateArchive", "requireSuccess": true },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "archiveProjectUpdate" },
+			"output": "LinearProjectUpdateArchiveResultSchema",
+			"cli": {
+				"group": "project-update",
+				"name": "archive",
+				"description": "Archive a project update",
+				"argument": "id",
+				"table": "entityArchiveResult",
+				"args": [{ "field": "id", "label": "Project update ID", "required": true }]
+			}
+		}
+	]
+}

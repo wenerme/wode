@@ -1,4 +1,4 @@
-import type { ServiceCallOptions, ServiceRuntimeClient } from './types';
+import { mergeServiceCallValue, type ServiceCallOptions, type ServiceRuntimeClient } from './types';
 
 /** typed service CLI 与 transport 解耦，保留 wcli 的 schema/call 结构。 */
 export async function createRemoteServiceToolClient<S>(
@@ -16,7 +16,15 @@ export async function createRemoteServiceToolClient<S>(
 			const signals = [options.signal, callOptions.signal].filter((value): value is AbortSignal => Boolean(value));
 			const signal = signals.length ? AbortSignal.any(signals) : undefined;
 			signal?.throwIfAborted();
-			const result = await runtime.call({ params, body: { toolName, input } }, { signal });
+			const identity = mergeServiceCallValue('identity', options.identity, callOptions.identity);
+			const principal = mergeServiceCallValue('principal', options.principal, callOptions.principal);
+			const body = {
+				toolName,
+				input,
+				...(identity === undefined ? {} : { identity }),
+				...(principal === undefined ? {} : { principal }),
+			};
+			const result = await runtime.call({ params, body }, { signal });
 			signal?.throwIfAborted();
 			return result;
 		};

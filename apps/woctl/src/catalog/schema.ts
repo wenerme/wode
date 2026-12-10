@@ -37,7 +37,7 @@ export const CliCatalogJsonSchema = {
 			type: 'object', additionalProperties: false, required: ['name', 'description'],
 			properties: {
 				name: { type: 'string' }, description: { type: 'string' }, aliases: { $ref: '#/$defs/strings' },
-				output: { enum: ['standard', 'custom'] }, hidden: { type: 'boolean' }, raw: { type: 'boolean' },
+				output: { enum: ['standard', 'fixed', 'custom'] }, hidden: { type: 'boolean' }, raw: { type: 'boolean' },
 				summary: { $ref: '#/$defs/strings' }, arguments: { type: 'string' }, usage: { type: 'string' },
 				examples: { $ref: '#/$defs/examples' }, availability: { $ref: '#/$defs/availability' },
 				options: { type: 'array', items: { $ref: '#/$defs/option' } },

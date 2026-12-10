@@ -26,7 +26,6 @@ import {
 	OpenAIResponsesResponseSchema,
 	OpenAIResponsesStreamEventSchema,
 } from '../../openai-responses/schema/OpenAIResponsesSchema';
-import { GenericUsageSchema } from './GenericUsageSchema';
 
 /** 原生 wire 请求的联合，沿用各协议约束，不转换字段或注入默认值。 */
 export const GenerateMessageWireRequestSchema = z
@@ -70,11 +69,8 @@ export const GenerateMessageWireContentPartSchema = z
 	.union([OpenAIChatContentPartSchema, OpenAIResponseContentPartSchema, AnthropicContentBlockSchema, GeminiPartSchema])
 	.describe('Text, media, or tool content part');
 
-export const GenerateMessageWireUsageSchema = GenericUsageSchema;
-
 export type GenerateMessageWireRequest = z.infer<typeof GenerateMessageWireRequestSchema>;
 export type GenerateMessageWireResponse = z.infer<typeof GenerateMessageWireResponseSchema>;
 export type GenerateMessageWireStreamEvent = z.infer<typeof GenerateMessageWireStreamEventSchema>;
 export type GenerateMessageWire = z.infer<typeof GenerateMessageWireSchema>;
 export type GenerateMessageWireContentPart = z.infer<typeof GenerateMessageWireContentPartSchema>;
-export type GenerateMessageWireUsage = z.infer<typeof GenerateMessageWireUsageSchema>;

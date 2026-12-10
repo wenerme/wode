@@ -1,0 +1,196 @@
+{
+	"domain": "core",
+	"description": "Core Linear identity, teams, workflow states, users, and projects.",
+	"operations": [
+		{
+			"name": "whoami",
+			"description": "Get the authenticated Linear user.",
+			"risk": "read",
+			"adapterOptionsOnly": true,
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearViewer",
+				"rootField": "viewer",
+				"selection": "...user",
+				"unwrap": { "path": "viewer" },
+				"variablesBuilder": "empty"
+			},
+			"input": { "ref": "whoami", "defaultEmpty": true },
+			"output": "LinearWhoamiOutputSchema",
+			"cli": {
+				"name": "whoami",
+				"aliases": ["status"],
+				"description": "Show the authenticated Linear viewer",
+				"examples": [{ "command": "woctl linear whoami", "description": "Show the authenticated viewer." }],
+				"table": "viewer"
+			}
+		},
+		{
+			"name": "getViewer",
+			"description": "Get the authenticated Linear user.",
+			"risk": "read",
+			"adapterOptionsOnly": true,
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearViewer",
+				"rootField": "viewer",
+				"selection": "...user",
+				"unwrap": { "path": "viewer" },
+				"variablesBuilder": "empty"
+			},
+			"input": { "ref": "empty", "defaultEmpty": true },
+			"output": "LinearViewerSchema"
+		},
+		{
+			"name": "listTeam",
+			"description": "List teams with cursor pagination and optional archived teams.",
+			"risk": "read",
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearTeams",
+				"rootField": "teams",
+				"variables": { "first": "Int!", "after": "String", "includeArchived": "Boolean!" },
+				"args": { "first": "$first", "after": "$after", "includeArchived": "$includeArchived" },
+				"selection": "nodes { ...team } pageInfo { hasNextPage endCursor }",
+				"unwrap": { "path": "teams" },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "listTeam", "defaultPage": true },
+			"output": "LinearTeamConnectionSchema",
+			"cli": {
+				"group": "team",
+				"name": "list",
+				"aliases": ["ls"],
+				"description": "List teams",
+				"table": "teams",
+				"pagination": true,
+				"includeArchived": true
+			}
+		},
+		{
+			"name": "listIssueState",
+			"description": "List workflow states for a team with cursor pagination.",
+			"risk": "read",
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearIssueStates",
+				"rootField": "team",
+				"variables": { "teamId": "String!", "first": "Int!", "after": "String" },
+				"args": { "id": "$teamId" },
+				"selection": "states(first: $first, after: $after) { nodes { ...state } pageInfo { hasNextPage endCursor } }",
+				"unwrap": { "path": "team.states" },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "listIssueState" },
+			"output": "LinearIssueStateConnectionSchema",
+			"cli": {
+				"group": "state",
+				"name": "list",
+				"aliases": ["ls"],
+				"description": "List workflow states",
+				"table": "states",
+				"pagination": true,
+				"includeArchived": false,
+				"options": [
+					{
+						"name": "team",
+						"field": "teamId",
+						"description": "Team ID",
+						"parser": "teamWithDefault"
+					}
+				]
+			}
+		},
+		{
+			"name": "listUser",
+			"description": "List users, optionally filtered by name or email.",
+			"risk": "read",
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearUsers",
+				"rootField": "users",
+				"variables": {
+					"first": "Int!",
+					"after": "String",
+					"includeArchived": "Boolean!",
+					"filter": "UserFilter"
+				},
+				"args": {
+					"first": "$first",
+					"after": "$after",
+					"includeArchived": "$includeArchived",
+					"filter": "$filter"
+				},
+				"selection": "nodes { ...user } pageInfo { hasNextPage endCursor }",
+				"unwrap": { "path": "users" },
+				"variablesBuilder": "userList"
+			},
+			"input": { "ref": "listUser", "defaultPage": true },
+			"output": "LinearUserConnectionSchema",
+			"cli": {
+				"group": "user",
+				"name": "list",
+				"aliases": ["ls"],
+				"description": "List users",
+				"table": "users",
+				"pagination": true,
+				"includeArchived": true,
+				"options": [
+					{
+						"name": "query",
+						"field": "query",
+						"description": "Filter by name or text"
+					}
+				]
+			}
+		},
+		{
+			"name": "listProject",
+			"description": "List projects, optionally filtered by team and name.",
+			"risk": "read",
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearProjects",
+				"rootField": "projects",
+				"variables": {
+					"first": "Int!",
+					"after": "String",
+					"includeArchived": "Boolean!",
+					"filter": "ProjectFilter"
+				},
+				"args": {
+					"first": "$first",
+					"after": "$after",
+					"includeArchived": "$includeArchived",
+					"filter": "$filter"
+				},
+				"selection": "nodes { ...project } pageInfo { hasNextPage endCursor }",
+				"unwrap": { "path": "projects" },
+				"variablesBuilder": "projectList"
+			},
+			"input": { "ref": "listProject", "defaultPage": true },
+			"output": "LinearProjectConnectionSchema",
+			"cli": {
+				"group": "project",
+				"name": "list",
+				"aliases": ["ls"],
+				"description": "List projects",
+				"table": "projects",
+				"pagination": true,
+				"includeArchived": true,
+				"options": [
+					{
+						"name": "team",
+						"field": "teamId",
+						"description": "Team ID"
+					},
+					{
+						"name": "query",
+						"field": "query",
+						"description": "Filter by name or text"
+					}
+				]
+			}
+		}
+	]
+}

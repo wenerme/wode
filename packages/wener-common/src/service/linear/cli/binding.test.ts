@@ -7,13 +7,13 @@ import { LinearCliDefinition, LinearServiceCliBinding } from './index';
 describe('Linear service CLI binding', () => {
 	test('exports static, immutable metadata without connecting to a service', () => {
 		expect(LinearServiceCliBinding.metadata.provider).toMatchObject({ name: 'linear', provides: ['linear'] });
-		expect(LinearServiceCliBinding.metadata.definition.commands).toHaveLength(11);
+		expect(LinearServiceCliBinding.metadata.definition.commands).toHaveLength(114);
 		expect(LinearServiceCliBinding.metadata.definition.examples?.[0]?.command).toBe(
-			'woctl linear status --service work',
+			'woctl linear whoami --service work',
 		);
-		expect(LinearServiceCliBinding.metadata.definition.examples).toHaveLength(5);
+		expect(LinearServiceCliBinding.metadata.definition.examples).toHaveLength(9);
 		expect(LinearServiceCliBinding.metadata.definition.commands[0]?.examples).toEqual([
-			{ command: 'woctl linear status', description: 'Show the authenticated viewer.' },
+			{ command: 'woctl linear whoami', description: 'Show the authenticated viewer.' },
 		]);
 		expect(structuredClone(LinearServiceCliBinding.metadata)).toEqual(LinearServiceCliBinding.metadata);
 		expect(LinearServiceCliBinding.metadata.definition.commands[0]).not.toHaveProperty('prepare');

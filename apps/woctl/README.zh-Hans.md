@@ -39,7 +39,7 @@ woctl service add search --type duckduckgo
 woctl search 'MCP protocol' --limit 5 --json
 ```
 
-根帮助只列当前 context 中已配置并启用服务的领域命令。未配置时仍可直接运行 `woctl tg` 或 `woctl feishu --help` 查看已安装命令；实际调用缺少连接时会提示添加服务。用 `woctl service list` 和 `woctl context show` 检查现有配置。
+根帮助只列当前 context 中已配置并启用服务的领域命令。未配置时仍可直接运行 `woctl tgbot` 或 `woctl feishu --help` 查看已安装命令；实际调用缺少连接时会提示添加服务。用 `woctl service list` 和 `woctl context show` 检查现有配置。
 
 ## 配置
 
@@ -86,10 +86,10 @@ woctl service list --context local --json
 
 context 会继承共享服务。同名服务会整条替换共享配置。删除 context 自有条目后，继承的条目可能重新出现。服务和 AI 配置编辑命令写入当前 context 文件；保存会保留扩展字段，但会重新排版 YAML，原有注释不会保留。
 
-| 环境变量 | 用途 |
-| --- | --- |
-| `WOCTL_CONFIG` | 配置文件路径 |
-| `WOCTL_CONTEXT` | 本次调用使用的 context |
+| 环境变量          | 用途                                  |
+| ----------------- | ------------------------------------- |
+| `WOCTL_CONFIG`    | 配置文件路径                          |
+| `WOCTL_CONTEXT`   | 本次调用使用的 context                |
 | `WOCTL_LOG_LEVEL` | 日志级别，也可通过 `--log-level` 设置 |
 
 旧的 `WOCLI_*` 环境变量仍可作为读取回退，`WOCTL_*` 优先。已有配置文件可以通过 `--config` 显式指定。
@@ -216,28 +216,32 @@ woctl feishu api list --api-service im --risk read --json
 
 ## Telegram Bot
 
-`telegram`（短别名 `tg`）使用 Telegram Bot API。可以直接用临时 token 调用，无需保存连接：
+Telegram 账号用 `woctl tg auth login` 扫码登录，再用 `woctl tg whoami` 验证会话。CLI 在同一个 Node.js 进程内访问 macOS Keychain，无需 Swift 或 Xcode Command Line Tools。安装时保留可选依赖，首次登录提供自己的 `TELEGRAM_API_ID` 和 `TELEGRAM_API_HASH`。参见 [MTProto 指南](https://github.com/wenerme/wode/blob/develop/docs/woctl/service/telegram-mtproto.md)。
+
+`telegram-bot`（短别名 `tgbot`）使用 Telegram Bot API。可以直接用临时 token 调用，无需保存连接：
 
 ```sh
-woctl tg --token "$TOKEN" whoami --json
-woctl tg --token "$TOKEN" send --chat 123456789 --text 'Hello' --yes
+woctl tgbot --token "$TOKEN" whoami --json
+woctl tgbot --token "$TOKEN" send --chat 123456789 --text 'Hello' --yes
 ```
 
-临时服务默认名为 `telegram` 并自动选中。`--service <name>` 可指定临时名称，`--read-only` 限制为只读；否则可通过 `--yes` 执行写操作。凭据只在本次调用的内存中保留。
+临时服务默认名为 `telegram-bot` 并自动选中。`--service <name>` 可指定临时名称，`--read-only` 限制为只读；否则可通过 `--yes` 执行写操作。凭据只在本次调用的内存中保留。
+
+`tg` 留给 MTProto。旧 Bot API 配置需要将服务类型和对应的默认服务键改为 `telegram-bot`，实例名称和 token 环境变量引用不变。
 
 需要保存连接时，将 bot token 放入 `TELEGRAM_BOT_TOKEN` 后添加：
 
 ```sh
-woctl service add bot --type telegram --writable --option botTokenEnv=TELEGRAM_BOT_TOKEN
-woctl tg whoami --json
-woctl tg send --chat 123456789 --text 'Hello' --yes
-woctl tg chat get @example_channel --json
-woctl tg send-document --chat 123456789 --file ./report.pdf --yes
-woctl tg webhook info --json
-woctl tg updates --limit 20 --yes --json
+woctl service add bot --type telegram-bot --writable --option botTokenEnv=TELEGRAM_BOT_TOKEN
+woctl tgbot whoami --json
+woctl tgbot send --chat 123456789 --text 'Hello' --yes
+woctl tgbot chat get @example_channel --json
+woctl tgbot send-document --chat 123456789 --file ./report.pdf --yes
+woctl tgbot webhook info --json
+woctl tgbot updates --limit 20 --yes --json
 ```
 
-也支持消息编辑、删除、转发、复制、置顶、聊天成员、callback、机器人命令菜单、文件下载和原始 API 调用。写操作要求可写服务与 `--yes`；读取 updates 可能确认队列，因此同样要求确认。本服务使用 bot token，不提供个人账号登录。参见 [Telegram 指南](https://github.com/wenerme/wode/blob/develop/docs/woctl/service/telegram.md)。
+也支持消息编辑、删除、转发、复制、置顶、聊天成员、callback、机器人命令菜单、文件下载和原始 API 调用。写操作要求可写服务与 `--yes`；读取 updates 可能确认队列，因此同样要求确认。本服务使用 bot token，不提供个人账号登录。参见 [Telegram 指南](https://github.com/wenerme/wode/blob/develop/docs/woctl/service/telegram-bot.md)。
 
 ## Prometheus 与 VictoriaMetrics
 
@@ -265,7 +269,7 @@ mcpServers:
   local-tools:
     transport: stdio
     command: node
-    args: [/path/to/mcp-server.mjs]
+    args: [ /path/to/mcp-server.mjs ]
   remote-tools:
     transport: http
     url: https://example.com/mcp

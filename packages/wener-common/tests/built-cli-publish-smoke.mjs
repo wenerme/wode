@@ -27,18 +27,10 @@ const requiredSubpaths = [
 	'./service/openobserve/cli',
 	'./service/provider/jina',
 	'./service/provider/base',
+	'./ai/model',
 	'./ai/model/registry',
 ];
-const cliExports = Object.fromEntries(
-	Object.entries(packageJson.publishConfig?.exports ?? {}).filter(
-		([key]) =>
-			key === './cli' ||
-			key.startsWith('./cli/') ||
-			key === './service' ||
-			key.startsWith('./service/') ||
-			key === './ai/model/registry',
-	),
-);
+const publishExports = packageJson.publishConfig?.exports;
 
 function hasExport(exports, subpath) {
 	return Object.keys(exports ?? {}).some((key) => {
@@ -54,7 +46,7 @@ function runtimeDependencies(manifest) {
 
 for (const subpath of requiredSubpaths) {
 	assert(hasExport(packageJson.exports, subpath), `Missing source export for ${subpath}`);
-	assert(hasExport(cliExports, subpath), `Missing publish export for ${subpath}`);
+	assert(hasExport(publishExports, subpath), `Missing publish export for ${subpath}`);
 }
 assert(packageJson.dependencies?.['@wener/utils'], 'CLI publish contract requires declared @wener/utils dependency');
 
@@ -72,7 +64,7 @@ try {
 	await access(join(utilityPackageRoot, 'lib'));
 
 	const packages = [
-		{ source: packageRoot, staged: stagedCommon, manifest: packageJson, exports: cliExports },
+		{ source: packageRoot, staged: stagedCommon, manifest: packageJson, exports: publishExports },
 		{
 			source: utilityPackageRoot,
 			staged: stagedUtils,
@@ -206,6 +198,7 @@ async function consumePublishedCli(packages) {
 		const render = await import('@wener/common/cli/render');
 		const deepOptions = await import('@wener/common/cli/getCliOutputOptions');
 		const deepRender = await import('@wener/common/cli/render/renderCliOutput');
+		await import('@wener/common/ai/model'); // The canonical interface entry is type-only.
 		const { ModelRegistry, ModelService } = await import('@wener/common/ai/model/registry');
 		const { ServiceProviderRegistry } = await import('@wener/common/service');
 		const { ServiceRegistry } = await import('@wener/common/service/registry');
@@ -256,7 +249,7 @@ async function consumePublishedCli(packages) {
 			service: new ModelService({ embedding: async () => ({ embeddings: [[1, 2]] }) }),
 		});
 		assert.deepEqual(
-			await models.require({ model: 'fixture/embed', capability: 'embedding' }).service.embedding({ input: 'fixture' }),
+			await models.require({ model: 'fixture/embed', capability: 'embedding' }).service.embed({ input: 'fixture' }),
 			{ embeddings: [[1, 2]] },
 		);
 		assert.equal(models.resolve({ model: 'fixture/embed', capability: 'message-generation' }), undefined);

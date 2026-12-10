@@ -58,12 +58,19 @@ describe('API definitions and registry', () => {
 		expect(Object.isFrozen(operation.matcher.kind === 'suffix' ? operation.matcher.segments : [])).toBe(true);
 	});
 
-	test('resolves canonical names and aliases', () => {
-		expect(resolveApiTypeName('bedrock-converse-stream')).toBe(ApiTypeNames.bedrockConverse);
-		expect(DefaultApiRegistry.resolveApiType('bedrock-converse-stream')).toBe(
-			DefaultApiRegistry.resolveApiType(ApiTypeNames.bedrockConverse),
-		);
+	test('resolves canonical names and custom aliases', () => {
+		expect(resolveApiTypeName(ApiTypeNames.bedrockConverse)).toBe(ApiTypeNames.bedrockConverse);
+		expect(resolveApiTypeName('bedrock-converse-stream')).toBeUndefined();
 		expect(resolveApiTypeName('openai-responses-compact')).toBeUndefined();
+		const custom = defineApiType({
+			name: 'custom-chat',
+			family: OpenAIApiFamily,
+			capability: ModelCapabilityNames.messageGeneration,
+			aliases: ['custom-chat-alias'],
+			operations: [defineApiOperation({ name: 'custom/chat', matcher: createSuffixEndpointMatcher('custom/chat') })],
+		});
+		const extended = DefaultApiRegistry.extend({ apiTypes: [custom] });
+		expect(extended.resolveApiType('custom-chat-alias')).toBe(extended.resolveApiType('custom-chat'));
 	});
 
 	test('rejects canonical and alias collisions', () => {

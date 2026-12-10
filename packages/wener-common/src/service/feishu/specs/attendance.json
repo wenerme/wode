@@ -1,0 +1,66 @@
+{
+	"domain": "attendance",
+	"className": "FeishuAttendanceApi",
+	"clientProperty": "attendance",
+	"description": "Attendance v1 user clock-in task queries.",
+	"userScopes": [
+		{ "scope": "attendance:task:readonly", "reason": "Query user attendance clock-in tasks (attendance.user_tasks.query)." }
+	],
+	"outputs": {
+		"FeishuAttendanceUserTasksOutputSchema": {
+			"fields": {
+				"user_task_results": "unknown",
+				"invalid_user_ids": "unknown",
+				"unauthorized_user_ids": "unknown"
+			}
+		}
+	},
+	"operations": [
+		{
+			"name": "queryAttendanceUserTasks",
+			"description": "Query user attendance clock-in tasks for a date range.",
+			"catalog": "attendance.user_tasks.query",
+			"request": {
+				"query": {
+					"employee_type": "employeeType",
+					"ignore_invalid_users": "ignoreInvalidUsers",
+					"include_terminated_user": "includeTerminatedUser"
+				},
+				"body": {
+					"user_ids": "userIds",
+					"check_date_from": { "from": "checkDateFrom", "transform": "parseInteger" },
+					"check_date_to": { "from": "checkDateTo", "transform": "parseInteger" },
+					"need_overtime_result": "needOvertimeResult"
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"employeeType": { "type": "string", "regex": "^(?:employee_id|employee_no)$", "regexMessage": "must be employee_id or employee_no", "required": true },
+					"userIds": { "type": "stringArray", "itemRef": "id", "min": 1, "max": 50, "required": true },
+					"checkDateFrom": { "ref": "yyyymmdd", "required": true },
+					"checkDateTo": { "ref": "yyyymmdd", "required": true },
+					"ignoreInvalidUsers": { "type": "boolean" },
+					"includeTerminatedUser": { "type": "boolean" },
+					"needOvertimeResult": { "type": "boolean" }
+				}
+			},
+			"output": "FeishuAttendanceUserTasksOutputSchema",
+			"cli": {
+				"group": "attendance task",
+				"name": "query",
+				"description": "Query user attendance clock-in tasks for a date range",
+				"examples": [{ "command": "woctl feishu attendance task query --employee-type employee_id --user emp_1 --from 20261101 --to 20261128 --yes" }],
+				"options": [
+					{ "name": "employee-type", "field": "employeeType", "description": "Employee ID type: employee_id or employee_no", "required": true },
+					{ "name": "user", "field": "userIds", "description": "Employee ID or number matching --employee-type; repeat up to 50", "repeatable": true, "required": true },
+					{ "name": "from", "field": "checkDateFrom", "description": "Start date in yyyyMMdd format", "required": true },
+					{ "name": "to", "field": "checkDateTo", "description": "End date in yyyyMMdd format", "required": true },
+					{ "name": "ignore-invalid-users", "field": "ignoreInvalidUsers", "type": "boolean", "description": "Ignore invalid or unauthorized user IDs" },
+					{ "name": "include-terminated", "field": "includeTerminatedUser", "type": "boolean", "description": "Include terminated users reusing IDs" },
+					{ "name": "need-overtime", "field": "needOvertimeResult", "type": "boolean", "description": "Include overtime shift clock-in results" }
+				]
+			}
+		}
+	]
+}

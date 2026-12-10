@@ -87,7 +87,7 @@ describe('wocli AI commands', () => {
 		const f = fixture({ generate });
 		await catalog(f);
 		const write = vi.fn();
-		await f.cli.executeLine('prompt hello --stream', { ...f.io, write });
+		await f.cli.executeLine('prompt hello --stream', { ...f.io, write, outputDefaults: { format: 'json', compact: true } });
 		expect(write.mock.calls.map(([text]) => text)).toEqual(['first', ' second', '\n']);
 		expect(generate).toHaveBeenCalledOnce();
 		expect(f.fetch).not.toHaveBeenCalled();
@@ -138,7 +138,7 @@ describe('wocli AI commands', () => {
 			{ name: 'edge-tts' },
 			{ name: 'openai-tts' },
 			{ name: 'grafana' },
-			{ name: 'telegram' },
+			{ name: 'telegram-bot' },
 			{ name: 'feishu' },
 			{ name: 'cls' },
 			{ name: 's3' },

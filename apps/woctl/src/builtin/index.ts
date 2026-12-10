@@ -14,7 +14,7 @@ import { SqlServiceProvider } from '@wener/common/service/sql';
 import { RedisServiceProvider } from '@wener/common/service/redis';
 import { LinearServiceProvider } from '@wener/common/service/linear';
 import { S3ServiceProvider } from '@wener/common/service/s3';
-import { TelegramServiceProvider } from '@wener/common/service/telegram';
+import { TelegramBotServiceProvider } from '@wener/common/service/telegram-bot';
 import { EdgeTtsServiceProvider } from '@wener/common/service/provider/edge-tts';
 import { OpenAiTtsServiceProvider } from '@wener/common/service/provider/openai-tts';
 import { PowerDnsServiceProvider } from '@wener/common/service/provider/powerdns';
@@ -37,7 +37,7 @@ export const BuiltinServiceProviders = Object.freeze([
 	EdgeTtsServiceProvider,
 	OpenAiTtsServiceProvider,
 	GrafanaServiceProvider,
-	TelegramServiceProvider,
+	TelegramBotServiceProvider,
 	FeishuServiceProvider,
 	TencentClsServiceProvider,
 	S3ServiceProvider,

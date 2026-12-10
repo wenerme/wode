@@ -1293,3 +1293,18 @@ SELECT NTILE((?)) OVER () FROM t;
 -- @case mysql-invalid-lag-parenthesized-user-variable
 -- @error
 SELECT LAG(a, (@n)) OVER () FROM t;
+-- @case mysql-invalid-drop-index-with-if-exists
+-- @error
+DROP INDEX IF EXISTS idx_orders ON orders;
+
+-- @case mysql-invalid-alter-view-without-query
+-- @error
+ALTER VIEW active_orders AS;
+
+-- @case mysql-invalid-alter-schema-without-collation
+-- @error
+ALTER SCHEMA shop COLLATE;
+
+-- @case mysql-invalid-set-names-default-collation
+-- @error
+SET NAMES DEFAULT COLLATE utf8mb4_bin;

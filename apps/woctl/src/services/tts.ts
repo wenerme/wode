@@ -1,6 +1,6 @@
 import type { TtsAudio, TtsRequest, TtsVoiceList } from '@wener/client/tts';
 import { TTS_MAX_TEXT_BYTES } from '@wener/client/tts';
-import { type CliOptions, CliUsageError } from '@wener/common/cli';
+import { applyCliOutputDefaults, type CliOptions, CliUsageError, resolveCliOutputSelection } from '@wener/common/cli';
 import { createServiceProviderAdapter, createServiceRuntime, ServiceProviderRegistry, type ServiceRuntimeClient } from '@wener/common/service/runtime';
 import { EdgeTtsServiceProvider } from '@wener/common/service/provider/edge-tts';
 import { preflightTtsRequest, TtsRequestSchema } from '@wener/common/service/tts';
@@ -36,7 +36,7 @@ function listServices(options: CliOptions, context: CliExecution): void {
 	}
 	let builtin = false;
 	try { builtin = selection(options, context).builtin; } catch { /* Disabled or explicitly unavailable services stay unavailable. */ }
-	writeCommandOutput(builtin ? [{ name: builtinService, provider: 'edge-tts', readOnly: true, default: true, builtin: true }] : [], options, context);
+	writeCommandOutput(builtin ? [{ name: builtinService, provider: 'edge-tts', readOnly: true, default: true, builtin: true }] : [], applyCliOutputDefaults(options, context.outputDefaults), context);
 }
 
 async function withTts<T>(options: CliOptions, context: CliExecution, run: (runtime: ServiceRuntimeClient, service: string, provider?: string) => Promise<T>): Promise<T> {
@@ -140,7 +140,7 @@ export function createTtsCommand(): WoctlCommand {
 		commands: [
 			{ name: 'speak', description: 'Generate speech from text', arguments: '[text]', output: 'custom',
 				run: ({ args, options }, context) => synthesize(args, options, context) },
-			{ name: 'voices', description: 'List available voices; availability depends on the provider', output: 'custom', options: [
+			{ name: 'voices', description: 'List available voices; availability depends on the provider', options: [
 				{ name: 'locale', description: 'Filter voices by locale, such as zh-CN' },
 				{ name: 'query', description: 'Search voice IDs and names' },
 			], async run({ options }, context) {
@@ -148,7 +148,7 @@ export function createTtsCommand(): WoctlCommand {
 				await withTts(options, context, async (runtime, service) => {
 					const client = await createTtsServiceToolClient(runtime, service, { signal: context.signal });
 					const result: TtsVoiceList = await client.listVoices({ locale: optionString(options, 'locale'), query: optionString(options, 'query') }, { signal: context.signal });
-					if (options.json) writeCommandOutput({ service, ...result }, options, context);
+					if (resolveCliOutputSelection(options).format === 'json') writeCommandOutput({ service, ...result }, options, context);
 					else {
 						if (!result.supported) context.stderr?.('Voice discovery is unavailable for this provider; select a voice explicitly.');
 						writeCommandOutput(result.voices, options, context);

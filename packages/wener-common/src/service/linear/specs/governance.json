@@ -1,0 +1,269 @@
+{
+	"domain": "governance",
+	"description": "Linear team and workflow state administration.",
+	"operations": [
+		{
+			"name": "createTeam",
+			"description": "Create a Linear team; high-risk write requiring confirmation.",
+			"risk": "high-risk-write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearTeamCreate",
+				"rootField": "teamCreate",
+				"variables": {
+					"input": "TeamCreateInput!",
+					"copySettingsFromTeamId": "String"
+				},
+				"args": {
+					"input": "$input",
+					"copySettingsFromTeamId": "$copySettingsFromTeamId"
+				},
+				"selection": "success team { ...team }",
+				"unwrap": { "path": "teamCreate.team", "requireSuccess": true },
+				"variablesBuilder": "teamCreate"
+			},
+			"input": { "ref": "createTeam" },
+			"output": "LinearTeamSchema",
+			"cli": {
+				"group": "team",
+				"name": "create",
+				"description": "Create a team",
+				"argument": "name",
+				"examples": [
+					{
+						"command": "woctl linear team create \"Platform\" --key PLT --yes --confirm-high-risk",
+						"description": "Create a new Linear team."
+					}
+				],
+				"table": "team",
+				"args": [{ "field": "name", "label": "Team name", "required": true }],
+				"options": [
+					{ "name": "key", "field": "key", "description": "Short team key (e.g. ENG)" },
+					{
+						"name": "description",
+						"field": "description",
+						"description": "Team description or @file",
+						"parser": "textOrFile",
+						"label": "Linear team description"
+					},
+					{ "name": "icon", "field": "icon", "description": "Team icon name" },
+					{ "name": "color", "field": "color", "description": "Team hex color" },
+					{ "name": "timezone", "field": "timezone", "description": "Team timezone (e.g. UTC)" },
+					{
+						"name": "private",
+						"field": "private",
+						"description": "Whether the team is private (true or false)",
+						"parser": "optionalBoolean"
+					},
+					{ "name": "copy-from", "field": "copySettingsFromTeamId", "description": "Copy settings from team ID" }
+				]
+			}
+		},
+		{
+			"name": "updateTeam",
+			"description": "Update a Linear team; high-risk write requiring confirmation.",
+			"risk": "high-risk-write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearTeamUpdate",
+				"rootField": "teamUpdate",
+				"variables": { "id": "String!", "input": "TeamUpdateInput!" },
+				"args": { "id": "$id", "input": "$input" },
+				"selection": "success team { ...team }",
+				"unwrap": { "path": "teamUpdate.team", "requireSuccess": true },
+				"variablesBuilder": "updateById"
+			},
+			"input": { "ref": "updateTeam", "requireChangeExcluding": ["id", "dryRun"] },
+			"output": "LinearTeamSchema",
+			"cli": {
+				"group": "team",
+				"name": "update",
+				"description": "Update a team",
+				"argument": "id",
+				"table": "team",
+				"args": [{ "field": "id", "label": "Team ID", "required": true }],
+				"options": [
+					{ "name": "name", "field": "name", "description": "Team name" },
+					{ "name": "key", "field": "key", "description": "Short team key" },
+					{
+						"name": "description",
+						"field": "description",
+						"description": "Team description or @file",
+						"parser": "textOrFile",
+						"label": "Linear team description"
+					},
+					{
+						"name": "icon",
+						"field": "icon",
+						"description": "Team icon name",
+						"clearOption": "clear-icon",
+						"clearDescription": "Clear team icon"
+					},
+					{
+						"name": "color",
+						"field": "color",
+						"description": "Team hex color",
+						"clearOption": "clear-color",
+						"clearDescription": "Clear team color"
+					},
+					{
+						"name": "timezone",
+						"field": "timezone",
+						"description": "Team timezone",
+						"clearOption": "clear-timezone",
+						"clearDescription": "Clear team timezone"
+					},
+					{
+						"name": "private",
+						"field": "private",
+						"description": "Whether the team is private (true or false)",
+						"parser": "optionalBoolean"
+					}
+				]
+			}
+		},
+		{
+			"name": "deleteTeam",
+			"description": "Delete a Linear team; high-risk write requiring confirmation.",
+			"risk": "high-risk-write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearTeamDelete",
+				"rootField": "teamDelete",
+				"variables": { "id": "String!" },
+				"args": { "id": "$id" },
+				"selection": "success entityId",
+				"unwrap": { "path": "teamDelete", "requireSuccess": true },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "deleteTeam" },
+			"output": "LinearDeleteResultSchema",
+			"cli": {
+				"group": "team",
+				"name": "delete",
+				"description": "Delete a team",
+				"argument": "id",
+				"table": "deleteResult",
+				"args": [{ "field": "id", "label": "Team ID", "required": true }]
+			}
+		},
+		{
+			"name": "createWorkflowState",
+			"description": "Create a workflow state in a team; requires a writable service.",
+			"risk": "write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearWorkflowStateCreate",
+				"rootField": "workflowStateCreate",
+				"variables": { "input": "WorkflowStateCreateInput!" },
+				"args": { "input": "$input" },
+				"selection": "success workflowState { ...stateWithTeam }",
+				"unwrap": { "path": "workflowStateCreate.workflowState", "requireSuccess": true },
+				"variablesBuilder": "mutationInput"
+			},
+			"input": { "ref": "createWorkflowState" },
+			"output": "LinearIssueStateSchema",
+			"cli": {
+				"group": "state",
+				"name": "create",
+				"description": "Create a workflow state",
+				"argument": "name",
+				"examples": [
+					{
+						"command": "woctl linear state create \"In Review\" --team TEAM_ID --type started --color \"#f2c94c\" --yes",
+						"description": "Create a workflow state for a team."
+					}
+				],
+				"table": "state",
+				"args": [{ "field": "name", "label": "Workflow state name", "required": true }],
+				"options": [
+					{
+						"name": "team",
+						"field": "teamId",
+						"description": "Team ID (defaults to service defaultTeam)",
+						"parser": "teamWithDefault"
+					},
+					{
+						"name": "type",
+						"field": "type",
+						"description": "State category: triage, backlog, unstarted, started, completed, or canceled",
+						"parser": "requiredString",
+						"required": true
+					},
+					{
+						"name": "color",
+						"field": "color",
+						"description": "State hex color (e.g. #f2c94c)",
+						"parser": "requiredString",
+						"required": true
+					},
+					{ "name": "description", "field": "description", "description": "State description" },
+					{ "name": "position", "field": "position", "description": "Numeric sort position", "parser": "number" }
+				]
+			}
+		},
+		{
+			"name": "updateWorkflowState",
+			"description": "Update a workflow state; requires a writable service and at least one change.",
+			"risk": "write",
+			"destructiveHint": true,
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearWorkflowStateUpdate",
+				"rootField": "workflowStateUpdate",
+				"variables": { "id": "String!", "input": "WorkflowStateUpdateInput!" },
+				"args": { "id": "$id", "input": "$input" },
+				"selection": "success workflowState { ...stateWithTeam }",
+				"unwrap": { "path": "workflowStateUpdate.workflowState", "requireSuccess": true },
+				"variablesBuilder": "updateById"
+			},
+			"input": { "ref": "updateWorkflowState", "requireChangeExcluding": ["id", "dryRun"] },
+			"output": "LinearIssueStateSchema",
+			"cli": {
+				"group": "state",
+				"name": "update",
+				"description": "Update a workflow state",
+				"argument": "id",
+				"table": "state",
+				"args": [{ "field": "id", "label": "Workflow state ID", "required": true }],
+				"options": [
+					{ "name": "name", "field": "name", "description": "Workflow state name" },
+					{ "name": "color", "field": "color", "description": "State hex color" },
+					{
+						"name": "description",
+						"field": "description",
+						"description": "State description",
+						"clearOption": "clear-description",
+						"clearDescription": "Clear state description"
+					},
+					{ "name": "position", "field": "position", "description": "Numeric sort position", "parser": "number" }
+				]
+			}
+		},
+		{
+			"name": "archiveWorkflowState",
+			"description": "Archive a workflow state; high-risk write requiring confirmation.",
+			"risk": "high-risk-write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearWorkflowStateArchive",
+				"rootField": "workflowStateArchive",
+				"variables": { "id": "String!" },
+				"args": { "id": "$id" },
+				"selection": "success entity { ...stateWithTeam }",
+				"unwrap": { "path": "workflowStateArchive", "requireSuccess": true },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "archiveWorkflowState" },
+			"output": "LinearWorkflowStateArchiveResultSchema",
+			"cli": {
+				"group": "state",
+				"name": "archive",
+				"description": "Archive a workflow state",
+				"argument": "id",
+				"table": "archiveResult",
+				"args": [{ "field": "id", "label": "Workflow state ID", "required": true }]
+			}
+		}
+	]
+}

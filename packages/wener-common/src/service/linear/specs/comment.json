@@ -1,0 +1,65 @@
+{
+	"domain": "comment",
+	"description": "Linear issue comments: list and create.",
+	"operations": [
+		{
+			"name": "listComment",
+			"description": "List comments for an issue with cursor pagination.",
+			"risk": "read",
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearComments",
+				"rootField": "issue",
+				"variables": { "issueId": "String!", "first": "Int!", "after": "String" },
+				"args": { "id": "$issueId" },
+				"selection": "comments(first: $first, after: $after) { nodes { ...comment } pageInfo { hasNextPage endCursor } }",
+				"unwrap": { "path": "issue.comments" },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "listComment" },
+			"output": "LinearCommentConnectionSchema",
+			"cli": {
+				"group": "comment",
+				"name": "list",
+				"aliases": ["ls"],
+				"description": "List issue comments",
+				"argument": "issue",
+				"table": "comments",
+				"pagination": true,
+				"includeArchived": false,
+				"args": [{ "field": "issueId", "label": "Issue ID", "required": true }]
+			}
+		},
+		{
+			"name": "createComment",
+			"description": "Create a comment on an issue; requires a writable service.",
+			"risk": "write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearCommentCreate",
+				"rootField": "commentCreate",
+				"variables": { "input": "CommentCreateInput!" },
+				"args": { "input": "$input" },
+				"selection": "success comment { ...comment }",
+				"unwrap": { "path": "commentCreate.comment", "requireSuccess": true },
+				"variablesBuilder": "mutationInput"
+			},
+			"input": { "ref": "createComment" },
+			"output": "LinearCommentSchema",
+			"cli": {
+				"group": "comment",
+				"name": "create",
+				"description": "Create an issue comment",
+				"arguments": "<issue> <body>",
+				"table": "comment",
+				"args": [
+					{ "field": "issueId", "label": "Issue ID", "required": true },
+					{ "field": "body", "label": "Linear comment", "parser": "textOrFile", "required": true }
+				],
+				"options": [
+					{ "name": "parent-id", "field": "parentId", "description": "Parent comment ID to reply to" }
+				]
+			}
+		}
+	]
+}

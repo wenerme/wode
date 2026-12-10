@@ -31,7 +31,7 @@ describe('registered domain services', () => {
 			'edge-tts',
 			'openai-tts',
 			'grafana',
-			'telegram',
+			'telegram-bot',
 			'feishu',
 			'cls',
 			's3',

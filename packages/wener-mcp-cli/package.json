@@ -46,7 +46,7 @@
 		"@modelcontextprotocol/sdk": "^1.32.2",
 		"@types/node": "^24.13.5",
 		"@wener/utils": "workspace:^1.1.59",
-		"commander": "^15.0.0",
+		"commander": "^15.1.0",
 		"common": "workspace:^1.0.0",
 		"esbuild": "^0.28.2",
 		"smol-toml": "^1.9.1",

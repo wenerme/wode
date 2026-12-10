@@ -58,10 +58,13 @@ woctl sql query @query.sql --params @params.json --service db --json
 
 普通数据命令使用以下解析规则：
 
+Native CLI 使用 `std-env` 的 Agent 检测区分默认展示方式。普通终端（包括 Human 将输出通过 pipe 或重定向使用时）默认输出可读的表格或详情；识别为 Agent（如 Pi、Claude Code、Codex，或显式 `AI_AGENT=pi`）时，默认输出完整的单行 JSON。是否有 TTY 不决定默认格式。JSON 保留原始合同数据、分页游标和扩展字段，不默认裁剪或脱敏。
+
 | 选项 | 类型与作用 |
 | --- | --- |
-| `--json` | boolean；选择 JSON，未指定字段时输出完整数据 |
+| `--json` | boolean；显式选择缩进 JSON，未指定字段时输出完整数据 |
 | `--output/-o json` | string；选择 renderer：table、wide、describe/desc、json、jsonl、yaml/yml、csv、md/markdown、name、value |
+| `--compact` / `--no-compact` | boolean；控制 JSON 缩进，不改变 renderer；例如 Human 用 `--json --compact`，Agent 用 `--no-compact` |
 | `--format/-f name,provider` | string；唯一、逗号分隔的字段投影，不是文件路径 |
 | `--format 'json(name,provider)'` | string；renderer 与投影组合，不能和冲突的 output 合用 |
 
@@ -69,9 +72,11 @@ woctl sql query @query.sql --params @params.json --service db --json
 woctl service list --output yaml
 woctl service list --output csv --format name,provider
 woctl service list --format 'json(name,provider)'
+AI_AGENT=pi woctl service list             # 完整 compact JSON
+AI_AGENT=pi woctl service list --output table
 ```
 
-`--json` 与 `--output yaml` 等不兼容形式会报错；与字段投影合用后不再是完整对象。SQL 表格模式使用列名/行或对象列表的专用投影，JSON 保留原始结果结构。
+显式 `--json`、`--output` 或 `--format 'renderer(...)'` 优先于默认策略；仅指定字段时使用当前默认 renderer。`--json` 与 `--output yaml` 等不兼容形式会报错；与字段投影合用后不再是完整对象。SQL 表格模式使用列名/行或对象列表的专用投影，JSON 保留原始结果结构。支持分页读取的 Feishu/Linear 列表在完整 JSON 中保留游标；表格、JSONL 或投影在丢失续页信息时会按命令约定在 stderr 提示并返回退出码 3。
 
 有明确的命令例外：
 
@@ -79,6 +84,8 @@ woctl service list --format 'json(name,provider)'
 - `prompt render --json` 输出渲染结果对象；目录类子命令沿用普通数据输出。
 - `mcp call/read` 仅 `--json` 进入结构化结果输出，默认提取文本；不要靠 `--output yaml` 改变该默认分支。
 - `render -o/--output` 是输出文件，`-f/--format` 是渲染格式，`--input` 是输入类型。
+- 专用内容输出不被 Agent 默认 renderer 改写：`fetch`、`search --fetch` 等组合抓取、PDF/XLSX 正文预览、音频及 PNG 二进制输出、Feishu `event listen` / `chat pull` 的 JSONL。Feishu 与 Telegram 下载仍需显式选择文件路径或 Base64 输出。普通搜索结果、服务/模板/工作表列表和 TTS 声音列表则适用 Agent 默认输出。
+- `catalog` 仍默认 JSON；Agent 中默认 compact，显式选择 JSON 导出则使用缩进（除非 `--compact`）。
 
 重定向普通数据输出使用 shell，例如 `woctl sql query 'SELECT 1' --json > result.json`。
 
@@ -110,3 +117,5 @@ Native CLI 的成功退出码通常为 0。错误文本写到 stderr，前缀为
 Node prompt 在 `--stream --output text` 且宿主提供 `write` 时逐块输出；其他输出通常等待完整结果。CliIO 已有基础 WebStream adapter，但当前不能承诺完善的 drain、背压、取消和 abort 传播保障。fetch 先读取响应文本再截取内容，SQL 返回分页结果，不属于终端流式结果协议。
 
 远程 runtime 可注入应用宿主；内置 `http` 服务使用 `GET /service/{id}/schema` 和 `POST /service/{id}/call`，与 MCP HTTP transport 独立。客户端的本地只读检查不能替代服务端授权。浏览器还受 CORS、网络可达性和宿主注入能力约束。
+
+声明 `principalBinding: true` 的宿主必须显式挂载 `POST /service/{id}/call-bound`。请求沿用普通 call 的 JSON 结构；该路由必须拒绝缺失、非字符串或仅含空白的顶层 `principal`，并将完整 body 交给现有 `createServiceRuntime().call` 和 provider 在实际执行时校验。不能把未知路径转给普通 `/call`，也不能将新路径重定向到它。schema 与执行可能落在不同实例：客户端对绑定调用不跟随重定向，也不重试普通 `/call`。未提供 principal 的调用仍使用 `/call`。

@@ -1,9 +1,11 @@
 import {
+	applyCliOutputDefaults,
 	type CliCommand,
 	type CliCommandDefinition,
 	type CliCommandResult,
 	type CliOption,
 	type CliOptions,
+	type CliOutputDefaults,
 	CliOutputOptions,
 	CliUsageError,
 	resolveCliOutput,
@@ -16,6 +18,8 @@ import { renderCliHelp } from './renderCliHelp';
 export interface CliContext extends CliIO {
 	signal: AbortSignal;
 	columns?: number;
+	/** Optional output preference supplied by the executing host. */
+	outputDefaults?: CliOutputDefaults;
 }
 
 export interface CliParsedInput {
@@ -79,10 +83,14 @@ export class Cli<C extends CliContext = CliContext> {
 
 	/** Static effective global options, including the built-in help flag. */
 	describeOptions(): readonly CliOption[] {
-		return Object.freeze(this.#globals.map((option) => Object.freeze({
-			...option,
-			...(option.aliases ? { aliases: Object.freeze([...option.aliases]) } : {}),
-		})));
+		return Object.freeze(
+			this.#globals.map((option) =>
+				Object.freeze({
+					...option,
+					...(option.aliases ? { aliases: Object.freeze([...option.aliases]) } : {}),
+				}),
+			),
+		);
 	}
 
 	/** Parse the selected branch without running handlers or requiring complete positional arguments. */
@@ -136,11 +144,7 @@ export class Cli<C extends CliContext = CliContext> {
 		// 先沿 argv 定位命令路径，只用已经匹配的祖先声明跳过选项值。
 		// 兄弟分支的同名选项、别名和类型不会参与当前命令的解析。
 		while (commands.length && cursor < argv.length) {
-			cursor = findRootCommandIndex(
-				argv,
-				mergeOptions([...this.#globals, ...path.flatMap((entry) => entry.options ?? [])]),
-				cursor,
-			);
+			cursor = findRootCommandIndex(argv, mergeOptions([...this.#globals, ...pathOptions(path)]), cursor);
 			if (cursor < 0 || cursor >= argv.length) break;
 			const name = argv[cursor];
 			const command = commands.find((command) => command.name === name || command.aliases?.includes(name));
@@ -150,7 +154,7 @@ export class Cli<C extends CliContext = CliContext> {
 			commands = command.commands ?? [];
 		}
 		const command = path.at(-1);
-		const definitions = mergeOptions([...this.#globals, ...path.flatMap((entry) => entry.options ?? [])]);
+		const definitions = mergeOptions([...this.#globals, ...pathOptions(path)]);
 		const parsed = parseCliArgs(
 			definitions.some((option) => option.variadic) ? expandCliVariadicOptions(argv, definitions) : argv,
 			definitions,
@@ -173,7 +177,11 @@ export class Cli<C extends CliContext = CliContext> {
 		context.signal.throwIfAborted();
 		const raw = this.#resolveRaw(argv);
 		if (raw) return (await raw.run.call(raw.command, raw.argv, context)) ?? undefined;
-		const { path, command, definitions, args, options } = this.#parseCommand(argv);
+		const { path, command, definitions, args, options: parsedOptions } = this.#parseCommand(argv);
+		const options =
+			command && (command.output === undefined || command.output === 'standard')
+				? applyCliOutputDefaults(parsedOptions, context.outputDefaults)
+				: parsedOptions;
 		const name = this.name;
 		const commandsForHelp = this.#commands;
 		const helpFooter = this.#helpFooter;
@@ -194,6 +202,11 @@ export class Cli<C extends CliContext = CliContext> {
 		context.signal.throwIfAborted();
 		return (await command.run(input, context)) ?? undefined;
 	}
+}
+
+/** The options a command path parses: every ancestor's (except one that keeps its own) and the last command's. */
+function pathOptions<C>(path: readonly CliCommand<C>[]): CliOption[] {
+	return path.flatMap((entry, index) => (index === path.length - 1 || !entry.ownOptions ? (entry.options ?? []) : []));
 }
 
 function mergeOptions(options: readonly CliOption[]): CliOption[] {
@@ -246,6 +259,7 @@ function mergeCommand<C>(base: CliCommand<C>, incoming: CliCommand<C>): CliComma
 	}
 	return Object.freeze({
 		...base,
+		output: base.run ? base.output : (incoming.output ?? base.output),
 		aliases: Object.freeze(aliases),
 		description: base.description || incoming.description,
 		hidden: base.hidden ?? incoming.hidden,
@@ -258,6 +272,7 @@ function mergeCommand<C>(base: CliCommand<C>, incoming: CliCommand<C>): CliComma
 		raw: base.raw ?? incoming.raw,
 		run: base.run ?? incoming.run,
 		runRaw: base.runRaw ?? incoming.runRaw,
+		ownOptions: base.ownOptions ?? incoming.ownOptions,
 	});
 }
 

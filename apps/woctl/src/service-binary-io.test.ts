@@ -27,6 +27,7 @@ function setup(host: Pick<CliHost, 'readBytes' | 'writeBytes'>) {
 					{
 						name: 'copy',
 						description: 'Read bytes and write them back',
+						requires: [{ ports: ['readBytes', 'writeBytes'] }],
 						options: [
 							{ name: 'in', description: 'Input' },
 							{ name: 'out', description: 'Output' },
@@ -64,12 +65,17 @@ it('routes binary @file input and file output through the host ports', async () 
 
 it('rejects plain text as binary input and hosts without binary ports', async () => {
 	const readBytes = vi.fn(async () => new Uint8Array([1]));
+	const writeBytes = vi.fn(async () => undefined);
 	const { io: options } = io();
-	await expect(setup({ readBytes }).executeLine('fixture copy --in not-a-file --out o --json', options)).rejects.toThrow(
+	await expect(setup({ readBytes, writeBytes }).executeLine('fixture copy --in not-a-file --out o --json', options)).rejects.toThrow(
 		'Binary input must be @file or - (stdin)',
 	);
 	expect(readBytes).not.toHaveBeenCalled();
 	await expect(setup({}).executeLine('fixture copy --in @x --out o --json', options)).rejects.toThrow(
-		'Host does not support binary file or stdin input',
+		'Host does not support binary file input',
 	);
+	await expect(setup({ readBytes }).executeLine('fixture copy --in @x --out o --json', options)).rejects.toThrow(
+		'Host does not support file output',
+	);
+	expect(readBytes).not.toHaveBeenCalled();
 });

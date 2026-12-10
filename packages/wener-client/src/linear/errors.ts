@@ -3,7 +3,12 @@ export const LinearServiceErrorCodes = Object.freeze({
 	InvalidRequest: 'LINEAR_INVALID_REQUEST',
 	ReadOnly: 'LINEAR_READ_ONLY',
 	Closed: 'LINEAR_CLOSED',
+	Unauthorized: 'LINEAR_UNAUTHORIZED',
+	Forbidden: 'LINEAR_FORBIDDEN',
+	NotFound: 'LINEAR_NOT_FOUND',
+	ValidationFailed: 'LINEAR_VALIDATION_FAILED',
 	RateLimited: 'LINEAR_RATE_LIMITED',
+	NetworkError: 'LINEAR_NETWORK_ERROR',
 	OperationFailed: 'LINEAR_OPERATION_FAILED',
 } as const);
 

@@ -22,6 +22,7 @@ export function getCliOutputOptions(
 	});
 	return {
 		...resolveCliOutputSelection(options),
+		compact: options.compact === true,
 		w: context.columns ?? cliTerminalSize(context.term?.columns) ?? cliTerminalSize(context.env?.COLUMNS),
 		h: cliTerminalSize(context.term?.rows) ?? cliTerminalSize(context.env?.LINES),
 		styles: { title: style.bold, header: style.bold, label: style.cyan, footer: style.dim, empty: style.dim },

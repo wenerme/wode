@@ -1,0 +1,536 @@
+{
+	"domain": "ops",
+	"description": "Linear operational and auxiliary domains: notifications, templates, custom views, webhooks, issue history/branch lookup, and agent sessions.",
+	"operations": [
+		{
+			"name": "listNotifications",
+			"description": "List workspace notifications for the authenticated user with cursor pagination.",
+			"risk": "read",
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearNotifications",
+				"rootField": "notifications",
+				"variables": {
+					"first": "Int!",
+					"after": "String",
+					"includeArchived": "Boolean!",
+					"filter": "NotificationFilter"
+				},
+				"args": {
+					"first": "$first",
+					"after": "$after",
+					"includeArchived": "$includeArchived",
+					"filter": "$filter"
+				},
+				"extraArgs": {
+					"orderBy": "updatedAt"
+				},
+				"selection": "nodes { ...notification } pageInfo { hasNextPage endCursor }",
+				"unwrap": { "path": "notifications" },
+				"variablesBuilder": "notificationList"
+			},
+			"input": { "ref": "listNotifications", "defaultPage": true },
+			"output": "LinearNotificationConnectionSchema",
+			"cli": {
+				"group": "notification",
+				"name": "list",
+				"aliases": ["ls"],
+				"description": "List notifications",
+				"examples": [
+					{ "command": "woctl linear notification list --limit 20", "description": "List recent notifications." }
+				],
+				"table": "notifications",
+				"pagination": true,
+				"includeArchived": true,
+				"options": [
+					{ "name": "type", "field": "type", "description": "Filter by notification type" },
+					{
+						"name": "filter",
+						"field": "filter",
+						"description": "Linear NotificationFilter JSON or @file",
+						"parser": "jsonObject",
+						"label": "Linear notification filter"
+					}
+				]
+			}
+		},
+		{
+			"name": "getUnreadNotificationCount",
+			"description": "Get the count of unread notifications for the authenticated user.",
+			"risk": "read",
+			"adapterOptionsOnly": true,
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearUnreadNotificationCount",
+				"rootField": "notificationsUnreadCount",
+				"scalar": true,
+				"unwrap": { "path": "." },
+				"variablesBuilder": "empty"
+			},
+			"input": { "ref": "empty", "defaultEmpty": true },
+			"output": "LinearUnreadNotificationCountSchema",
+			"cli": {
+				"group": "notification",
+				"name": "unread-count",
+				"description": "Get unread notification count",
+				"examples": [
+					{ "command": "woctl linear notification unread-count", "description": "Show unread notification count." }
+				],
+				"table": "unreadNotificationCount"
+			}
+		},
+		{
+			"name": "markNotificationRead",
+			"description": "Mark a notification as read; requires a writable service.",
+			"risk": "write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearNotificationMarkRead",
+				"rootField": "notificationUpdate",
+				"variables": { "id": "String!", "input": "NotificationUpdateInput!" },
+				"args": { "id": "$id", "input": "$input" },
+				"selection": "success notification { ...notification }",
+				"unwrap": { "path": "notificationUpdate.notification", "requireSuccess": true },
+				"variablesBuilder": "notificationMarkRead"
+			},
+			"input": { "ref": "markNotificationRead" },
+			"output": "LinearNotificationSchema",
+			"cli": {
+				"group": "notification",
+				"name": "mark-read",
+				"description": "Mark a notification as read",
+				"argument": "id",
+				"table": "notification",
+				"args": [{ "field": "id", "label": "Notification ID", "required": true }],
+				"options": [
+					{
+						"name": "read-at",
+						"field": "readAt",
+						"description": "ISO-8601 timestamp to record as readAt (defaults to now)"
+					}
+				]
+			}
+		},
+		{
+			"name": "archiveNotification",
+			"description": "Archive a notification; high-risk write requiring confirmation.",
+			"risk": "high-risk-write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearNotificationArchive",
+				"rootField": "notificationArchive",
+				"variables": { "id": "String!" },
+				"args": { "id": "$id" },
+				"selection": "success entity { ...notification }",
+				"unwrap": { "path": "notificationArchive", "requireSuccess": true },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "archiveNotification" },
+			"output": "LinearNotificationArchiveResultSchema",
+			"cli": {
+				"group": "notification",
+				"name": "archive",
+				"description": "Archive a notification",
+				"argument": "id",
+				"table": "archiveResult",
+				"args": [{ "field": "id", "label": "Notification ID", "required": true }]
+			}
+		},
+		{
+			"name": "listTemplates",
+			"description": "List all issue and project templates available in the workspace.",
+			"risk": "read",
+			"adapterOptionsOnly": true,
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearTemplates",
+				"rootField": "templates",
+				"selection": "...template",
+				"unwrap": { "path": "." },
+				"variablesBuilder": "empty"
+			},
+			"input": { "ref": "empty", "defaultEmpty": true },
+			"output": "LinearTemplateListSchema",
+			"cli": {
+				"group": "template",
+				"name": "list",
+				"aliases": ["ls"],
+				"description": "List templates",
+				"examples": [{ "command": "woctl linear template list", "description": "List workspace templates." }],
+				"table": "templates"
+			}
+		},
+		{
+			"name": "getTemplate",
+			"description": "Get a single template by ID.",
+			"risk": "read",
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearTemplate",
+				"rootField": "template",
+				"variables": { "id": "String!" },
+				"args": { "id": "$id" },
+				"selection": "...template",
+				"unwrap": { "path": "template" },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "getTemplate" },
+			"output": "LinearTemplateSchema",
+			"cli": {
+				"group": "template",
+				"name": "get",
+				"aliases": ["view"],
+				"description": "Get one template",
+				"argument": "id",
+				"table": "template",
+				"args": [{ "field": "id", "label": "Template ID", "required": true }]
+			}
+		},
+		{
+			"name": "listCustomViews",
+			"description": "List custom views with cursor pagination and optional filters.",
+			"risk": "read",
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearCustomViews",
+				"rootField": "customViews",
+				"variables": {
+					"first": "Int!",
+					"after": "String",
+					"includeArchived": "Boolean!",
+					"filter": "CustomViewFilter"
+				},
+				"args": {
+					"first": "$first",
+					"after": "$after",
+					"includeArchived": "$includeArchived",
+					"filter": "$filter"
+				},
+				"extraArgs": {
+					"orderBy": "updatedAt"
+				},
+				"selection": "nodes { ...customView } pageInfo { hasNextPage endCursor }",
+				"unwrap": { "path": "customViews" },
+				"variablesBuilder": "customViewList"
+			},
+			"input": { "ref": "listCustomViews", "defaultPage": true },
+			"output": "LinearCustomViewConnectionSchema",
+			"cli": {
+				"group": "view",
+				"name": "list",
+				"aliases": ["ls"],
+				"description": "List custom views",
+				"table": "customViews",
+				"pagination": true,
+				"includeArchived": true,
+				"options": [
+					{ "name": "query", "field": "query", "description": "Filter by view name" },
+					{ "name": "model", "field": "modelName", "description": "Filter by model name (e.g. Issue, Project)" },
+					{
+						"name": "shared",
+						"field": "shared",
+						"description": "Filter by shared state (true or false)",
+						"parser": "optionalBoolean"
+					},
+					{
+						"name": "filter",
+						"field": "filter",
+						"description": "Linear CustomViewFilter JSON or @file",
+						"parser": "jsonObject",
+						"label": "Linear custom view filter"
+					}
+				]
+			}
+		},
+		{
+			"name": "listWebhooks",
+			"description": "List configured workspace webhooks with cursor pagination.",
+			"risk": "read",
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearWebhooks",
+				"rootField": "webhooks",
+				"variables": {
+					"first": "Int!",
+					"after": "String",
+					"includeArchived": "Boolean!"
+				},
+				"args": {
+					"first": "$first",
+					"after": "$after",
+					"includeArchived": "$includeArchived"
+				},
+				"extraArgs": {
+					"orderBy": "updatedAt"
+				},
+				"selection": "nodes { ...webhook } pageInfo { hasNextPage endCursor }",
+				"unwrap": { "path": "webhooks" },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "listWebhooks", "defaultPage": true },
+			"output": "LinearWebhookConnectionSchema",
+			"cli": {
+				"group": "webhook",
+				"name": "list",
+				"aliases": ["ls"],
+				"description": "List webhooks",
+				"table": "webhooks",
+				"pagination": true,
+				"includeArchived": true
+			}
+		},
+		{
+			"name": "createWebhook",
+			"description": "Create a webhook that emits workspace events to an external URL; high-risk write requiring confirmation.",
+			"risk": "high-risk-write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearWebhookCreate",
+				"rootField": "webhookCreate",
+				"variables": { "input": "WebhookCreateInput!" },
+				"args": { "input": "$input" },
+				"selection": "success webhook { ...webhook }",
+				"unwrap": { "path": "webhookCreate.webhook", "requireSuccess": true },
+				"variablesBuilder": "mutationInput"
+			},
+			"input": { "ref": "createWebhook" },
+			"output": "LinearWebhookSchema",
+			"cli": {
+				"group": "webhook",
+				"name": "create",
+				"description": "Create a webhook",
+				"examples": [
+					{
+						"command": "woctl linear webhook create --url https://hooks.example.com/linear --resource-type Issue --yes --confirm-high-risk",
+						"description": "Register a webhook for Issue events."
+					}
+				],
+				"table": "webhook",
+				"options": [
+					{
+						"name": "url",
+						"field": "url",
+						"description": "Target webhook URL",
+						"parser": "requiredString",
+						"required": true
+					},
+					{
+						"name": "resource-type",
+						"field": "resourceTypes",
+						"description": "Resource type to subscribe (e.g. Issue, Comment); repeatable",
+						"repeatable": true
+					},
+					{ "name": "label", "field": "label", "description": "Human-readable webhook label" },
+					{ "name": "team", "field": "teamId", "description": "Limit webhook to a team ID" },
+					{
+						"name": "all-public-teams",
+						"field": "allPublicTeams",
+						"description": "Subscribe to all public teams (true or false)",
+						"parser": "optionalBoolean"
+					},
+					{
+						"name": "enabled",
+						"field": "enabled",
+						"description": "Whether webhook starts enabled (true or false)",
+						"parser": "optionalBoolean"
+					},
+					{ "name": "secret", "field": "secret", "description": "Optional HMAC signing secret" }
+				]
+			}
+		},
+		{
+			"name": "updateWebhook",
+			"description": "Update an existing webhook's destination, subscribed resources, or status; high-risk write requiring confirmation.",
+			"risk": "high-risk-write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearWebhookUpdate",
+				"rootField": "webhookUpdate",
+				"variables": { "id": "String!", "input": "WebhookUpdateInput!" },
+				"args": { "id": "$id", "input": "$input" },
+				"selection": "success webhook { ...webhook }",
+				"unwrap": { "path": "webhookUpdate.webhook", "requireSuccess": true },
+				"variablesBuilder": "updateById"
+			},
+			"input": { "ref": "updateWebhook", "requireChangeExcluding": ["id", "dryRun"] },
+			"output": "LinearWebhookSchema",
+			"cli": {
+				"group": "webhook",
+				"name": "update",
+				"description": "Update a webhook",
+				"argument": "id",
+				"table": "webhook",
+				"args": [{ "field": "id", "label": "Webhook ID", "required": true }],
+				"options": [
+					{ "name": "url", "field": "url", "description": "Target webhook URL" },
+					{
+						"name": "resource-type",
+						"field": "resourceTypes",
+						"description": "Replace subscribed resource types; repeatable",
+						"repeatable": true
+					},
+					{
+						"name": "label",
+						"field": "label",
+						"description": "Webhook label",
+						"clearOption": "clear-label",
+						"clearDescription": "Clear webhook label"
+					},
+					{
+						"name": "enabled",
+						"field": "enabled",
+						"description": "Enable or disable webhook (true or false)",
+						"parser": "optionalBoolean"
+					},
+					{ "name": "secret", "field": "secret", "description": "Replace HMAC signing secret" }
+				]
+			}
+		},
+		{
+			"name": "deleteWebhook",
+			"description": "Delete a webhook; high-risk write requiring confirmation.",
+			"risk": "high-risk-write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearWebhookDelete",
+				"rootField": "webhookDelete",
+				"variables": { "id": "String!" },
+				"args": { "id": "$id" },
+				"selection": "success entityId",
+				"unwrap": { "path": "webhookDelete", "requireSuccess": true },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "deleteWebhook" },
+			"output": "LinearDeleteResultSchema",
+			"cli": {
+				"group": "webhook",
+				"name": "delete",
+				"description": "Delete a webhook",
+				"argument": "id",
+				"table": "deleteResult",
+				"args": [{ "field": "id", "label": "Webhook ID", "required": true }]
+			}
+		},
+		{
+			"name": "listIssueHistory",
+			"description": "List audit history entries for an issue with cursor pagination.",
+			"risk": "read",
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearIssueHistory",
+				"rootField": "issue",
+				"variables": {
+					"issueId": "String!",
+					"first": "Int!",
+					"after": "String",
+					"includeArchived": "Boolean!"
+				},
+				"args": { "id": "$issueId" },
+				"selection": "history(first: $first, after: $after, includeArchived: $includeArchived) { nodes { ...issueHistory } pageInfo { hasNextPage endCursor } }",
+				"unwrap": { "path": "issue.history" },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "listIssueHistory" },
+			"output": "LinearIssueHistoryConnectionSchema",
+			"cli": {
+				"group": "issue",
+				"name": "history",
+				"description": "List change history of an issue",
+				"argument": "id",
+				"table": "issueHistory",
+				"pagination": true,
+				"includeArchived": true,
+				"args": [{ "field": "issueId", "label": "Issue ID", "required": true }]
+			}
+		},
+		{
+			"name": "getIssueByBranch",
+			"description": "Find a Linear issue associated with a git/VCS branch name.",
+			"risk": "read",
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearIssueByBranch",
+				"rootField": "issueVcsBranchSearch",
+				"variables": { "branchName": "String!" },
+				"args": { "branchName": "$branchName" },
+				"selection": "...issue",
+				"unwrap": { "path": "." },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "getIssueByBranch" },
+			"output": "LinearIssueByBranchOutputSchema",
+			"cli": {
+				"group": "issue",
+				"name": "branch",
+				"aliases": ["branch-lookup"],
+				"description": "Find the issue linked to a VCS branch name",
+				"argument": "branch",
+				"table": "issueByBranch",
+				"args": [{ "field": "branchName", "label": "VCS branch name", "required": true }]
+			}
+		},
+		{
+			"name": "listAgentSessions",
+			"description": "List Linear agent sessions with cursor pagination.",
+			"risk": "read",
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearAgentSessions",
+				"rootField": "agentSessions",
+				"variables": {
+					"first": "Int!",
+					"after": "String",
+					"includeArchived": "Boolean!"
+				},
+				"args": {
+					"first": "$first",
+					"after": "$after",
+					"includeArchived": "$includeArchived"
+				},
+				"extraArgs": {
+					"orderBy": "updatedAt"
+				},
+				"selection": "nodes { ...agentSession } pageInfo { hasNextPage endCursor }",
+				"unwrap": { "path": "agentSessions" },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "listAgentSessions", "defaultPage": true },
+			"output": "LinearAgentSessionConnectionSchema",
+			"cli": {
+				"group": "agent-session",
+				"name": "list",
+				"aliases": ["ls"],
+				"description": "List agent sessions",
+				"table": "agentSessions",
+				"pagination": true,
+				"includeArchived": true
+			}
+		},
+		{
+			"name": "getAgentSession",
+			"description": "Get a single Linear agent session by ID.",
+			"risk": "read",
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearAgentSession",
+				"rootField": "agentSession",
+				"variables": { "id": "String!" },
+				"args": { "id": "$id" },
+				"selection": "...agentSession",
+				"unwrap": { "path": "agentSession" },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "getAgentSession" },
+			"output": "LinearAgentSessionSchema",
+			"cli": {
+				"group": "agent-session",
+				"name": "get",
+				"aliases": ["view"],
+				"description": "Get one agent session",
+				"argument": "id",
+				"table": "agentSession",
+				"args": [{ "field": "id", "label": "Agent session ID", "required": true }]
+			}
+		}
+	]
+}

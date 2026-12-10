@@ -65,6 +65,14 @@ For a new provider, adapt it with `createServiceProviderAdapter`, add it to `Woc
 
 `prepare` validates CLI input before creating clients. Mutation commands must require both `readOnly: false` and `--yes` before reading files or stdin. Command names, descriptions and errors use English.
 
+## Output defaults by host
+
+The native host uses `@wener/common/cli/getAgentCliOutputDefaults` (backed by `std-env`) to set `CliHost.outputDefaults` to `{ format: 'json', compact: true }` when running in a recognized agent. Embedded hosts may supply their own preference; otherwise standard commands keep the human default. `Cli.execute` applies that preference once to the standard output options, so pagination, table projections and serialization all use the same effective renderer. Parsing, registration metadata and service contracts remain environment-independent. Explicit renderer flags take precedence.
+
+Use the default standard output mode for data commands. Set `output: 'fixed'` on a command or typed service operation when the original fallback is semantically important (for example a download that requires an explicit Base64 selection or a fixed JSONL event stream). Set `output: 'custom'` for a command that owns a separate output grammar, such as a file destination or generated text. A custom command with a data-list branch can call `applyCliOutputDefaults` on the display options in that branch; do not let an implicit presentation choice authorize an input or change a file/stream contract.
+
+Run shared CLI and offline host fixtures from `apps/woctl` using `just cli-test` (`--list` or repeatable `--only <listed-repo-relative-file>`). The runner selects existing, non-ignored files from Git. Use the separate service fixture tasks for their domain tests.
+
 ## Reusable redaction
 
 Service and protocol clients preserve the data promised by their contracts. A property name such as `password`, `token` or `headers`, or a value matching a request credential, does not authorize silently replacing or removing business data. Requested normalization, pagination and codecs remain part of the contract; sensitivity-based projection belongs to a separate boundary.

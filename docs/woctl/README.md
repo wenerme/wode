@@ -41,7 +41,7 @@ woctl --config ./woctl.yaml system echo 'Hello' --service local-system --json
 woctl --config ./woctl.yaml search 'TypeScript documentation' --limit 5 --json
 ```
 
-最后一条需要联网。根帮助只列所选 context 有相应已启用服务的领域命令；直接输入已安装命令（例如 `woctl tg`、`woctl feishu --help`）仍可查看帮助。实际调用没有匹配服务时会提示添加连接，MCP 还需要宿主提供连接能力。帮助、命令描述和执行使用同一次配置快照。缺少配置时可检查 `service list`、`context show`。
+最后一条需要联网。根帮助只列所选 context 有相应已启用服务的领域命令；直接输入已安装命令（例如 `woctl tgbot`、`woctl feishu --help`）仍可查看帮助。实际调用没有匹配服务时会提示添加连接，MCP 还需要宿主提供连接能力。帮助、命令描述和执行使用同一次配置快照。缺少配置时可检查 `service list`、`context show`。
 
 ## 阅读顺序
 
@@ -56,7 +56,8 @@ woctl --config ./woctl.yaml search 'TypeScript documentation' --limit 5 --json
 | [Redis / Valkey](service/redis.md) | 只读 key/hash/stream/scan、前缀隔离、TLS 和 native driver |
 | [Linear](service/linear.md) | 团队、状态、用户、项目、issue、评论，分页筛选与确认写入 |
 | [TTS](service/tts.md) | 默认 Edge 语音、音色查询、二进制输出及模型服务 |
-| [Telegram Bot](service/telegram.md) | telegram/tg、消息与聊天、updates/webhook、机器人命令和文件上传下载 |
+| [Telegram Bot](service/telegram-bot.md) | telegram-bot/tgbot、消息与聊天、updates/webhook、机器人命令和文件上传下载 |
+| [Telegram MTProto](service/telegram-mtproto.md) | `tg` 扫码登录、macOS Keychain、会话检查 |
 | [飞书](service/feishu.md) | 配置后显示 feishu、IM/联系人、离线 API 目录与通用调用 |
 | [search](service/search.md) | 根 search、DuckDuckGo/Exa、能力注册和默认选择 |
 | [fetch](service/fetch.md) | 根 fetch、正文提取、Jina/Exa/direct 与 typed SDK |

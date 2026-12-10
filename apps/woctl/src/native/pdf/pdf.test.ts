@@ -64,7 +64,9 @@ describe('native pdf command', () => {
 	});
 	it('lists all original templates without reading file/password env', async () => {
 		const app = setup();
-		await app.run(['parse', '--list-templates', '--json', '--password-env', 'EXAMPLE_PDF_PASSWORD']);
+		app.context.outputDefaults = { format: 'json', compact: true };
+		await app.run(['parse', '--list-templates', '--password-env', 'EXAMPLE_PDF_PASSWORD']);
+		expect(app.stdout.mock.lastCall![0].trim().split('\n')).toHaveLength(1);
 		expect(JSON.parse(app.stdout.mock.lastCall![0]).map((item: { name: string }) => item.name)).toEqual([
 			'invoice.zh.vat',
 			'invoice.generic',

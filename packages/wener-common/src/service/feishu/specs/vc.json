@@ -1,0 +1,611 @@
+{
+	"domain": "vc",
+	"className": "FeishuVcApi",
+	"clientProperty": "vc",
+	"description": "VC v1 meetings, recordings, bot in-meeting controls and meeting reservations.",
+	"userScopes": [
+		{ "scope": "vc:meeting.meetingevent:read", "reason": "Get meeting details, active meetings and in-meeting events (vc.meeting.get)." },
+		{ "scope": "vc:meeting.search:read", "reason": "Search historical VC meetings (lark-cli vc +search)." },
+		{ "scope": "vc:record:readonly", "reason": "Get meeting recording info and minute token (lark-cli vc +recording)." },
+		{ "scope": "vc:meeting.message:write", "reason": "Send text or emoji messages in an active meeting (lark-cli vc +meeting-message-send)." },
+		{ "scope": "vc:meeting.interaction:write", "reason": "Control in-meeting countdown timer (lark-cli vc +meeting-countdown)." },
+		{ "scope": "vc:reserve:readonly", "reason": "Read VC meeting reservations." },
+		{ "scope": "vc:reserve", "reason": "Create, update and delete VC meeting reservations." }
+	],
+	"outputs": {
+		"FeishuVcMeetingSchema": {
+			"fields": { "id": "string", "topic": "string", "meeting_no": "string", "start_time": "timestamp", "end_time": "timestamp", "status": "integer" }
+		},
+		"FeishuVcMeetingOutputSchema": {
+			"fields": { "meeting": { "ref": "FeishuVcMeetingSchema" }, "related_artifacts": "object" }
+		},
+		"FeishuVcSearchItemSchema": {
+			"fields": { "id": "string", "display_info": "string", "meta_data": "object" }
+		},
+		"FeishuVcSearchPageOutputSchema": { "pageOf": "FeishuVcSearchItemSchema" },
+		"FeishuVcRecordingOutputSchema": {
+			"fields": { "recording": "object" }
+		},
+		"FeishuVcActiveMeetingsOutputSchema": {
+			"fields": { "meeting": "object", "meetings": "unknown" }
+		},
+		"FeishuVcEventsPageOutputSchema": {
+			"fields": { "meeting": "object", "events": "unknown", "hasMore": "boolean", "pageToken": "string", "has_more": "boolean", "page_token": "string" }
+		},
+		"FeishuVcReserveOutputSchema": {
+			"fields": { "reserve": "object" }
+		},
+		"FeishuVcGenericOutputSchema": { "fields": {} }
+	},
+	"operations": [
+		{
+			"name": "getVcMeeting",
+			"description": "Get VC meeting details by meeting ID.",
+			"catalog": "vc.meeting.get",
+			"request": {
+				"path": { "meeting_id": "meetingId" },
+				"query": {
+					"with_participants": "withParticipants",
+					"with_meeting_ability": "withMeetingAbility",
+					"user_id_type": { "from": "userIdType", "default": "open_id" },
+					"query_mode": "queryMode"
+				},
+				"response": { "kind": "record", "key": "meeting" }
+			},
+			"input": {
+				"fields": {
+					"meetingId": { "ref": "positiveIntId", "required": true },
+					"withParticipants": { "type": "boolean" },
+					"withMeetingAbility": { "type": "boolean" },
+					"userIdType": { "ref": "userIdType" },
+					"queryMode": { "type": "integer", "min": 0, "max": 1 }
+				}
+			},
+			"output": "FeishuVcMeetingOutputSchema",
+			"cli": {
+				"group": "vc meeting",
+				"name": "get",
+				"argument": "meeting-id",
+				"description": "Get VC meeting details by meeting ID",
+				"examples": [{ "command": "woctl feishu vc meeting get 6911188411932033028 --with-participants" }],
+				"userIdType": true,
+				"args": [{ "field": "meetingId", "label": "Meeting ID" }],
+				"options": [
+					{ "name": "with-participants", "field": "withParticipants", "type": "boolean", "description": "Include participant list" },
+					{ "name": "with-ability", "field": "withMeetingAbility", "type": "boolean", "description": "Include meeting capability flags" },
+					{ "name": "query-mode", "field": "queryMode", "description": "Query mode: 0 or 1", "parser": "integer", "min": 0, "max": 1 }
+				]
+			}
+		},
+		{
+			"name": "searchVcMeetings",
+			"description": "Search historical VC meeting records by keyword, participants, organizers, rooms or time range.",
+			"endpoint": {
+				"method": "POST",
+				"path": "vc/v1/meetings/search",
+				"risk": "read",
+				"identities": ["tenant", "user"],
+				"scopes": [["vc:meeting.search:read"]]
+			},
+			"request": {
+				"query": {
+					"page_size": "pageSize",
+					"page_token": "pageToken"
+				},
+				"body": {
+					"query": "query",
+					"meeting_filter": {
+						"omitEmpty": true,
+						"object": {
+							"participant_ids": "participantIds",
+							"organizer_ids": "organizerIds",
+							"open_room_ids": "roomIds",
+							"start_time": { "args": { "from": "startTime", "to": "endTime" }, "transform": "taskTimeRange", "omitEmpty": true }
+						}
+					}
+				},
+				"response": { "kind": "page" }
+			},
+			"input": {
+				"fields": {
+					"query": { "type": "string", "trim": true, "min": 1, "max": 50 },
+					"participantIds": { "type": "stringArray", "itemRef": "id", "min": 1, "max": 50 },
+					"organizerIds": { "type": "stringArray", "itemRef": "id", "min": 1, "max": 50 },
+					"roomIds": { "type": "stringArray", "itemRef": "id", "min": 1, "max": 50 },
+					"startTime": { "ref": "taskTime" },
+					"endTime": { "ref": "taskTime" },
+					"pageSize": { "type": "pageSize", "max": 30 },
+					"pageToken": { "ref": "pageToken" }
+				},
+				"checks": [
+					{ "ref": "requireAny", "fields": ["query", "participantIds", "organizerIds", "roomIds", "startTime", "endTime"], "message": "Provide at least one search filter" }
+				]
+			},
+			"output": "FeishuVcSearchPageOutputSchema",
+			"cli": {
+				"group": "vc meeting",
+				"name": "search",
+				"description": "Search historical VC meetings",
+				"examples": [{ "command": "woctl feishu vc meeting search --query \"standup\"" }],
+				"pagination": { "maxPageSize": 30 },
+				"options": [
+					{ "name": "query", "field": "query", "description": "Search keyword (up to 50 chars)" },
+					{ "name": "participant-id", "field": "participantIds", "description": "Filter by participant open_id; repeat for each", "repeatable": true },
+					{ "name": "organizer-id", "field": "organizerIds", "description": "Filter by organizer open_id; repeat for each", "repeatable": true },
+					{ "name": "room-id", "field": "roomIds", "description": "Filter by meeting room ID; repeat for each", "repeatable": true },
+					{ "name": "start", "field": "startTime", "description": "Start time (RFC 3339, YYYY-MM-DD, or epoch)", "parser": "taskTime" },
+					{ "name": "end", "field": "endTime", "description": "End time (RFC 3339, YYYY-MM-DD, or epoch)", "parser": "taskTime" }
+				],
+				"checks": [
+					{ "ref": "requireAny", "options": ["query", "participant-id", "organizer-id", "room-id", "start", "end"], "message": "Provide at least one search filter" }
+				]
+			}
+		},
+		{
+			"name": "getVcMeetingRecording",
+			"description": "Get recording metadata (including minute URL/token) for a VC meeting.",
+			"endpoint": {
+				"method": "GET",
+				"path": "vc/v1/meetings/{meeting_id}/recording",
+				"risk": "read",
+				"identities": ["tenant", "user"],
+				"scopes": [["vc:record:readonly"]]
+			},
+			"request": {
+				"path": { "meeting_id": "meetingId" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": { "meetingId": { "ref": "positiveIntId", "required": true } }
+			},
+			"output": "FeishuVcRecordingOutputSchema",
+			"cli": {
+				"group": "vc meeting",
+				"name": "recording",
+				"argument": "meeting-id",
+				"description": "Get recording metadata for a VC meeting",
+				"examples": [{ "command": "woctl feishu vc meeting recording 6911188411932033028" }],
+				"args": [{ "field": "meetingId", "label": "Meeting ID" }]
+			}
+		},
+		{
+			"name": "listVcActiveMeetings",
+			"description": "Get active meeting(s) for a user.",
+			"endpoint": {
+				"method": "GET",
+				"path": "vc/v1/bots/user_active_meeting",
+				"risk": "read",
+				"identities": ["tenant", "user"],
+				"scopes": [["vc:meeting.meetingevent:read"]]
+			},
+			"request": {
+				"query": { "user_id": "userId" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"defaultEmpty": true,
+				"fields": { "userId": { "ref": "id" } }
+			},
+			"output": "FeishuVcActiveMeetingsOutputSchema",
+			"cli": {
+				"group": "vc meeting",
+				"name": "active",
+				"description": "Get active VC meeting for a user",
+				"examples": [{ "command": "woctl feishu vc meeting active --user ou_xxx" }],
+				"options": [
+					{ "name": "user", "field": "userId", "description": "User open_id (required when calling as bot)" }
+				]
+			}
+		},
+		{
+			"name": "listVcMeetingEvents",
+			"description": "List in-meeting events for a VC meeting.",
+			"endpoint": {
+				"method": "GET",
+				"path": "vc/v1/bots/events",
+				"risk": "read",
+				"identities": ["tenant", "user"],
+				"scopes": [["vc:meeting.meetingevent:read"]]
+			},
+			"request": {
+				"query": {
+					"meeting_id": "meetingId",
+					"page_size": "pageSize",
+					"page_token": "pageToken",
+					"start_time": "startTime",
+					"end_time": "endTime"
+				},
+				"response": { "kind": "page", "key": "events" }
+			},
+			"input": {
+				"fields": {
+					"meetingId": { "ref": "positiveIntId", "required": true },
+					"startTime": { "ref": "unixSeconds" },
+					"endTime": { "ref": "unixSeconds" },
+					"pageSize": { "type": "pageSize", "max": 100 },
+					"pageToken": { "ref": "pageToken" }
+				}
+			},
+			"output": "FeishuVcEventsPageOutputSchema",
+			"cli": {
+				"group": "vc meeting",
+				"name": "events",
+				"argument": "meeting-id",
+				"description": "List in-meeting events for a VC meeting",
+				"examples": [{ "command": "woctl feishu vc meeting events 6911188411932033028" }],
+				"pagination": { "maxPageSize": 100, "itemsKey": "events" },
+				"args": [{ "field": "meetingId", "label": "Meeting ID" }],
+				"options": [
+					{ "name": "start", "field": "startTime", "description": "Start timestamp (Unix seconds)" },
+					{ "name": "end", "field": "endTime", "description": "End timestamp (Unix seconds)" }
+				]
+			}
+		},
+		{
+			"name": "joinVcMeeting",
+			"description": "Have the bot join a VC meeting by 9-digit meeting number (bot identity only).",
+			"endpoint": {
+				"method": "POST",
+				"path": "vc/v1/bots/join",
+				"risk": "write",
+				"identities": ["tenant"]
+			},
+			"request": {
+				"body": {
+					"join_type": { "const": 1 },
+					"join_identify": { "object": { "meeting_no": "meetingNo" } },
+					"password": "password",
+					"call_id": "callId"
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"meetingNo": { "type": "string", "trim": true, "regex": "^\\d{9}$", "regexMessage": "must be a 9-digit meeting number", "required": true },
+					"password": { "type": "string", "trim": true, "min": 1, "max": 32 },
+					"callId": { "ref": "clientToken" }
+				}
+			},
+			"output": "FeishuVcGenericOutputSchema",
+			"cli": {
+				"group": "vc meeting",
+				"name": "join",
+				"description": "Have the bot join a VC meeting by 9-digit meeting number (bot only)",
+				"examples": [{ "command": "woctl feishu vc meeting join --meeting-no 123456789 --yes" }],
+				"options": [
+					{ "name": "meeting-no", "field": "meetingNo", "description": "9-digit meeting number", "required": true },
+					{ "name": "password", "field": "password", "description": "Optional meeting password" },
+					{ "name": "call-id", "field": "callId", "description": "Idempotency call ID" }
+				]
+			}
+		},
+		{
+			"name": "inviteVcMeeting",
+			"description": "Have the bot invite users to a VC meeting (bot identity only).",
+			"endpoint": {
+				"method": "POST",
+				"path": "vc/v1/bots/invite",
+				"risk": "write",
+				"identities": ["tenant"]
+			},
+			"request": {
+				"query": { "user_id_type": { "from": "userIdType", "default": "open_id" } },
+				"body": {
+					"meeting_id": "meetingId",
+					"invite_type": { "from": "inviteType", "default": 1 },
+					"invitees": { "from": "invitees", "transform": "parseJson" }
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"meetingId": { "ref": "positiveIntId", "required": true },
+					"invitees": { "ref": "jsonArrayString", "required": true },
+					"inviteType": { "type": "integer", "min": 1, "max": 10 },
+					"userIdType": { "ref": "userIdType" }
+				}
+			},
+			"output": "FeishuVcGenericOutputSchema",
+			"cli": {
+				"group": "vc meeting",
+				"name": "invite",
+				"argument": "meeting-id",
+				"description": "Invite participants to an active VC meeting (bot only)",
+				"examples": [{ "command": "woctl feishu vc meeting invite 6911188411932033028 --invitees '[{\"id\":\"ou_xxx\",\"user_type\":1}]' --yes" }],
+				"userIdType": true,
+				"args": [{ "field": "meetingId", "label": "Meeting ID" }],
+				"options": [
+					{ "name": "invitees", "field": "invitees", "description": "JSON array of {id, user_type} invitees, @file or -", "parser": "textOrFile", "required": true },
+					{ "name": "invite-type", "field": "inviteType", "description": "Invite type code (default 1)", "parser": "integer", "min": 1, "max": 10 }
+				]
+			}
+		},
+		{
+			"name": "leaveVcMeeting",
+			"description": "Have the bot leave an active VC meeting (bot identity only).",
+			"endpoint": {
+				"method": "POST",
+				"path": "vc/v1/bots/leave",
+				"risk": "write",
+				"identities": ["tenant"]
+			},
+			"request": {
+				"body": { "meeting_id": "meetingId" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": { "meetingId": { "ref": "positiveIntId", "required": true } }
+			},
+			"output": "FeishuVcGenericOutputSchema",
+			"cli": {
+				"group": "vc meeting",
+				"name": "leave",
+				"argument": "meeting-id",
+				"description": "Have the bot leave an active VC meeting (bot only)",
+				"examples": [{ "command": "woctl feishu vc meeting leave 6911188411932033028 --yes" }],
+				"args": [{ "field": "meetingId", "label": "Meeting ID" }]
+			}
+		},
+		{
+			"name": "endVcMeeting",
+			"description": "End an active VC meeting for all participants as the host bot (bot identity only).",
+			"endpoint": {
+				"method": "POST",
+				"path": "vc/v1/bots/end",
+				"risk": "high-risk-write",
+				"identities": ["tenant"]
+			},
+			"request": {
+				"body": { "meeting_id": "meetingId" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": { "meetingId": { "ref": "positiveIntId", "required": true } }
+			},
+			"output": "FeishuVcGenericOutputSchema",
+			"cli": {
+				"group": "vc meeting",
+				"name": "end",
+				"argument": "meeting-id",
+				"description": "End an active VC meeting for all participants (bot only)",
+				"examples": [{ "command": "woctl feishu vc meeting end 6911188411932033028 --yes --confirm-high-risk" }],
+				"args": [{ "field": "meetingId", "label": "Meeting ID" }]
+			}
+		},
+		{
+			"name": "sendVcMeetingMessage",
+			"description": "Send a text or emoji message inside an active VC meeting.",
+			"endpoint": {
+				"method": "POST",
+				"path": "vc/v1/bots/message",
+				"risk": "write",
+				"identities": ["tenant", "user"],
+				"scopes": [["vc:meeting.message:write"]]
+			},
+			"request": {
+				"body": {
+					"meeting_id": "meetingId",
+					"msg_type": "msgType",
+					"content": "content",
+					"uuid": "uuid"
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"meetingId": { "ref": "positiveIntId", "required": true },
+					"msgType": { "type": "string", "regex": "^(?:text|emoji)$", "regexMessage": "must be text or emoji", "required": true },
+					"content": { "type": "string", "min": 1, "max": 4000, "required": true },
+					"uuid": { "ref": "clientToken" }
+				}
+			},
+			"output": "FeishuVcGenericOutputSchema",
+			"cli": {
+				"group": "vc meeting",
+				"name": "send-message",
+				"argument": "meeting-id",
+				"description": "Send a text or emoji message in an active VC meeting",
+				"examples": [{ "command": "woctl feishu vc meeting send-message 6911188411932033028 --type text --content \"Hello\" --yes" }],
+				"args": [{ "field": "meetingId", "label": "Meeting ID" }],
+				"options": [
+					{ "name": "type", "field": "msgType", "description": "Message type: text or emoji", "required": true },
+					{ "name": "content", "field": "content", "description": "Message text or emoji type, @file or -", "parser": "textOrFile", "required": true },
+					{ "name": "uuid", "field": "uuid", "description": "Idempotency UUID" }
+				]
+			}
+		},
+		{
+			"name": "controlVcMeetingCountdown",
+			"description": "Start, extend or stop a countdown timer in an active VC meeting.",
+			"endpoint": {
+				"method": "POST",
+				"path": "vc/v1/bots/countdown",
+				"risk": "write",
+				"identities": ["tenant", "user"],
+				"scopes": [["vc:meeting.interaction:write"]]
+			},
+			"request": {
+				"body": {
+					"meeting_id": "meetingId",
+					"action": "action",
+					"duration": "duration",
+					"need_play_audio_at_end": "needPlayAudioAtEnd",
+					"reminder_before_end": "reminderBeforeEnd"
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"meetingId": { "ref": "positiveIntId", "required": true },
+					"action": { "type": "string", "regex": "^(?:start|extend|stop)$", "regexMessage": "must be start, extend or stop", "required": true },
+					"duration": { "type": "integer", "min": 1, "max": 86400 },
+					"needPlayAudioAtEnd": { "type": "boolean" },
+					"reminderBeforeEnd": { "type": "integer", "min": 0, "max": 3600 }
+				}
+			},
+			"output": "FeishuVcGenericOutputSchema",
+			"cli": {
+				"group": "vc meeting",
+				"name": "countdown",
+				"argument": "meeting-id",
+				"description": "Control the countdown timer in an active VC meeting",
+				"examples": [{ "command": "woctl feishu vc meeting countdown 6911188411932033028 --action start --duration 300 --yes" }],
+				"args": [{ "field": "meetingId", "label": "Meeting ID" }],
+				"options": [
+					{ "name": "action", "field": "action", "description": "Countdown action: start, extend or stop", "required": true },
+					{ "name": "duration", "field": "duration", "description": "Duration in seconds", "parser": "integer", "min": 1, "max": 86400 },
+					{ "name": "play-audio", "field": "needPlayAudioAtEnd", "type": "boolean", "description": "Play audio when countdown ends" },
+					{ "name": "reminder-before-end", "field": "reminderBeforeEnd", "description": "Reminder seconds before end", "parser": "integer", "min": 0, "max": 3600 }
+				]
+			}
+		},
+		{
+			"name": "getVcReserve",
+			"description": "Get a VC meeting reservation by ID.",
+			"endpoint": {
+				"method": "GET",
+				"path": "vc/v1/reserves/{reserve_id}",
+				"risk": "read",
+				"identities": ["tenant", "user"],
+				"scopes": [["vc:reserve:readonly", "vc:reserve"]]
+			},
+			"request": {
+				"path": { "reserve_id": "reserveId" },
+				"query": { "user_id_type": { "from": "userIdType", "default": "open_id" } },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"reserveId": { "ref": "positiveIntId", "required": true },
+					"userIdType": { "ref": "userIdType" }
+				}
+			},
+			"output": "FeishuVcReserveOutputSchema",
+			"cli": {
+				"group": "vc reserve",
+				"name": "get",
+				"argument": "reserve-id",
+				"description": "Get a VC meeting reservation by ID",
+				"examples": [{ "command": "woctl feishu vc reserve get 6911188411932033028" }],
+				"userIdType": true,
+				"args": [{ "field": "reserveId", "label": "Reserve ID" }]
+			}
+		},
+		{
+			"name": "createVcReserve",
+			"description": "Create (apply for) a VC meeting reservation.",
+			"endpoint": {
+				"method": "POST",
+				"path": "vc/v1/reserves/apply",
+				"risk": "write",
+				"identities": ["tenant", "user"],
+				"scopes": [["vc:reserve"]]
+			},
+			"request": {
+				"query": { "user_id_type": { "from": "userIdType", "default": "open_id" } },
+				"body": {
+					"end_time": { "from": "endTime", "transform": "epochSeconds" },
+					"owner_id": "ownerId",
+					"meeting_settings": "meetingSettings"
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"endTime": { "ref": "epochSeconds", "required": true },
+					"ownerId": { "ref": "id" },
+					"meetingSettings": { "ref": "jsonObject" },
+					"userIdType": { "ref": "userIdType" }
+				}
+			},
+			"output": "FeishuVcReserveOutputSchema",
+			"cli": {
+				"group": "vc reserve",
+				"name": "create",
+				"description": "Create a VC meeting reservation",
+				"examples": [{ "command": "woctl feishu vc reserve create --end-time 1798732800 --settings '{\"topic\":\"Sync\"}' --yes" }],
+				"userIdType": true,
+				"options": [
+					{ "name": "end-time", "field": "endTime", "description": "Reservation expiration time (epoch seconds or ms)", "required": true },
+					{ "name": "owner-id", "field": "ownerId", "description": "Meeting owner user ID (required when calling as bot)" },
+					{ "name": "settings", "field": "meetingSettings", "description": "Meeting settings JSON object, @file or -", "parser": "jsonObject" }
+				]
+			}
+		},
+		{
+			"name": "updateVcReserve",
+			"description": "Update a VC meeting reservation.",
+			"endpoint": {
+				"method": "PUT",
+				"path": "vc/v1/reserves/{reserve_id}",
+				"risk": "write",
+				"identities": ["tenant", "user"],
+				"scopes": [["vc:reserve"]]
+			},
+			"request": {
+				"path": { "reserve_id": "reserveId" },
+				"query": { "user_id_type": { "from": "userIdType", "default": "open_id" } },
+				"body": {
+					"end_time": { "from": "endTime", "transform": "epochSeconds" },
+					"meeting_settings": "meetingSettings"
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"reserveId": { "ref": "positiveIntId", "required": true },
+					"endTime": { "ref": "epochSeconds" },
+					"meetingSettings": { "ref": "jsonObject" },
+					"userIdType": { "ref": "userIdType" }
+				},
+				"checks": [
+					{ "ref": "requireAny", "fields": ["endTime", "meetingSettings"], "message": "Provide --end-time or --settings to update" }
+				]
+			},
+			"output": "FeishuVcReserveOutputSchema",
+			"cli": {
+				"group": "vc reserve",
+				"name": "update",
+				"argument": "reserve-id",
+				"description": "Update a VC meeting reservation",
+				"examples": [{ "command": "woctl feishu vc reserve update 6911188411932033028 --end-time 1798736400 --yes" }],
+				"userIdType": true,
+				"args": [{ "field": "reserveId", "label": "Reserve ID" }],
+				"options": [
+					{ "name": "end-time", "field": "endTime", "description": "New expiration time (epoch seconds or ms)" },
+					{ "name": "settings", "field": "meetingSettings", "description": "Updated meeting settings JSON object, @file or -", "parser": "jsonObject" }
+				],
+				"checks": [
+					{ "ref": "requireAny", "options": ["end-time", "settings"], "message": "Provide --end-time or --settings to update" }
+				]
+			}
+		},
+		{
+			"name": "deleteVcReserve",
+			"description": "Delete a VC meeting reservation permanently.",
+			"endpoint": {
+				"method": "DELETE",
+				"path": "vc/v1/reserves/{reserve_id}",
+				"risk": "high-risk-write",
+				"identities": ["tenant", "user"],
+				"scopes": [["vc:reserve"]]
+			},
+			"request": {
+				"path": { "reserve_id": "reserveId" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": { "reserveId": { "ref": "positiveIntId", "required": true } }
+			},
+			"output": "FeishuVcGenericOutputSchema",
+			"cli": {
+				"group": "vc reserve",
+				"name": "delete",
+				"argument": "reserve-id",
+				"description": "Delete a VC meeting reservation permanently",
+				"examples": [{ "command": "woctl feishu vc reserve delete 6911188411932033028 --yes --confirm-high-risk" }],
+				"args": [{ "field": "reserveId", "label": "Reserve ID" }]
+			}
+		}
+	]
+}
