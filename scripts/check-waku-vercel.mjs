@@ -16,7 +16,12 @@ async function checkApp(app, title) {
 	const fn = new URL(`${entries[0]}/`, functions);
 	const { handler, runtime } = JSON.parse(await readFile(new URL('.vc-config.json', fn), 'utf8'));
 	assert.equal(runtime, 'nodejs22.x', `${app} function runtime`);
-	assert.ok((await file('static/index.html')).includes(`<h1>${title}</h1>`), `${app} prerendered home`);
+	const home = await file('static/index.html');
+	assert.ok(home.includes(`>${title}</h1>`), `${app} prerendered home`);
+	if (app === 'wode') {
+		assert.match(home, /data-slot="console-shell-layout"/);
+		assert.match(home, /href="https:\/\/wodestory\.vercel\.app\/"/);
+	}
 	assert.equal(config.routes.at(-1)?.dest, `/${entries[0].slice(0, -'.func'.length)}/`);
 
 	const { default: listener } = await import(new URL(handler, fn).href);
@@ -43,13 +48,13 @@ async function checkApp(app, title) {
 			const response = await get(path);
 			assert.equal(response.status, 404, `${app} ${path}`);
 			assert.match(response.headers.get('content-type') ?? '', /^text\/html/);
-			assert.match(await response.text(), /<h1>[^<]*not found<\/h1>/i);
+			assert.match(await response.text(), /<h1(?: [^>]*)?>[^<]*not found<\/h1>/i);
 		}
 
 		if (app === 'wode') {
 			const page = await get('/projects');
 			assert.equal(page.status, 200);
-			assert.match(await page.text(), /<h1>Workspace projects<\/h1>/);
+			assert.match(await page.text(), /<h1(?: [^>]*)?>Workspace projects<\/h1>/);
 			// The pinned Waku adapter serves this route's Flight payload from the function, not static output.
 			const payload = await get('/RSC/R/projects.txt');
 			assert.equal(payload.status, 200);
@@ -61,5 +66,5 @@ async function checkApp(app, title) {
 	console.log(`${app}: static home, JSON API, and Waku routing passed on ${runtime}`);
 }
 
-await checkApp('wode', 'Wode');
+await checkApp('wode', 'Wode Console');
 await checkApp('apis', 'Wener APIs');

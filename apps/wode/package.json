@@ -10,16 +10,21 @@
 		"typecheck": "tsc --noEmit"
 	},
 	"dependencies": {
+		"@wener/ui": "workspace:^",
 		"hono": "^4.13.23",
+		"lucide-react": "^1.88.0",
 		"react": "^19.3.1",
 		"react-dom": "^19.3.1",
 		"react-server-dom-webpack": "19.3.1",
 		"waku": "1.0.0-rc.6"
 	},
 	"devDependencies": {
+		"@tailwindcss/vite": "^4.3.5",
 		"@types/node": "^24.13.5",
 		"@types/react": "^19.3.3",
 		"@types/react-dom": "^19.3.0",
+		"daisyui": "^5.8.3",
+		"tailwindcss": "^4.3.5",
 		"typescript": "7.0.2",
 		"vite": "catalog:",
 		"vitest": "catalog:"

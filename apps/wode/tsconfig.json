@@ -3,5 +3,5 @@
 	"compilerOptions": {
 		"types": ["node", "vite/client"]
 	},
-	"include": ["src/**/*.ts", "src/**/*.tsx"]
+	"include": ["waku.config.ts", "src/**/*.ts", "src/**/*.tsx"]
 }
