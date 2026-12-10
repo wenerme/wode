@@ -4,7 +4,8 @@ import path from 'node:path';
 type IndexEntry = { type: 'story' | 'docs'; title: string; importPath: string };
 
 const packageRoot = path.resolve(import.meta.dirname, '..');
-const indexPath = path.join(packageRoot, 'storybook-static/index.json');
+const projectRoot = path.resolve(process.argv[2] ?? packageRoot);
+const indexPath = path.join(projectRoot, 'storybook-static/index.json');
 const index = JSON.parse(readFileSync(indexPath, 'utf8')) as { entries: Record<string, IndexEntry> };
 const entries = Object.values(index.entries);
 const stories = entries.filter((entry) => entry.type === 'story');
@@ -24,9 +25,9 @@ for (const namespace of ['primitive', 'base', 'components']) {
 		if (!existsSync(path.join(namespaceRoot, family.name, 'index.ts'))) continue;
 		familyCount += 1;
 		const storyFamily = namespace === 'components' ? (sharedStories[family.name] ?? family.name) : family.name;
-		const prefix = `src/${namespace}/${storyFamily}/`;
+		const prefix = path.join(namespaceRoot, storyFamily) + path.sep;
 		const belongsToFamily = (entry: IndexEntry) =>
-			entry.importPath.replaceAll('\\', '/').replace(/^\.\//, '').startsWith(prefix);
+			path.resolve(projectRoot, entry.importPath.replaceAll('\\', '/')).startsWith(prefix);
 		if (!stories.some(belongsToFamily)) missing.push(`${namespace}/${family.name}: no indexed story`);
 		if (!docs.some(belongsToFamily)) missing.push(`${namespace}/${family.name}: no indexed documentation`);
 	}

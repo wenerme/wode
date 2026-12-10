@@ -1,0 +1,28 @@
+{
+	"name": "@wener/storybook",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev": "storybook dev --no-open --port 6055",
+		"build": "storybook build --output-dir storybook-static && node ../../packages/ui/scripts/check-storybook-coverage.ts . && node scripts/check-static.ts",
+		"smoke": "node scripts/smoke.ts",
+		"typecheck": "tsc --noEmit"
+	},
+	"dependencies": {
+		"@wener/ui": "workspace:^",
+		"lucide-react": "^1.88.0",
+		"react": "^19.3.1",
+		"react-dom": "^19.3.1"
+	},
+	"devDependencies": {
+		"@storybook/react-vite": "^11.0.3",
+		"@types/node": "^24.13.5",
+		"@types/react": "^19.3.3",
+		"@types/react-dom": "^19.3.0",
+		"playwright": "^1.65.2",
+		"react-docgen": "^8.0.1",
+		"storybook": "^11.0.3",
+		"typescript": "7.0.2",
+		"vite": "catalog:"
+	}
+}
