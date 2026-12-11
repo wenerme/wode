@@ -46,7 +46,18 @@ describe('Jina Rerank schemas', () => {
 	test('拒绝空文档列表与缺失 query', () => {
 		expect(JinaRerankRequestSchema.safeParse({ model: 'm', query: 'q', documents: [] }).success).toBe(false);
 		expect(JinaRerankRequestSchema.safeParse({ model: 'm', documents: ['a'] }).success).toBe(false);
-		expect(JinaRerankRequestSchema.safeParse({ model: 'm', query: '', documents: ['a'] }).success).toBe(false);
+	});
+
+	test('只应用 OpenAPI 声明的 query 与整数边界，不补文档默认值', () => {
+		const request = { model: 'jina-reranker-v3.5', query: '', documents: ['a'], top_n: 2 ** 53 };
+		expect(JinaRerankRequestSchema.parse(request)).toStrictEqual(request);
+		expect(JinaRerankRequestSchema.safeParse({ ...request, top_n: 0 }).success).toBe(false);
+		const response = {
+			model: request.model,
+			results: [{ index: -1, relevance_score: 0 }],
+			usage: { total_tokens: 2 ** 53, extension: 'keep' },
+		};
+		expect(JinaRerankResponseSchema.parse(response)).toStrictEqual(response);
 	});
 
 	test('解析字符串/对象/图片/null 文档与 embedding 响应', () => {

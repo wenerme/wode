@@ -1,10 +1,11 @@
 import { z } from 'zod';
 
 const wireString = z.string().min(1);
+const wireInteger = z.number().multipleOf(1);
 
 // Jina AI POST /v1/rerank wire protocol (text, v3/v3.5, and multimodal m0 rerankers).
 export const JinaRerankUsageSchema = z.looseObject({
-	total_tokens: z.number().int().nonnegative().describe('Total number of tokens processed'),
+	total_tokens: wireInteger.describe('Total number of tokens processed'),
 	prompt_tokens: z.number().int().nonnegative().optional().describe('Number of prompt tokens processed'),
 });
 export type JinaRerankUsage = z.infer<typeof JinaRerankUsageSchema>;
@@ -27,14 +28,14 @@ export const JinaRerankDocumentSchema = z.union([
 ]);
 export type JinaRerankDocument = z.infer<typeof JinaRerankDocumentSchema>;
 
-export const JinaRerankQuerySchema = z.union([wireString, JinaRerankTextDocSchema, JinaRerankImageDocSchema]);
+export const JinaRerankQuerySchema = z.union([z.string(), JinaRerankTextDocSchema, JinaRerankImageDocSchema]);
 export type JinaRerankQuery = z.infer<typeof JinaRerankQuerySchema>;
 
 export const JinaRerankRequestSchema = z.looseObject({
 	model: wireString.describe('Reranking model identifier'),
 	query: JinaRerankQuerySchema.describe('Search query to rank documents against'),
 	documents: z.array(JinaRerankDocumentSchema).min(1).describe('Documents to rank'),
-	top_n: z.number().int().positive().nullish().describe('Maximum number of top results to return'),
+	top_n: wireInteger.min(1).nullish().describe('Maximum number of top results to return'),
 	return_documents: z.boolean().nullish().describe('Include document content in each result'),
 	// Model-specific ceilings (e.g. 8192 on v3/v3.5) are enforced upstream so wire validation stays future-proof.
 	max_doc_length: z.number().int().positive().nullish().describe('Maximum tokens per document'),
@@ -43,7 +44,7 @@ export const JinaRerankRequestSchema = z.looseObject({
 export type JinaRerankRequest = z.infer<typeof JinaRerankRequestSchema>;
 
 export const JinaRerankResultSchema = z.looseObject({
-	index: z.number().int().nonnegative().describe('Original index of the document in the input list'),
+	index: wireInteger.describe('Original index of the document in the input list'),
 	relevance_score: z.number().describe('Relevance score; higher is more relevant'),
 	document: JinaRerankDocumentSchema.nullish().describe('Document content when return_documents is enabled'),
 	embedding: z.array(z.number()).nullish().describe('Document embedding when return_embeddings is enabled'),

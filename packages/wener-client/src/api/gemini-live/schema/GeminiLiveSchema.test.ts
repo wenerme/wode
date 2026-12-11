@@ -37,6 +37,14 @@ describe('Gemini Live client frames', () => {
 		{ realtimeInput: { audioStreamEnd: true } },
 		{ realtimeInput: { mediaChunks: [audio] } },
 		{ toolResponse: { functionResponses: [{ id: 'call-1', name: 'lookup', response: { value: 1 } }] } },
+		{ contextUpdate: { tools: { tools: [] } } },
+		{
+			contextUpdate: {
+				systemInstruction: { parts: [{ text: 'Use the latest instructions.' }] },
+				tools: { tools: [{ functionDeclarations: [{ name: 'lookup' }] }], futureWrapperField: true },
+				futureUpdateField: { keep: null },
+			},
+		},
 	])('preserves the original JSON frame: %j', (frame) => {
 		const input: unknown = JSON.parse(JSON.stringify(frame));
 		const parsed = GeminiLiveClientMessageSchema.parse(input);
@@ -48,6 +56,8 @@ describe('Gemini Live client frames', () => {
 		{},
 		{ setup: {} },
 		{ setup: { model: 'models/example' }, clientContent: { turnComplete: true } },
+		{ realtimeInput: { text: 'Hello' }, contextUpdate: { tools: { tools: [] } } },
+		{ contextUpdate: { tools: [] } },
 		{ realtimeInput: { audio: { mimeType: 'audio/pcm', data: [0, 1] } } },
 		{ realtimeInput: { mediaResolution: 'MEDIA_RESOLUTION_HIGH' } },
 		{ setup: { model: 'models/example', generationConfig: { responseModalities: 'AUDIO' } } },

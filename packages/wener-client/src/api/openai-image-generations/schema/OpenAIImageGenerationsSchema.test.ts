@@ -71,4 +71,28 @@ describe('OpenAI Image Generations schemas', () => {
 			}),
 		).toMatchObject({ type: 'image_generation.completed', usage });
 	});
+
+	test('preserves the image model, SVG usage and published stream qualities', () => {
+		const model = 'gpt-image-2-2026-04-21';
+		const svg_usage = { model: 'm', input_tokens: 5, output_tokens: 4, reasoning_tokens: 2, total_tokens: 9 };
+		const image = { created: 1, model, output_format: 'svg', svg_usage, providerField: [null] };
+		expect(OpenAIImagesResponseSchema.parse(image)).toStrictEqual(image);
+		expect(OpenAIImagesResponseSchema.parse({ created: 1, output_format: 'gif' })).toStrictEqual({
+			created: 1,
+			output_format: 'gif',
+		});
+		const usage = {
+			input_tokens: 5,
+			output_tokens: 4,
+			total_tokens: 9,
+			input_tokens_details: { text_tokens: 5, image_tokens: 0 },
+		};
+		const base = { b64_json: 'AA==', background: 'opaque', created_at: 1, output_format: 'png', size: '1024x1024' };
+		for (const quality of ['xhigh', 'max']) {
+			const part = { ...base, type: 'image_generation.partial_image', partial_image_index: 0, quality };
+			const completed = { ...base, type: 'image_generation.completed', quality, usage, model, providerField: true };
+			expect(OpenAIImageGenerationStreamEventSchema.parse(part)).toStrictEqual(part);
+			expect(OpenAIImageGenerationStreamEventSchema.parse(completed)).toStrictEqual(completed);
+		}
+	});
 });

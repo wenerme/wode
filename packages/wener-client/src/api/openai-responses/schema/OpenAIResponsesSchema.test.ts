@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
+	OpenAIResponseKnownStreamEventSchema,
 	OpenAIResponsesInputTokensRequestSchema,
 	OpenAIResponsesInputTokensResponseSchema,
 	OpenAIResponsesRequestSchema,
@@ -9,6 +10,35 @@ import {
 } from './OpenAIResponsesSchema';
 
 describe('OpenAI Responses schemas', () => {
+	test('separates requested cache and image options from the effective options in JSON and SSE', () => {
+		const bare = { prompt_cache_options: {}, image: {} };
+		expect(OpenAIResponsesRequestSchema.parse(bare)).toStrictEqual(bare);
+		const request = {
+			input: 'Continue',
+			prompt_cache_key: 'key',
+			prompt_cache_options: { comparison_response_id: null, prewarm: false, ttl: '12h', providerField: 0 },
+			image: { context_compression: 'auto', providerField: [null] },
+		};
+		expect(OpenAIResponsesRequestSchema.parse(request)).toStrictEqual(request);
+		const response = {
+			id: 'r',
+			model: 'm',
+			object: 'response',
+			created_at: 1,
+			output: [],
+			prompt_cache_key: null,
+			prompt_cache_options: { mode: 'explicit', ttl: '12h', comparison_response_id: null, providerField: null },
+			image: { context_compression: 'enabled', providerField: false },
+		};
+		expect(OpenAIResponsesResponseSchema.parse(response)).toStrictEqual(response);
+		const event = { type: 'response.completed', sequence_number: 1, response };
+		expect(OpenAIResponseKnownStreamEventSchema.parse(event)).toStrictEqual(event);
+		expect(OpenAIResponsesResponseSchema.safeParse({ ...response, prompt_cache_options: {} }).success).toBe(false);
+		expect(
+			OpenAIResponsesResponseSchema.safeParse({ ...response, image: { context_compression: 'auto' } }).success,
+		).toBe(false);
+	});
+
 	test('官方 number 时间戳保留小数，不额外要求整数', () => {
 		const response = { id: 'resp-1', object: 'response', created_at: 1.5, model: 'm', output: [] };
 		expect(OpenAIResponsesResponseSchema.parse(response)).toStrictEqual(response);

@@ -118,11 +118,20 @@ export const GeminiLiveToolResponseSchema = z.looseObject({
 	functionResponses: z.array(GeminiLiveFunctionResponseSchema).optional().describe('Results of server function calls'),
 });
 
+export const GeminiLiveContextUpdateSchema = z.looseObject({
+	systemInstruction: GeminiContentSchema.optional().describe('Replacement system instructions'),
+	tools: z
+		.looseObject({ tools: z.array(GeminiToolSchema).optional() })
+		.optional()
+		.describe('Replacement tools; an empty list clears the tools'),
+});
+
 const ClientMessageFields = {
 	setup: GeminiLiveSetupSchema.optional(),
 	clientContent: GeminiLiveClientContentSchema.optional(),
 	realtimeInput: GeminiLiveRealtimeInputSchema.optional(),
 	toolResponse: GeminiLiveToolResponseSchema.optional(),
+	contextUpdate: GeminiLiveContextUpdateSchema.optional(),
 };
 
 /** One client-to-server JSON frame. Session ordering is a transport concern. */
@@ -199,6 +208,7 @@ export const GeminiLiveServerMessageSchema = z
 	);
 
 export type GeminiLiveSetup = z.infer<typeof GeminiLiveSetupSchema>;
+export type GeminiLiveContextUpdate = z.infer<typeof GeminiLiveContextUpdateSchema>;
 export type GeminiLiveClientMessage = z.infer<typeof GeminiLiveClientMessageSchema>;
 export type GeminiLiveServerMessage = z.infer<typeof GeminiLiveServerMessageSchema>;
 export type GeminiLiveUsageMetadata = z.infer<typeof GeminiLiveUsageMetadataSchema>;

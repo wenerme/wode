@@ -11,6 +11,7 @@ import {
 	AnthropicServerToolUseParamSchema,
 	AnthropicToolResultContentBlockSchema,
 	AnthropicToolUseContentBlockSchema,
+	AnthropicWaitToolSchema,
 } from '../../anthropic';
 import {
 	AnthropicImageContentBlockSchema,
@@ -123,6 +124,35 @@ describe('Anthropic Messages Count Tokens schemas', () => {
 });
 
 describe('Anthropic Messages tools', () => {
+	test('preserves the wait declaration and tool result lifecycle states', () => {
+		const wait = { type: 'wait_20261101', name: 'wait', max_wait_seconds: 20, cache_control: null, extension: true };
+		const result = { type: 'tool_result', tool_use_id: 'toolu_1', content: 'pending' };
+		const messages = [{ role: 'user', content: [{ ...result, status: 'running', extension: [null] }] }];
+		const request = { model: 'claude', tools: [wait], messages };
+		expect(AnthropicWaitToolSchema.parse({ type: wait.type, name: wait.name })).toStrictEqual({
+			type: wait.type,
+			name: wait.name,
+		});
+		expect(AnthropicKnownToolSchema.parse(wait)).toStrictEqual(wait);
+		expect(AnthropicMessagesCountTokensRequestSchema.parse(request)).toStrictEqual(request);
+		expect(AnthropicMessagesRequestSchema.parse({ ...request, max_tokens: 32 })).toStrictEqual({
+			...request,
+			max_tokens: 32,
+		});
+		for (const status of ['running', 'completed', 'failed']) {
+			expect(AnthropicToolResultContentBlockSchema.parse({ ...result, status })).toStrictEqual({ ...result, status });
+		}
+		expect(AnthropicToolResultContentBlockSchema.parse({ ...result, is_error: false })).toStrictEqual({
+			...result,
+			is_error: false,
+		});
+		expect(AnthropicWaitToolSchema.safeParse({ ...wait, max_wait_seconds: null }).success).toBe(false);
+		expect(AnthropicToolResultContentBlockSchema.safeParse({ ...result, status: null }).success).toBe(false);
+		expect(
+			AnthropicToolResultContentBlockSchema.safeParse({ ...result, status: 'running', is_error: false }).success,
+		).toBe(false);
+	});
+
 	test('keeps absent, null and explicit custom tool type distinct', () => {
 		const tool = {
 			name: 'lookup',
