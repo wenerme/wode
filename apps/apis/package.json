@@ -1,0 +1,28 @@
+{
+	"name": "@wener/apis-app",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev": "waku dev --port 6057",
+		"build": "waku build",
+		"start": "waku start --port 6057",
+		"test": "vitest run",
+		"typecheck": "tsc --noEmit"
+	},
+	"dependencies": {
+		"hono": "^4.13.23",
+		"react": "^19.3.1",
+		"react-dom": "^19.3.1",
+		"react-server-dom-webpack": "19.3.1",
+		"waku": "1.0.0-rc.6"
+	},
+	"devDependencies": {
+		"@types/node": "^24.13.5",
+		"@types/react": "^19.3.3",
+		"@types/react-dom": "^19.3.0",
+		"typescript": "7.0.2",
+		"vite": "catalog:",
+		"vitest": "catalog:"
+	}
+}
