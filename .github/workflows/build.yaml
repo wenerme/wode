@@ -36,6 +36,8 @@ jobs:
 
       - name: Install Buf CLI
         uses: bufbuild/buf-setup-action@v1
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Install just
         uses: taiki-e/install-action@v2
