@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { beforeAll, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
+import { createWordReportFixture, WordFixtureImage } from '../../../packages/common/src/word/document.fixture';
 import { APP_VERSION } from './const';
 
 const exec = promisify(execFile);
@@ -18,11 +19,18 @@ it('detects agents in the real native host and keeps explicit output and documen
 	const directory = await mkdtemp(join(tmpdir(), 'woctl-agent-output-'));
 	try {
 		const config = join(directory, 'config.yaml');
-		await writeFile(config, 'services:\n  - name: system\n    type: system\nprompts:\n  greet:\n    template: Hello {{name}}\n');
+		await writeFile(
+			config,
+			'services:\n  - name: system\n    type: system\nprompts:\n  greet:\n    template: Hello {{name}}\n',
+		);
 		// Start with no inherited agent indicators, even when Vitest itself is run by an agent.
 		const env = { HOME: directory, PATH: `${dirname(process.execPath)}:/usr/bin:/bin` };
 		const run = (agent: Record<string, string>, ...argv: string[]) =>
-			exec(process.execPath, [join(cwd, 'dist/cli.js'), '--config', config, ...argv], { cwd: directory, env: { ...env, ...agent }, timeout: 20_000 });
+			exec(process.execPath, [join(cwd, 'dist/cli.js'), '--config', config, ...argv], {
+				cwd: directory,
+				env: { ...env, ...agent },
+				timeout: 20_000,
+			});
 		const echo = ['system', 'echo', '0012'];
 		const agent = { AI_AGENT: 'pi' };
 		const compact = '{"text":"0012"}\n';
@@ -76,6 +84,57 @@ it('runs SQL through the actual single-file CLI build and persists a temporary S
 	}
 });
 
+it('renders a Markdown file with a diagram, math, distinct headings and a Unicode table in the built CLI', async () => {
+	const directory = await mkdtemp(join(tmpdir(), 'woctl-render-'));
+	try {
+		const file = join(directory, 'report.md');
+		const markdown =
+			'# Report\n\n## Flow\n\n```mermaid\nflowchart LR\n A[Start] --> B[Done]\n```\n\n| 状态 | Count |\n| --- | ---: |\n| 完成 | 1 |\n\n$$\\frac{x^2+1}{x-1}$$\n';
+		await writeFile(file, markdown);
+		const call = (...argv: string[]) =>
+			exec(process.execPath, ['dist/cli.js', '--config', join(directory, 'empty.yaml'), ...argv], {
+				cwd,
+				env: { HOME: directory, PATH: `${dirname(process.execPath)}:/usr/bin:/bin`, AI_AGENT: 'pi' },
+				timeout: 20_000,
+			});
+		const { stdout } = await call('render', file, '--width', '48', '--no-color');
+		expect(stdout).toContain('# Report\n\n## Flow\n');
+		expect(stdout).toContain('│ Start ├───▶│ Done │');
+		expect(stdout).toContain('│ 完成 │     1 │');
+		expect(stdout).toContain('x²+1\n────\nx-1\n');
+		expect(stdout).not.toContain('\x1b');
+		expect((await call('render', file, '--format', 'md')).stdout).toBe(markdown);
+	} finally {
+		await rm(directory, { recursive: true, force: true });
+	}
+}, 60_000);
+
+it('renders and exports a Word document through the actual single-file native CLI', async () => {
+	const directory = await mkdtemp(join(tmpdir(), 'woctl-built-word-'));
+	try {
+		const input = join(directory, 'report.docx');
+		await writeFile(input, createWordReportFixture());
+		const call = (...args: string[]) =>
+			exec(process.execPath, ['dist/cli.js', '--config', join(directory, 'empty.yaml'), ...args], {
+				cwd,
+				env: { HOME: directory, PATH: `${dirname(process.execPath)}:/usr/bin:/bin`, AI_AGENT: 'pi' },
+				timeout: 20_000,
+			});
+		const preview = (await call('render', input, '--width', '60', '--no-color')).stdout;
+		expect(preview).toContain('# Report\n\n## Overview');
+		expect(preview).toContain('│ 中文 │ 1   │');
+		expect(preview).toContain('![图](assets/image-1.png)');
+		const dest = join(directory, 'out', 'report.md');
+		const media = join(directory, 'images');
+		await call('render', input, '-f', 'md', '-o', dest, '--media-dir', media);
+		expect(await readFile(dest, 'utf8')).toContain('![图](../images/image-1.png)');
+		expect(new Uint8Array(await readFile(join(media, 'image-1.png')))).toEqual(WordFixtureImage);
+		expect((await call('render', input, '--image', 'kitty')).stdout).toContain('\x1b_Ga=T,f=100');
+	} finally {
+		await rm(directory, { recursive: true, force: true });
+	}
+}, 60_000);
+
 it('executes the actual Node build, preserves arguments and persists contexts', async () => {
 	const directory = await mkdtemp(join(tmpdir(), 'wocli-built-test-'));
 	try {
@@ -116,6 +175,47 @@ it('executes the actual Node build, preserves arguments and persists contexts', 
 		await rm(directory, { recursive: true, force: true });
 	}
 });
+
+it('renders local Markdown images and standalone images with the native protocol and text fallback', async () => {
+	const directory = await mkdtemp(join(tmpdir(), 'woctl-built-images-'));
+	try {
+		const doc = join(directory, 'report.md');
+		const image = join(directory, 'logo.gif');
+		const gif = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
+		await writeFile(image, gif);
+		await writeFile(
+			doc,
+			'![logo](logo.gif)\n\n![remote](https://example.test/logo.png)\n\n[docs](https://example.test/docs)\n',
+		);
+		const call = (...args: string[]) =>
+			exec(process.execPath, ['dist/cli.js', '--config', join(directory, 'config.yaml'), ...args], {
+				cwd,
+				env: {
+					HOME: directory,
+					PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
+					TERM_PROGRAM: 'ghostty',
+					FORCE_COLOR: '1',
+				},
+				timeout: 20_000,
+			});
+		const piped = (await call('render', doc)).stdout;
+		expect(piped).toContain('![logo](logo.gif)');
+		expect(piped).not.toContain('\x1b_G');
+		expect(piped).not.toContain('\x1b]8;');
+		const forced = (await call('render', doc, '--image', 'kitty', '--link', 'always')).stdout;
+		expect(forced).toContain('\x1b_Ga=T,f=100');
+		expect(forced.match(/\x1b_G/gu)).toHaveLength(1);
+		expect(forced).toContain('![remote](https://example.test/logo.png)');
+		expect(forced).toContain('\x1b]8;;https://example.test/docs');
+		const inline = (await call('render', image, '--image', 'iterm2')).stdout;
+		expect(inline).toContain(`:${gif.toString('base64')}\x07`);
+		const metadata = (await call('render', image, '--format', 'text', '--image', 'always')).stdout;
+		expect(metadata).toContain('image/gif 1x1');
+		expect(metadata).not.toContain('\x1b');
+	} finally {
+		await rm(directory, { recursive: true, force: true });
+	}
+}, 120_000);
 
 it('refreshes context visibility and renders local prompt variables in the actual Node build', async () => {
 	const directory = await mkdtemp(join(tmpdir(), 'wocli-visibility-built-test-'));

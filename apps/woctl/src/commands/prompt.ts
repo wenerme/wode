@@ -20,6 +20,7 @@ import {
 	writeCommandOutput,
 } from '../command-utils';
 import type { CliExecution } from '../createCli';
+import { getTerminalRenderOptions } from '../terminal-render';
 import { getPromptPreset, presetMessages, promptVariables } from './prompt-input';
 
 const variableOptions = [
@@ -54,7 +55,12 @@ export function createPromptCommand(): CliCommand<CliExecution> {
 			{ name: 'json', type: 'boolean', description: 'Request a JSON object from the model' },
 			{ name: 'jsonschema', description: 'Required JSON Schema: JSON or @file' },
 			{ name: 'dump', type: 'boolean', description: 'Show the request with credentials hidden without network access' },
-			{ name: 'stream', type: 'boolean', negatable: true, description: 'Stream generation over SSE; Node supports incremental output' },
+			{
+				name: 'stream',
+				type: 'boolean',
+				negatable: true,
+				description: 'Stream generation over SSE; Node supports incremental output',
+			},
 			...variableOptions,
 		],
 		commands: [
@@ -130,14 +136,15 @@ export function createPromptCommand(): CliCommand<CliExecution> {
 					const preset = await getPromptPreset(args[0], selected.prompts ?? {}, context);
 					const rendered = renderPromptTemplate(preset, await promptVariables(options, context));
 					const format = mode(options);
-					if (options.json || format === 'json') context.stdout(JSON.stringify(rendered, null, options.compact ? 0 : 2));
+					if (options.json || format === 'json')
+						context.stdout(JSON.stringify(rendered, null, options.compact ? 0 : 2));
 					else
 						context.stdout(
 							format === 'md' || format === 'markdown'
-								? renderTerminalMarkdown(rendered.template, {
-										color: context.host.term?.stdoutIsTTY ?? false,
-										width: context.columns,
-									})
+								? renderTerminalMarkdown(
+										rendered.template,
+										getTerminalRenderOptions(context, { width: context.columns }),
+									)
 								: rendered.template,
 						);
 				},
@@ -166,7 +173,7 @@ export function createPromptCommand(): CliCommand<CliExecution> {
 			if (remaining.length) parts.push(remaining.join(' '));
 			for (const value of optionStrings(options, 'prompt')) parts.push(await readCommandText(value, context));
 			if (!preset && !parts.length && !extraMessages.length) {
-				if (context.host.term?.stdinIsTTY) throw new CliUsageError('Provide prompt text or pipe stdin');
+				if (context.term?.stdinIsTTY) throw new CliUsageError('Provide prompt text or pipe stdin');
 				parts.push(await readCommandText('-', context));
 			}
 			if (parts.some((part) => part.trim()))
@@ -198,7 +205,7 @@ export function createPromptCommand(): CliCommand<CliExecution> {
 				model: optionString(options, 'model') ?? preset?.model,
 				provider: optionString(options, 'provider'),
 				protocol: protocol as AiProtocol | undefined,
-				env: context.host.env,
+				env: context.env,
 				getEnv: context.host.getEnv,
 				requireKey: !options.dump,
 			});
@@ -238,7 +245,11 @@ export function createPromptCommand(): CliCommand<CliExecution> {
 			} else if (options.json) request.responseFormat = { type: 'json_object' };
 			if (options.dump) {
 				context.stdout(
-					JSON.stringify(redactMessageGenerationRequest(prepareMessageGenerationRequest(request)), null, options.compact ? 0 : 2),
+					JSON.stringify(
+						redactMessageGenerationRequest(prepareMessageGenerationRequest(request)),
+						null,
+						options.compact ? 0 : 2,
+					),
 				);
 				return;
 			}
@@ -286,10 +297,7 @@ export function createPromptCommand(): CliCommand<CliExecution> {
 				context.stdout(JSON.stringify({ text: result.text, model: result.model, usage: result.usage }));
 			else if (format === 'md' || format === 'markdown')
 				context.stdout(
-					renderTerminalMarkdown(result.text, {
-						color: context.host.term?.stdoutIsTTY ?? false,
-						width: context.columns,
-					}),
+					renderTerminalMarkdown(result.text, getTerminalRenderOptions(context, { width: context.columns })),
 				);
 			else if (wrote) context.write?.('\n');
 			else context.stdout(result.text);

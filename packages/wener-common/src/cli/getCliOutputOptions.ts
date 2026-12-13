@@ -3,6 +3,7 @@ import { type CliOptions, resolveCliOutputSelection } from './CliCommand';
 import { type CliTerminalInfo, cliTerminalSize } from './CliRuntime';
 import type { CliFormatOptions } from './format/types';
 import type { CliTable } from './render/CliTable';
+import { supportsTerminalColor } from './terminalCapabilities';
 
 /** 原始结构化输出跳过领域展示投影；显式字段选择仍使用同一列定义。 */
 export function getCliOutputTable(options: CliOptions, createTable: () => CliTable | undefined): CliTable | undefined {
@@ -15,11 +16,11 @@ export function getCliOutputOptions(
 	context: { columns?: number; term?: CliTerminalInfo; env?: Readonly<Record<string, string | undefined>> },
 	options: CliOptions = {},
 ): CliFormatOptions {
-	const style = getAnsiStyle({
-		enabled: typeof options['output-file'] === 'string' && options['output-file'] !== '-' ? false : 'auto',
-		env: { ...context.env },
-		stream: { isTTY: context.term?.stdoutIsTTY ?? false },
-	});
+	const style = getAnsiStyle(
+		typeof options['output-file'] === 'string' && options['output-file'] !== '-'
+			? false
+			: supportsTerminalColor(context),
+	);
 	return {
 		...resolveCliOutputSelection(options),
 		compact: options.compact === true,

@@ -828,8 +828,8 @@ Version: 0.2.0. Catalog schema: 1.
   - ` import ` — Import YAML frontmatter and template content from .prompt.md
   - ` remove ` — Remove a prompt preset defined in the current context
   - ` render ` — Render a template with variables without calling a model
-- ` render ` — Render Markdown, JSON, YAML, text, PDF or spreadsheets
-- ` markdown ` — Render Markdown as terminal text
+- ` render ` — Render Markdown, Word, PDF, spreadsheets, LaTeX math, images, JSON, YAML or text
+- ` markdown ` — Render Markdown with Mermaid diagrams and LaTeX math as terminal text
 - ` pdf ` — PDF utilities: info, inspect, read, parse, render
   - ` info ` — Read PDF metadata, page sizes, outline and attachments
   - ` inspect ` — Explore PDF internals for extraction planning
@@ -19399,7 +19399,7 @@ Options:
 
 ### ` render `
 
-Render Markdown, JSON, YAML, text, PDF or spreadsheets
+Render Markdown, Word, PDF, spreadsheets, LaTeX math, images, JSON, YAML or text
 
 Usage:
 
@@ -19412,12 +19412,19 @@ Options:
 | Option | Type | Description | Default |
 | --- | --- | --- | --- |
 | ` --text ` | string | Inline text; skips file and stdin input |  |
-| ` --input ` | string | auto \| markdown \| md \| json \| jsonl \| yaml \| code \| text \| pdf \| xlsx |  |
+| ` --input ` | string | auto \| markdown \| md \| latex \| tex \| json \| jsonl \| yaml \| code \| text \| image \| doc \| docx \| pdf \| xlsx |  |
 | ` --format `, ` -f ` | string | terminal \| text \| md \| json \| jsonl \| yaml \| csv \| table |  |
 | ` --output `, ` -o ` | string | Output file; - or omitted for stdout |  |
 | ` --width ` | string | Terminal display width, 20..4096 |  |
 | ` --color ` | boolean, negatable | ANSI styling; defaults to the host terminal setting |  |
-| ` --link ` | string | auto \| always \| never; always enables OSC 8 links |  |
+| ` --link ` | string | auto \| always \| never; auto detects OSC 8 support, always requires color (--color when piped) |  |
+| ` --image ` | string | auto \| always \| never \| kitty \| iterm2; terminal image protocol |  |
+| ` --fallback ` | string | Image fallback: auto \| markdown \| describe \| none |  |
+| ` --image-width ` | string | Maximum inline image width in cells (default: terminal width) |  |
+| ` --image-height ` | string | Maximum inline image height in cells (default: 40) |  |
+| ` --upscale ` | boolean | Allow upscaling inline images |  |
+| ` --max-image-bytes ` | string | Maximum bytes per image, 1..16777216 (default: 4194304) |  |
+| ` --media-dir ` | string | Export embedded Word images to a directory with --format md (no overwrite) |  |
 | ` --pages ` | string | PDF page selection, e.g. 1,3-5 |  |
 | ` --page-limit ` | string | Maximum PDF pages to read |  |
 | ` --password ` | string | PDF document password |  |
@@ -19431,7 +19438,7 @@ Options:
 
 ### ` markdown `
 
-Render Markdown as terminal text
+Render Markdown with Mermaid diagrams and LaTeX math as terminal text
 
 Usage:
 
@@ -19446,12 +19453,18 @@ Options:
 | Option | Type | Description | Default |
 | --- | --- | --- | --- |
 | ` --text ` | string | Inline text; skips file and stdin input |  |
-| ` --input ` | string | auto \| markdown \| md \| json \| jsonl \| yaml \| code \| text \| pdf \| xlsx |  |
+| ` --input ` | string | auto \| markdown \| md \| latex \| tex \| json \| jsonl \| yaml \| code \| text |  |
 | ` --format `, ` -f ` | string | terminal \| text \| md \| json \| jsonl \| yaml \| csv \| table |  |
 | ` --output `, ` -o ` | string | Output file; - or omitted for stdout |  |
 | ` --width ` | string | Terminal display width, 20..4096 |  |
 | ` --color ` | boolean, negatable | ANSI styling; defaults to the host terminal setting |  |
-| ` --link ` | string | auto \| always \| never; always enables OSC 8 links |  |
+| ` --link ` | string | auto \| always \| never; auto detects OSC 8 support, always requires color (--color when piped) |  |
+| ` --image ` | string | auto \| always \| never \| kitty \| iterm2; terminal image protocol |  |
+| ` --fallback ` | string | Image fallback: auto \| markdown \| describe \| none |  |
+| ` --image-width ` | string | Maximum inline image width in cells (default: terminal width) |  |
+| ` --image-height ` | string | Maximum inline image height in cells (default: 40) |  |
+| ` --upscale ` | boolean | Allow upscaling inline images |  |
+| ` --max-image-bytes ` | string | Maximum bytes per image, 1..16777216 (default: 4194304) |  |
 
 ### ` pdf `
 

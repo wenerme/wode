@@ -1,6 +1,6 @@
 # woctl
 
-A command-line toolkit for searching and fetching the web, working with PDF and Excel files, calling MCP tools, using AI models, and rendering Markdown or structured data. Keep service connections in named contexts and use the same commands across environments.
+A command-line toolkit for searching and fetching the web, working with Word, PDF and Excel files, calling MCP tools, using AI models, and rendering Markdown or structured data. Keep service connections in named contexts and use the same commands across environments.
 
 [English](https://github.com/wenerme/wode/blob/develop/apps/woctl/README.md) | [简体中文](https://github.com/wenerme/wode/blob/develop/apps/woctl/README.zh-Hans.md)
 
@@ -353,9 +353,26 @@ Use `--json` for scriptable output. Commands that support tabular output also of
 woctl render README.md --no-color
 woctl render input.json --format table
 woctl render article.md --format text -o article.txt
+woctl render report.docx
+woctl render report.docx --format md -o report.md --media-dir images
+woctl render old-report.doc
+woctl render --input latex --text '\frac{x^2+1}{x-1}'
+woctl render formula.tex
+woctl render report.md --image auto --link auto
+woctl render logo.png --image-width 40
+woctl render - --input image --image kitty < logo.png
+woctl info --json
 ```
 
-The renderer recognizes Markdown, JSON, JSONL, YAML, and code by filename. For stdin, specify the input type with `--input`. In `render`, `-o/--output` selects an output file and `-f/--format` selects the rendering format.
+The renderer recognizes Markdown, LaTeX math (`.tex`, `.latex`), JSON, JSONL, YAML, and code by filename. For stdin, specify the input type with `--input`. In `render`, `-o/--output` selects an output file and `-f/--format` selects the rendering format.
+
+Word (`.docx`) is converted to Markdown locally, including headings, lists, tables, links and embedded images. No external converter is needed for DOCX; native legacy binary `.doc` conversion on POSIX hosts uses optional LibreOffice (`soffice` on PATH) in a temporary profile. On Windows, convert `.doc` to `.docx` first. Use `--input docx|doc` for binary stdin (DOCX can also be auto-detected). `--format md` exports Markdown, `--format text` previews it without styling, and `--format json` includes image metadata and conversion warnings. `--media-dir` writes image assets with relative Markdown references, without overwriting existing files. Native Word outputs also refuse an existing destination. Complex layout and unsupported embedded content may be simplified or omitted. Legacy conversion is intended for trusted documents; the temporary profile does not sandbox LibreOffice's filesystem or network access. See the [document guide](https://github.com/wenerme/wode/blob/develop/docs/woctl/documents.md#word) for limits and formats.
+
+Terminal Markdown (also `woctl md`) keeps `#` through `######` heading levels, wraps cells within Unicode table borders, and draws Mermaid fences as Unicode diagrams. Inline `$…$` and `\(…\)` math, display `$$…$$` and `\[…\]` math, and `tex`/`latex` fences render Unicode symbols, fractions, roots, limits and matrices. These are offline text renderers, not a browser or full TeX compiler. Unsupported diagrams and math, or layouts too wide for `--width`, retain their source. Use `--format md` to keep Markdown source, and `--no-color` for unstyled terminal text.
+
+Terminal capabilities are detected from the host's TTY and environment (`info` reports them). Kitty, Ghostty and WezTerm use Kitty images; iTerm2 uses its own image protocol. OSC 8 links are automatic on supported terminals, and otherwise show their destinations as text. Unknown terminals, tmux/screen/Zellij, and redirected output default to text. `--link never|always` and `--image never|always|kitty|iterm2` override automatic selection (`--link always` requires color output, so pass `--color` when stdout is piped). PNG, JPEG, GIF and WebP are recognized as standalone files or binary stdin; the native host can convert non-PNG images to PNG for Kitty. `--image-width`, `--image-height` (default 40 cells), and `--upscale` control sizing. `--fallback auto|markdown|describe|none` controls text image references, and `--max-image-bytes` limits each image (4 MiB by default).
+
+Only standalone local Markdown image paragraphs are placed inline. Paths are resolved relative to the document directory (cwd for stdin/inline text); paths outside it and symlinks fall back to text. Remote images are never downloaded. `--format text`, `--format md`, and file output never include graphics or hyperlink escape sequences. `--no-color` disables ANSI styling independently of image output; use `--image never` to disable graphics.
 
 ## Troubleshooting
 

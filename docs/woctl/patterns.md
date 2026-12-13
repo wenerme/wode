@@ -83,8 +83,10 @@ AI_AGENT=pi woctl service list --output table
 - `prompt` 生成时 `--json` 要求模型返回 JSON object，完整响应用 `--output json`；支持的生成输出为 text/json/jsonl/md/markdown。
 - `prompt render --json` 输出渲染结果对象；目录类子命令沿用普通数据输出。
 - `mcp call/read` 仅 `--json` 进入结构化结果输出，默认提取文本；不要靠 `--output yaml` 改变该默认分支。
-- `render -o/--output` 是输出文件，`-f/--format` 是渲染格式，`--input` 是输入类型。
-- 专用内容输出不被 Agent 默认 renderer 改写：`fetch`、`search --fetch` 等组合抓取、PDF/XLSX 正文预览、音频及 PNG 二进制输出、Feishu `event listen` / `chat pull` 的 JSONL。Feishu 与 Telegram 下载仍需显式选择文件路径或 Base64 输出。普通搜索结果、服务/模板/工作表列表和 TTS 声音列表则适用 Agent 默认输出。
+- `render -o/--output` 是输出文件，`-f/--format` 是渲染格式（`--json` 等价于 `--format json`，与其他 `--format` 冲突；`--compact` 用于紧凑 JSON），`--input` 是输入类型。Word `.docx` 转 Markdown 可离线执行；`.doc` 使用可选的 LibreOffice。Word 文件输出（native）及 `--media-dir` 导出拒绝覆盖已有文件。
+- `render` / `md` 的 Markdown terminal/text 展示保留标题 `#` 层级、Unicode 表格、Mermaid（流程、时序、状态、类、ER、饼图、脑图、时间线、Git 图）和 LaTeX 数学公式。`--width` 控制布局可用列数；过宽或不支持的二维图/公式回退源码；反斜杠公式分隔符与普通 Markdown 转义重叠时，优先保留普通标签、引用编号及 shell 变量，可用 `$…$` / `$$…$$` 明确表示公式。`--format md` 保留 Markdown 语法（沿用原有 HTML 注释清理）；`--input latex|tex`（或 `.tex` / `.latex` 文件）接收独立的数学表达式，不执行 TeX 文档、宏或外部命令。
+- 终端展示通过显式宿主 TTY/env/capabilities 识别 ANSI 颜色、OSC 8、Kitty/iTerm2，复用同一策略于 data/prompt/render/document 预览；`info --json` 返回检测结果。不主动探测 stdin，不把外部终端环境直接当作 Web 虚拟终端能力。未知终端、复用器和管道默认安全降级。图片协议与颜色独立：`--image auto|always|never|kitty|iterm2`；`--image-width`/`--image-height`/`--upscale` 控制大小，`--fallback auto|markdown|describe|none` 控制文本。PNG/JPEG/GIF/WebP 文件及 stdin 可直接渲染；Markdown 仅内联独立成段、本地且在文档目录内的图片，不下载 URL、不跟随符号链接，单图默认 4 MiB、总内联 16 MiB；文字、Markdown 源码输出和写文件不插入终端图形。模型生成的 Markdown 不隐式读取本地图片。
+- 专用内容输出不被 Agent 默认 renderer 改写：`fetch`、`search --fetch` 等组合抓取、Word/PDF/XLSX 正文预览、音频及 PNG 二进制输出、Feishu `event listen` / `chat pull` 的 JSONL。Feishu 与 Telegram 下载仍需显式选择文件路径或 Base64 输出。普通搜索结果、服务/模板/工作表列表和 TTS 声音列表则适用 Agent 默认输出。
 - `catalog` 仍默认 JSON；Agent 中默认 compact，显式选择 JSON 导出则使用缩进（除非 `--compact`）。
 
 重定向普通数据输出使用 shell，例如 `woctl sql query 'SELECT 1' --json > result.json`。

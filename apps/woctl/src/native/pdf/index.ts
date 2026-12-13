@@ -11,7 +11,8 @@ import {
 } from '@wener/common/cli';
 import type { PdfInspectOptions, PdfReadOptions } from 'common/pdf';
 import { optionNumber, optionString } from '../../command-utils';
-import type { WoctlCommand, CliExecution } from '../../createCli';
+import type { CliExecution, WoctlCommand } from '../../createCli';
+import { getTerminalRenderOptions } from '../../terminal-render';
 
 const flag = (name: string, description: string): CliOption => ({ name, description, type: 'boolean' });
 const value = (name: string, description: string): CliOption => ({ name, description });
@@ -120,11 +121,11 @@ async function renderResult(
 	)
 		return renderCliOutput(result, { ...selected, columns: context.columns });
 	const { renderTuiText } = await import('common/tui');
+	const output = optionString(options, 'output-file');
 	return renderTuiText(markdown, {
+		...getTerminalRenderOptions(context, { width: context.columns, plain: Boolean(output && output !== '-') }),
 		input: 'markdown',
 		format: 'terminal',
-		color: context.host.term?.stdoutIsTTY ?? false,
-		width: context.columns,
 	});
 }
 async function assertOutputPath(source: string | undefined, output: string, inPlace: boolean): Promise<void> {
@@ -283,7 +284,9 @@ function createParseCommand(): WoctlCommand {
 			...passwordOptions,
 		],
 		async run({ args, options }, context) {
-			const selected = selection(options['list-templates'] ? applyCliOutputDefaults(options, context.outputDefaults) : options);
+			const selected = selection(
+				options['list-templates'] ? applyCliOutputDefaults(options, context.outputDefaults) : options,
+			);
 			const { listPdfParseTemplates, parsePdfWithTemplate } = await import('common/pdf/parser');
 			if (options['list-templates']) {
 				const result = listPdfParseTemplates();
@@ -364,7 +367,7 @@ function createRenderCommand(): WoctlCommand {
 			const pages = optionString(options, 'pages');
 			if (page !== undefined && pages) throw new CliUsageError('Use either --page or --pages');
 			const output = optionString(options, 'output');
-			if ((!output || output === '-') && context.host.term?.stdoutIsTTY)
+			if ((!output || output === '-') && context.term?.stdoutIsTTY)
 				throw new CliUsageError('Choose --output <file> to save PNG output');
 			const parsed = {
 				pages: pages ?? (page === undefined ? undefined : String(page)),

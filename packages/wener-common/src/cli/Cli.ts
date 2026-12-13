@@ -11,6 +11,7 @@ import {
 	resolveCliOutput,
 } from './CliCommand';
 import type { CliIO } from './CliIO';
+import type { CliTerminalInfo } from './CliRuntime';
 import { expandCliVariadicOptions } from './expandCliVariadicOptions';
 import { parseCliArgs, resolveCliOptions, safeCliToken, validateCliArguments } from './parseCliArgs';
 import { renderCliHelp } from './renderCliHelp';
@@ -18,6 +19,9 @@ import { renderCliHelp } from './renderCliHelp';
 export interface CliContext extends CliIO {
 	signal: AbortSignal;
 	columns?: number;
+	/** Explicit host snapshot; presentation never reads ambient process state. */
+	term?: CliTerminalInfo;
+	env?: Readonly<Record<string, string | undefined>>;
 	/** Optional output preference supplied by the executing host. */
 	outputDefaults?: CliOutputDefaults;
 }

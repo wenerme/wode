@@ -1,6 +1,27 @@
-# PDF 与 Excel 文档工具
+# Word、PDF 与 Excel 文档工具
 
-这些命令在 Node 原生 CLI 中提供，不需要配置服务；Web CLI 不加载文件系统或 WASM 文档解析器。安装时会自动安装 PDF/Excel 所需的运行依赖。
+这些命令不需要配置服务。PDF 和 Excel 由 Node 原生宿主提供解析器；Word `.docx` 转换本身与平台无关，Web/Shell 宿主提供二进制输入即可使用。安装时会自动安装内置文档工具所需的运行依赖，不会自动安装 LibreOffice。
+
+## Word
+
+```sh
+woctl render report.docx
+woctl render old-report.doc
+woctl render report.docx --format md -o report.md
+woctl render report.docx --format md -o report.md --media-dir images
+woctl render report.docx --format text
+woctl render report.docx --format json
+woctl render - --input docx < report.docx
+woctl render - --input doc < old-report.doc
+```
+
+`.docx` 使用内置 OOXML 转 Markdown 转换器，不需要 Word、Pandoc 或 LibreOffice。支持正文段落、标题层级、常用粗体/斜体/删除线、列表、超链接、表格与常见位图；再通过现有 Markdown 终端渲染器显示 Unicode 表格及支持的内嵌图片。`.docx` 也可从 stdin 自动识别。旧版二进制 `.doc` 的内置原生转换限 macOS/Linux 等 POSIX 宿主，需要可选的本机 LibreOffice（`soffice` 在 PATH 中），先在独立临时目录和配置中转换为 `.docx`；Windows 可先在外部转换，其他宿主可自行提供转换端口。stdin 须显式指定 `--input doc`，避免混淆其他复合文档格式。
+
+`--format md` 输出转换后的 Markdown，`--format text` 输出无样式预览，`--format json|jsonl|yaml` 返回 Markdown、图片引用/大小及转换提示，不输出图片二进制。默认不生成图片文件，`--media-dir` 显式导出内嵌图片并生成相对于 Markdown 文件目录（stdout 时为当前目录）的引用。Native Word 文件输出与媒体导出使用独占创建，不覆盖已有文件；多文件导出不是事务，失败时已创建的文件可能保留。
+
+这是正文内容转换，不是 Word 分页排版、完整样式或无损往返转换。合并单元格、复杂编号、脚注、页眉页脚、批注、嵌入对象及其他不支持的内容可能简化或省略；转换提示写到 stderr。加密文档、宏文档（`.docm`）和超出资源限制的文档不支持。输入及旧格式转换输出各限 16 MiB，单个 XML 条目 8 MiB，选中条目解压累计 64 MiB，嵌入图片累计 16 MiB。
+
+内置 `.docx` 解析不执行文档内容、不跟随外部引用或解压至磁盘。`.doc` 转换的默认超时为 30 秒，使用独立 LibreOffice profile 并禁用宏与自动链接更新，但 LibreOffice 进程仍有当前用户的文件系统及网络权限；只转换可信的旧格式文档，独立 profile 不能替代系统级沙箱。
 
 ## PDF
 
@@ -48,6 +69,6 @@ woctl render workbook.xlsx --sheet Data --limit 20
 woctl render workbook.xlsx --sheet Data --format csv -o rows.csv
 ```
 
-`render` 根据扩展名识别 PDF、XLSX/XLSM/XLTX/XLTM，也可用 `--input pdf|xlsx` 指定类型。PDF 支持页选择与密码，Excel 支持 sheet/range/limit/offset/header。CSV 输出要求选择单张工作表，输出不包含 Markdown 标题。
+`render` 根据扩展名识别 DOC/DOCX、PDF、XLSX/XLSM/XLTX/XLTM，也可用 `--input doc|docx|pdf|xlsx` 指定类型。PDF 支持页选择与密码，Excel 支持 sheet/range/limit/offset/header。CSV 输出要求选择单张工作表，输出不包含 Markdown 标题。
 
 本地文件工具在正常结束、失败和取消时释放已创建的解析器资源；WASM 计算和同步文件操作无法保证在任意指令中途立即终止。

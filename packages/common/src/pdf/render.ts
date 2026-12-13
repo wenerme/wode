@@ -52,15 +52,21 @@ async function loadPdfiumLibrary(): Promise<PdfiumLibraryInstance> {
 		return PDFiumLibrary.init({
 			wasmBinary: wasm.buffer.slice(wasm.byteOffset, wasm.byteOffset + wasm.byteLength) as ArrayBuffer,
 		});
-	})();
+	})().catch((error) => {
+		pdfiumLibraryPromise = undefined;
+		throw error;
+	});
 	return pdfiumLibraryPromise;
 }
-async function loadCanvasKit(): Promise<CanvasKit> {
+export async function loadCanvasKit(): Promise<CanvasKit> {
 	canvasKitPromise ??= (async () => {
 		const CanvasKitInit = (await import('canvaskit-wasm')).default;
 		const wasmPath = resolvePdfAsset('canvaskit-wasm/bin/canvaskit.wasm');
 		return CanvasKitInit({ locateFile: (file) => (file === 'canvaskit.wasm' ? wasmPath : file) });
-	})();
+	})().catch((error) => {
+		canvasKitPromise = undefined;
+		throw error;
+	});
 	return canvasKitPromise;
 }
 async function encodeRgbaToPng({ data, width, height }: PdfiumRenderOptions): Promise<Uint8Array> {
