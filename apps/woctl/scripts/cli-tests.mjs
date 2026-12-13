@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 const cwd = fileURLToPath(new URL('../../../', import.meta.url));
 // Core CLI and offline host fixtures only. Do not pass a Vitest directory filter or any caller-supplied flags.
 const pattern =
-	/^(?:packages\/wener-common\/src\/(?:cli|service\/cli)\/.+|apps\/woctl\/src\/(?:basic-diagnostics|built-cli|catalog(?:\.integration)?|command-visibility|capability-defaults|web-bundle|service-(?:binary-io|table-output|dry-run|catalog-view)|(?:search|fetch|tts)\.integration|commands\/(?:ai|mcp|render|service-extra)|native\/(?:pdf\/pdf|xlsx\/xlsx(?:\.help)?)))\.test\.ts$/u;
+	/^(?:packages\/common\/src\/(?:tui|word)\/.+|packages\/wener-common\/src\/(?:cli|service\/cli)\/.+|apps\/woctl\/src\/(?:basic-diagnostics|built-cli|catalog(?:\.integration)?|command-visibility|capability-defaults|web-bundle|terminal-render|word-render|service-(?:binary-io|table-output|dry-run|catalog-view)|(?:search|fetch|tts)\.integration|commands\/(?:ai|mcp|render|service-extra)|native\/(?:terminal-image|pdf\/pdf|xlsx\/xlsx(?:\.help)?)))\.test\.ts$/u;
 const files = [
 	...new Set(
 		execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
@@ -35,8 +35,19 @@ else {
 		process.exit(2);
 	}
 	process.exitCode =
-		spawnSync(process.execPath, ['node_modules/vitest/vitest.mjs', 'run', '--maxWorkers=1', ...selected], {
-			cwd,
-			stdio: 'inherit',
-		}).status ?? 1;
+		spawnSync(
+			process.execPath,
+			[
+				'node_modules/vitest/vitest.mjs',
+				'run',
+				'--config',
+				'apps/woctl/scripts/cli-vitest.config.ts',
+				'--maxWorkers=1',
+				...selected,
+			],
+			{
+				cwd,
+				stdio: 'inherit',
+			},
+		).status ?? 1;
 }

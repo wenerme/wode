@@ -35,3 +35,11 @@ export { renderCliTable } from './render/renderCliTable';
 export { renderCliHelp } from './renderCliHelp';
 export { renderCliOverview } from './renderCliOverview';
 export { splitCliCommandLine } from './splitCliCommandLine';
+export {
+	detectTerminalCapabilities,
+	supportsTerminalColor,
+	type TerminalCapabilities,
+	type TerminalDetectionOptions,
+	type TerminalImageProtocol,
+	type TerminalMultiplexer,
+} from './terminalCapabilities';

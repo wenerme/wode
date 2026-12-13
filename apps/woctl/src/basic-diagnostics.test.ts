@@ -40,6 +40,50 @@ describe('basic diagnostics', () => {
 		expect(value).not.toHaveProperty('baseUrl');
 		expect(stderr).toEqual([]);
 	});
+	it('reports effective terminal graphics, color and hyperlink capabilities without a probe', async () => {
+		const cli = createWebCli({
+			config: emptyStore(),
+			env: { TERM_PROGRAM: 'ghostty', ZELLIJ: '1', COLORTERM: 'truecolor' },
+			term: { kind: 'tty', stdoutIsTTY: true },
+		});
+		const { io, stdout } = output();
+		await cli.executeLine('info --json', io);
+		expect(JSON.parse(stdout.pop()!).terminal).toMatchObject({
+			color: true,
+			trueColor: true,
+			images: null,
+			hyperlinks: false,
+			multiplexer: 'zellij',
+		});
+	});
+	it('falls back to term.name for terminal.term when env.TERM is unset', async () => {
+		const cli = createWebCli({
+			config: emptyStore(),
+			term: { kind: 'tty', stdoutIsTTY: true, name: 'xterm-kitty' },
+		});
+		const first = output();
+		await cli.executeLine('info --json', first.io);
+		expect(JSON.parse(first.stdout.pop()!).terminal.term).toBe('xterm-kitty');
+		const overridden = output();
+		await cli.executeLine('info --json', { ...overridden.io, env: { TERM: 'xterm-256color' } });
+		expect(JSON.parse(overridden.stdout.pop()!).terminal.term).toBe('xterm-256color');
+	});
+	it('applies the same host color policy to data output', async () => {
+		const config = createMemoryCliConfigStore({ services: [{ name: 'system', type: 'system' }] });
+		const tty = { kind: 'tty' as const, stdoutIsTTY: true };
+		const colored = output();
+		await createWebCli({ config, term: tty, env: { TERM: 'xterm-256color' } }).executeLine(
+			'system echo example --output table',
+			colored.io,
+		);
+		expect(colored.stdout.join('')).toContain('\x1b[');
+		const plain = output();
+		await createWebCli({ config, term: tty, env: { NO_COLOR: '' } }).executeLine(
+			'system echo example --output table',
+			plain.io,
+		);
+		expect(plain.stdout.join('')).not.toContain('\x1b');
+	});
 
 	it('checks enabled, disabled and unsupported services plus invalid defaults without side effects', async () => {
 		const fetch = vi.fn<typeof globalThis.fetch>();

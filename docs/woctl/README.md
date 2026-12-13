@@ -61,7 +61,7 @@ woctl --config ./woctl.yaml search 'TypeScript documentation' --limit 5 --json
 | [飞书](service/feishu.md) | 配置后显示 feishu、IM/联系人、离线 API 目录与通用调用 |
 | [search](service/search.md) | 根 search、DuckDuckGo/Exa、能力注册和默认选择 |
 | [fetch](service/fetch.md) | 根 fetch、正文提取、Jina/Exa/direct 与 typed SDK |
-| [PDF / Excel](documents.md) | PDF 检查、读取、解析、PNG 渲染与 XLSX 读写、整理、导出 |
+| [Word / PDF / Excel](documents.md) | Word 转 Markdown 与终端预览、PDF 检查与渲染、XLSX 读写和导出 |
 | [OpenObserve](service/openobserve.md) | 日志、stream、trace、字段查询、JSON/NDJSON 写入和设置管理 |
 | [Apollo](service/apollo.md) | ConfigService、Portal、Admin、release diff/publish 和 namespace 文档 patch |
 | [Prometheus](service/prometheus.md) | Prometheus/VictoriaMetrics 兼容的 PromQL、range、series、labels 和 metadata 查询 |

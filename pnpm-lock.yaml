@@ -1362,6 +1362,9 @@ importers:
       fs-extra:
         specifier: ^11.4.1
         version: 11.4.1
+      lovely-mermaid:
+        specifier: 0.3.3
+        version: 0.3.3
       lru-cache:
         specifier: ^11.5.4
         version: 11.5.4
@@ -1395,6 +1398,9 @@ importers:
       s3mini:
         specifier: ^1.0.3
         version: 1.0.3
+      saxes:
+        specifier: ^6.0.0
+        version: 6.0.0
       semver:
         specifier: ^7.8.6
         version: 7.8.6
@@ -1413,6 +1419,9 @@ importers:
       ts-pattern:
         specifier: ^5.9.2
         version: 5.9.2
+      wrap-ansi:
+        specifier: ^10.0.2
+        version: 10.0.2
       yaml:
         specifier: ^2.9.1
         version: 2.9.1
@@ -1480,6 +1489,9 @@ importers:
       eventemitter3:
         specifier: ^5.0.4
         version: 5.0.4
+      fflate:
+        specifier: ^0.8.4
+        version: 0.8.4
       hono:
         specifier: ^4.13.23
         version: 4.13.23
@@ -10522,6 +10534,10 @@ packages:
   loose-envify@1.4.0:
     resolution: {integrity: sha512-lyuxPGr/Wfhrlem2CL/UcnUc1zcqKAImBDzukY7Y5F/yQiNdko6+fRLevlw1HgMySw7f611UIY408EtxRSoK3Q==}
     hasBin: true
+
+  lovely-mermaid@0.3.3:
+    resolution: {integrity: sha512-EMLJS934qwt2MLO/a5o+T/89HGbuXZPwmCpHIhHO+DVrm+y5tHlEHgpZzlC2o4yW/rFPHRFO9xSMafzqH4wH5A==}
+    engines: {node: '>=18'}
 
   lower-case@2.0.2:
     resolution: {integrity: sha512-7fm3l3NAF9WfN6W3JOmf5drwpVqX78JtoGJ3A6W0a6ZnldM41w2fV5D490psKFTpMds8TJse/eHLFFsNHHjHgg==}
@@ -21744,6 +21760,8 @@ snapshots:
   loose-envify@1.4.0:
     dependencies:
       js-tokens: 4.0.0
+
+  lovely-mermaid@0.3.3: {}
 
   lower-case@2.0.2:
     dependencies:

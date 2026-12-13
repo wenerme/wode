@@ -31,6 +31,7 @@ function setup() {
 		signal: new AbortController().signal,
 		stdout,
 		stdoutStream,
+		term: { stdoutIsTTY: false },
 		host: { getEnv, writeText, term: { stdoutIsTTY: false } },
 	} as unknown as CliExecution;
 	const cli = new Cli<CliExecution>('woctl');
@@ -161,7 +162,7 @@ describe('native pdf command', () => {
 	});
 	it('requires an explicit PNG output on a terminal', async () => {
 		const app = setup();
-		app.context.host.term = { stdoutIsTTY: true };
+		app.context.term = { stdoutIsTTY: true };
 		await expect(app.run(['render', '/missing/example.pdf'])).rejects.toThrow('--output');
 		expect(app.getEnv).not.toHaveBeenCalled();
 	});

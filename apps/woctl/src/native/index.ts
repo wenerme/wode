@@ -2,24 +2,22 @@ import { createReadStream } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, resolve } from 'node:path';
+import { getTelegramMtprotoIdentity, loginTelegramMtproto } from '@wener/client/telegram/mtproto';
+import { createNodeEdgeTtsSocketFactory } from '@wener/client/tts/node';
 import { CliUsageError } from '@wener/common/cli';
 import { getAgentCliOutputDefaults } from '@wener/common/cli/getAgentCliOutputDefaults';
-import { DEFAULT_CONFIG_DIRECTORY, DEFAULT_CONFIG_FILENAME, ENV, LEGACY_ENV } from '../const';
-import type { CliHost } from '../createCli';
-import { createFileConfigStore } from './config';
-import { createNativeFeishuAuthStore } from './feishu-auth-store';
-import { createNativeFeishuAuthorization } from './feishu-authorization';
-import { createNativeFeishuArchive } from './feishu-archive';
-import { createNativeFeishuEventSourceFactory } from './feishu-event';
+import { createNodeFileSystem } from '@wener/common/fs/server';
 import { createFeishuHostExtension } from '../commands/feishu-host';
 import { createTelegramMtprotoCommand } from '../commands/telegram-mtproto';
-import { connectMcpServer } from './mcp';
-import { createNativeSqlDriver } from './sql';
-import { loadNativeEnv } from './env';
-import { createPdfCommand } from './pdf';
-import { createXlsxCommand } from './xlsx';
-import { createNativeXlsx } from './xlsx/workbook';
+import { DEFAULT_CONFIG_DIRECTORY, DEFAULT_CONFIG_FILENAME, ENV, LEGACY_ENV } from '../const';
+import type { CliHost } from '../createCli';
 import { openNativeByteSource } from './byte-source';
+import { createFileConfigStore } from './config';
+import { loadNativeEnv } from './env';
+import { createNativeFeishuArchive } from './feishu-archive';
+import { createNativeFeishuAuthStore } from './feishu-auth-store';
+import { createNativeFeishuAuthorization } from './feishu-authorization';
+import { createNativeFeishuEventSourceFactory } from './feishu-event';
 import { listNativeFiles } from './file-list';
 import {
 	createNativePaths,
@@ -28,13 +26,16 @@ import {
 	renameNativeFile,
 	writeNativeFile,
 } from './file-output';
-import { renderNativeDocument } from './render-document';
+import { connectMcpServer } from './mcp';
+import { createPdfCommand } from './pdf';
 import { createNativeRedisDriver } from './redis';
-import { createNodeEdgeTtsSocketFactory } from '@wener/client/tts/node';
-import { createNodeFileSystem } from '@wener/common/fs/server';
-import { getTelegramMtprotoIdentity, loginTelegramMtproto } from '@wener/client/telegram/mtproto';
+import { renderNativeDocument } from './render-document';
 import { createNativeSecretService } from './secrets';
+import { createNativeSqlDriver } from './sql';
 import { createTelegramMtprotoTerminal } from './telegram-mtproto-terminal';
+import { convertTerminalImageToPng, loadNativeMarkdownImage } from './terminal-image';
+import { createXlsxCommand } from './xlsx';
+import { createNativeXlsx } from './xlsx/workbook';
 
 export { createFileConfigStore } from './config';
 
@@ -62,7 +63,10 @@ export function getNativeCommandOptions(argv: readonly string[]): { argv: string
 }
 
 /** Bounded `@file` or `-` (stdin) read shared by text and binary input. */
-async function readNativeInput(value: string, { signal, maxBytes }: { signal: AbortSignal; maxBytes: number }): Promise<Buffer> {
+async function readNativeInput(
+	value: string,
+	{ signal, maxBytes }: { signal: AbortSignal; maxBytes: number },
+): Promise<Buffer> {
 	const stream = value === '-' ? process.stdin : createReadStream(resolve(value.slice(1)), { signal });
 	const chunks: Buffer[] = [];
 	let size = 0;
@@ -100,16 +104,43 @@ export function createNativeHost(options: { config: string }): CliHost {
 				eventSource: createNativeFeishuEventSourceFactory({ config, getEnv }),
 			}),
 		],
-		commands: [createPdfCommand(), createXlsxCommand(), createTelegramMtprotoCommand(secrets ? {
-			secrets, client: { login: loginTelegramMtproto, whoami: getTelegramMtprotoIdentity }, terminal: createTelegramMtprotoTerminal(),
-		} : undefined)],
+		commands: [
+			createPdfCommand(),
+			createXlsxCommand(),
+			createTelegramMtprotoCommand(
+				secrets
+					? {
+							secrets,
+							client: { login: loginTelegramMtproto, whoami: getTelegramMtprotoIdentity },
+							terminal: createTelegramMtprotoTerminal(),
+						}
+					: undefined,
+			),
+		],
 		renderDocument: renderNativeDocument,
+		...(process.platform === 'win32'
+			? {}
+			: {
+					convertLegacyWordToDocx: async (data, options) => {
+						const { convertLegacyWordToDocx } = await import('common/word/node');
+						return convertLegacyWordToDocx(data, options);
+					},
+				}),
+		loadMarkdownImage: (href, options) => loadNativeMarkdownImage(href, { ...options, cwd }),
+		convertTerminalImageToPng,
 		sqlDriver: createNativeSqlDriver,
 		redisDriver: createNativeRedisDriver,
 		edgeTtsSocketFactory: createNodeEdgeTtsSocketFactory(),
 		// Relative fs roots resolve against the working directory; the node fs confines access to that root.
 		createLocalFileSystem: ({ root }) => createNodeFileSystem({ root: resolve(cwd, root) }),
-		info: { runtime: 'node', node: process.version, platform: process.platform, arch: process.arch, cwd, configPath: options.config },
+		info: {
+			runtime: 'node',
+			node: process.version,
+			platform: process.platform,
+			arch: process.arch,
+			cwd,
+			configPath: options.config,
+		},
 		getEnv,
 		outputDefaults: getAgentCliOutputDefaults(),
 		env: {
@@ -120,6 +151,20 @@ export function createNativeHost(options: { config: string }): CliHost {
 			NO_COLOR: process.env.NO_COLOR,
 			FORCE_COLOR: process.env.FORCE_COLOR,
 			COLORTERM: process.env.COLORTERM,
+			KITTY_WINDOW_ID: process.env.KITTY_WINDOW_ID,
+			GHOSTTY_RESOURCES_DIR: process.env.GHOSTTY_RESOURCES_DIR,
+			WEZTERM_PANE: process.env.WEZTERM_PANE,
+			ITERM_SESSION_ID: process.env.ITERM_SESSION_ID,
+			LC_TERMINAL: process.env.LC_TERMINAL,
+			WT_SESSION: process.env.WT_SESSION,
+			VTE_VERSION: process.env.VTE_VERSION,
+			TMUX: process.env.TMUX,
+			STY: process.env.STY,
+			ZELLIJ: process.env.ZELLIJ,
+			ZELLIJ_SESSION_NAME: process.env.ZELLIJ_SESSION_NAME,
+			ZELLIJ_PANE_ID: process.env.ZELLIJ_PANE_ID,
+			COLUMNS: process.env.COLUMNS,
+			LINES: process.env.LINES,
 		},
 		term: {
 			kind: process.stdout.isTTY ? 'tty' : 'virtual',
@@ -127,6 +172,7 @@ export function createNativeHost(options: { config: string }): CliHost {
 			stdoutIsTTY: process.stdout.isTTY ?? false,
 			columns: process.stdout.columns,
 			rows: process.stdout.rows,
+			colorDepth: process.stdout.getColorDepth?.(),
 		},
 		async writeText(path, content, { signal }) {
 			signal.throwIfAborted();
