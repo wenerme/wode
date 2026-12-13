@@ -8,7 +8,7 @@ function packagePath(packageName: string) {
 	return dirname(fileURLToPath(import.meta.resolve(`${packageName}/package.json`)));
 }
 
-const config: StorybookConfig = {
+const config = {
 	stories: ['../src/**/*.stories.@(ts|tsx|mdx)'],
 	addons: [
 		packagePath('@storybook/addon-a11y'),
@@ -40,6 +40,6 @@ const config: StorybookConfig = {
 			},
 		});
 	},
-};
+} satisfies StorybookConfig & { features: { experimentalReview: boolean } };
 
 export default config;
