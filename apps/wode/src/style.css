@@ -1,0 +1,39 @@
+:root {
+	color-scheme: light dark;
+	font:
+		100% / 1.6 system-ui,
+		sans-serif;
+	background: Canvas;
+	color: CanvasText;
+}
+
+body {
+	margin: 0;
+}
+
+main {
+	width: min(100% - 2rem, 52rem);
+	margin-inline: auto;
+	padding-block: clamp(3rem, 10vw, 7rem);
+}
+
+header {
+	padding-bottom: 2rem;
+	border-bottom: 1px solid color-mix(in oklab, CanvasText 25%, Canvas);
+}
+
+h1 {
+	margin-block: 0 0.5rem;
+	font-size: clamp(2.5rem, 8vw, 6rem);
+	font-weight: 650;
+	letter-spacing: -0.05em;
+	line-height: 1;
+}
+
+p {
+	max-width: 46ch;
+}
+
+li + li {
+	margin-block-start: 0.55rem;
+}
