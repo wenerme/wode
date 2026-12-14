@@ -24,6 +24,20 @@ describe('OpenAI Managed Agents Beta wire', () => {
 			for (const limit of [-1, 0, 1.5]) expect(schema.safeParse({ limit }).success).toBe(false);
 		}
 	});
+	it('preserves session expiration policies, explicit null, and omission', () => {
+		const create = { environment: { type: 'none' } };
+		const expiration = { anchor: 'last_active_at', minutes: 30, providerField: { keep: null } };
+		for (const fields of [{ expires_after: expiration }, { expires_after: null }, {}]) {
+			expect(wire.OpenAIAgentSessionCreateRequestSchema.parse({ ...create, ...fields })).toStrictEqual({
+				...create,
+				...fields,
+			});
+			expect(wire.OpenAIAgentSessionUpdateRequestSchema.parse(fields)).toStrictEqual(fields);
+		}
+		expect(wire.OpenAIAgentSessionUpdateRequestSchema.safeParse({ expires_after: { minutes: 30 } }).success).toBe(
+			false,
+		);
+	});
 	it('preserves session snapshots inside SSE frames and enforces resource fields', () => {
 		const agent = {
 			id: 'a',
@@ -57,6 +71,21 @@ describe('OpenAI Managed Agents Beta wire', () => {
 		};
 		const frame = { type: 'agent.session.created', event_id: 'e', session };
 		expect(wire.OpenAIAgentSessionEventSchema.parse(frame)).toEqual(frame);
+		const expired = {
+			...frame,
+			type: 'agent.session.expired',
+			session: { ...session, expires_after: { anchor: 'last_active_at', minutes: 30 }, providerField: true },
+		};
+		expect(wire.OpenAIAgentSessionKnownEventSchema.parse(expired)).toStrictEqual(expired);
+		const futureAnchor = {
+			...expired,
+			session: { ...expired.session, expires_after: { anchor: 'provider_timestamp', minutes: 30 } },
+		};
+		expect(wire.OpenAIAgentSessionEventSchema.parse(futureAnchor)).toStrictEqual(futureAnchor);
+		expect(wire.OpenAIAgentSessionSchema.parse({ ...session, expires_after: null })).toStrictEqual({
+			...session,
+			expires_after: null,
+		});
 		expect(wire.OpenAIAgentSessionSchema.safeParse({ ...session, spend_control: undefined }).success).toBe(false);
 		expect(wire.OpenAIAgentSessionSchema.safeParse({ ...session, prompt_cache_options: {} }).success).toBe(false);
 	});
@@ -126,6 +155,7 @@ describe('OpenAI Managed Agents Beta wire', () => {
 		expect(wire.OpenAIAgentSessionEventSchema.safeParse({ ...input, event_id: 'e' }).success).toBe(false);
 	});
 	it.each([
+		'agent.session.expired',
 		'agent.session.requires_action',
 		'agent.session.turn.in_progress',
 		'agent.session.turn.cancelled',

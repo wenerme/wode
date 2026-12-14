@@ -34,6 +34,27 @@ export const GeminiPartSchema = z.looseObject({
 	codeExecutionResult: z.looseObject({ outcome: z.string(), output: z.string().optional() }).optional(),
 	thought: z.boolean().optional().describe('Reasoning content'),
 	thoughtSignature: z.string().optional().describe('Reasoning signature'),
+	audioMetadata: z
+		.looseObject({ startOffset: z.string().optional(), endOffset: z.string().optional() })
+		.optional()
+		.describe('Audio clip boundaries'),
+	documentMetadata: z
+		.looseObject({
+			startPage: z.number().multipleOf(1).optional(),
+			endPage: z.number().multipleOf(1).optional(),
+			contentLayers: z.array(z.string()).optional(),
+		})
+		.optional()
+		.describe('Document page range and content layers'),
+	imageMetadata: z.looseObject({ referenceType: z.string().optional() }).optional().describe('How the image is used'),
+	spreadsheetMetadata: z
+		.looseObject({
+			sheetIndex: z.number().multipleOf(1).optional(),
+			visibleCells: z.string().optional(),
+			contentLayers: z.array(z.string()).optional(),
+		})
+		.optional()
+		.describe('Spreadsheet sheet, cell range, and content layers'),
 	videoMetadata: z
 		.looseObject({
 			startOffset: z.string().optional(),

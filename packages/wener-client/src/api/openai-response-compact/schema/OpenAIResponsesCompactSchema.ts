@@ -4,6 +4,8 @@ import {
 	OpenAIResponseImageRequestOptionsSchema,
 	OpenAIResponseInputItemSchema,
 	OpenAIResponseItemSchema,
+	OpenAIResponseReasoningOptionsSchema,
+	OpenAIResponseToolSchema,
 	OpenAIResponseUsageSchema,
 } from '../../openai-responses/schema';
 
@@ -20,6 +22,8 @@ export const OpenAIResponsesCompactRequestSchema = z.looseObject({
 		.nullish()
 		.describe('Requested compaction prompt caching options'),
 	image: OpenAIResponseImageRequestOptionsSchema.optional().describe('Request-level image options'),
+	reasoning: OpenAIResponseReasoningOptionsSchema.nullish().describe('Reasoning settings'),
+	tools: z.array(OpenAIResponseToolSchema).nullish().describe('Available tools'),
 	service_tier: z.string().nullish().describe('Service tier'),
 });
 

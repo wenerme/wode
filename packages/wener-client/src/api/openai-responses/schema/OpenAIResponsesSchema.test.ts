@@ -1,15 +1,114 @@
 import { describe, expect, test } from 'vitest';
 import {
+	OpenAIResponseInputAudioContentPartSchema,
+	OpenAIResponseInputVideoReferenceSchema,
 	OpenAIResponseKnownStreamEventSchema,
+	OpenAIResponseReasoningDeadlineItemSchema,
 	OpenAIResponsesInputTokensRequestSchema,
 	OpenAIResponsesInputTokensResponseSchema,
 	OpenAIResponsesRequestSchema,
 	OpenAIResponsesResponseSchema,
 	OpenAIResponsesStreamEventSchema,
 	OpenAIResponseUsageSchema,
-} from './OpenAIResponsesSchema';
+	OpenAIResponseVideoMetadataCallOutputInputItemSchema,
+	OpenAIResponseVideoReadCallInputItemSchema,
+	OpenAIResponseVideoReadCallOutputInputItemSchema,
+	OpenAIResponseVideoReadCallOutputItemSchema,
+} from './index';
 
 describe('OpenAI Responses schemas', () => {
+	test('preserves media references in the native HTTP request and returned history', () => {
+		const audioFile = {
+			type: 'input_audio',
+			file_id: 'audio-1',
+			format: { type: 'audio/pcm', sample_rate: 24000, extra: true },
+			prompt_cache_breakpoint: null,
+		};
+		const audioUrl = { type: 'input_audio', audio_url: 'https://example.test/audio.wav' };
+		const localVideo = { type: 'input_video_reference', execution: 'client', video_id: 'video-1' };
+		const hostedVideo = { type: 'input_video_reference', execution: 'server', file_id: 'file-1', extra: [null] };
+		const request = {
+			input: [{ role: 'user', content: [audioFile, audioUrl, localVideo, hostedVideo] }],
+			tools: [{ type: 'video_read', execution: 'client' }],
+		};
+		expect(OpenAIResponsesRequestSchema.parse(request)).toStrictEqual(request);
+		expect(OpenAIResponseInputAudioContentPartSchema.parse(audioFile)).toStrictEqual(audioFile);
+		expect(OpenAIResponseInputAudioContentPartSchema.parse(audioUrl)).toStrictEqual(audioUrl);
+		expect(
+			OpenAIResponseInputAudioContentPartSchema.safeParse({ ...audioFile, audio_url: audioUrl.audio_url }).success,
+		).toBe(false);
+		expect(OpenAIResponseInputVideoReferenceSchema.parse(hostedVideo)).toStrictEqual(hostedVideo);
+		expect(OpenAIResponseInputVideoReferenceSchema.safeParse({ ...localVideo, execution: 'server' }).success).toBe(
+			false,
+		);
+		const output = [{ type: 'message', role: 'user', content: [{ type: 'input_audio' }, hostedVideo] }];
+		const response = { id: 'r', model: 'm', object: 'response', created_at: 1, output };
+		expect(OpenAIResponsesResponseSchema.parse(response)).toStrictEqual(response);
+	});
+
+	test('distinguishes completed video inputs from partial or URL-free returned items', () => {
+		const call = {
+			id: 'item-1',
+			call_id: 'call-1',
+			type: 'video_read_call',
+			status: 'completed',
+			execution: 'client',
+			modalities: ['frames'],
+			start_seconds: 0,
+			end_seconds: 1.5,
+			frames: { fps: 1, crop: null },
+		};
+		const metadata = {
+			type: 'video_metadata_call_output',
+			call_id: 'meta-1',
+			id: null,
+			output: { duration_seconds: 1.5, has_audio: false, height: 320, width: 240, source_fps: 24 },
+		};
+		const result = {
+			call_id: call.call_id,
+			type: 'video_read_call_output',
+			status: 'completed',
+			execution: 'client',
+			id: null,
+			output: { audio: null, frames: [{ timestamp_seconds: 0, image_url: 'https://example.test/frame.png' }] },
+		};
+		const request = { input: [metadata, call, result] };
+		expect(OpenAIResponsesRequestSchema.parse(request)).toStrictEqual(request);
+		expect(OpenAIResponseVideoMetadataCallOutputInputItemSchema.parse(metadata)).toStrictEqual(metadata);
+		expect(OpenAIResponseVideoReadCallInputItemSchema.parse(call)).toStrictEqual(call);
+		expect(OpenAIResponseVideoReadCallOutputInputItemSchema.parse(result)).toStrictEqual(result);
+		const output = { ...result, id: 'item-2', output: { frames: [{ timestamp_seconds: 0, providerField: null }] } };
+		expect(OpenAIResponseVideoReadCallOutputItemSchema.parse(output)).toStrictEqual(output);
+		expect(OpenAIResponseVideoReadCallOutputInputItemSchema.safeParse(output).success).toBe(false);
+		const event = { type: 'response.output_item.done', sequence_number: 2, output_index: 0, item: output };
+		expect(OpenAIResponseKnownStreamEventSchema.parse(event)).toStrictEqual(event);
+	});
+
+	test('preserves explicit persistent reasoning settings and clock history items', () => {
+		const reasoning = { effort: null, experimental: { persistent: { deadline: '24h', providerOption: false } } };
+		const request = { reasoning, tools: [{ type: 'clock' }] };
+		expect(OpenAIResponsesRequestSchema.parse(request)).toStrictEqual(request);
+		const deadline = {
+			type: 'reasoning_deadline',
+			id: 'deadline-1',
+			reason: 'activated',
+			deadline: '2026-12-15T08:00:00Z',
+		};
+		const output = [
+			deadline,
+			{ type: 'current_time_reminder', id: 'time-1', current_time: '2026-12-14T08:00:00Z' },
+			{ type: 'clock_call', id: 'clock-1', call_id: 'call-1' },
+			{ type: 'clock_call_output', id: 'clock-2', call_id: 'call-1', output: '2026-12-14T08:00:00Z' },
+		];
+		const response = { id: 'r', model: 'm', object: 'response', created_at: 1, reasoning, output };
+		expect(OpenAIResponseReasoningDeadlineItemSchema.parse(deadline)).toStrictEqual(deadline);
+		expect(OpenAIResponsesResponseSchema.parse(response)).toStrictEqual(response);
+		const futureOptions = { ...response, reasoning: { experimental: { persistent: { deadline: '48h' } } } };
+		expect(OpenAIResponsesResponseSchema.parse(futureOptions)).toStrictEqual(futureOptions);
+		expect(OpenAIResponsesRequestSchema.parse({ input: output })).toStrictEqual({ input: output });
+		expect(OpenAIResponsesRequestSchema.parse({})).toStrictEqual({});
+	});
+
 	test('separates requested cache and image options from the effective options in JSON and SSE', () => {
 		const bare = { prompt_cache_options: {}, image: {} };
 		expect(OpenAIResponsesRequestSchema.parse(bare)).toStrictEqual(bare);

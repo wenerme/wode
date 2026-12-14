@@ -1,4 +1,18 @@
 import { z } from 'zod';
+import {
+	OpenAIResponseInputAudioContentPartSchema,
+	OpenAIResponseInputVideoReferenceSchema,
+	OpenAIResponseReturnedInputAudioContentPartSchema,
+	OpenAIResponseVideoMetadataCallInputItemSchema,
+	OpenAIResponseVideoMetadataCallItemSchema,
+	OpenAIResponseVideoMetadataCallOutputInputItemSchema,
+	OpenAIResponseVideoMetadataCallOutputItemSchema,
+	OpenAIResponseVideoReadCallInputItemSchema,
+	OpenAIResponseVideoReadCallItemSchema,
+	OpenAIResponseVideoReadCallOutputInputItemSchema,
+	OpenAIResponseVideoReadCallOutputItemSchema,
+	OpenAIResponseVideoReadToolSchema,
+} from './OpenAIResponsesMediaSchema';
 
 export const OpenAIResponseTextContentPartSchema = z.looseObject({
 	type: z.enum(['input_text', 'output_text', 'text']),
@@ -29,6 +43,9 @@ export const OpenAIResponseContentPartSchema = z.union([
 	OpenAIResponseTextContentPartSchema,
 	OpenAIResponseImageContentPartSchema,
 	OpenAIResponseRefusalContentPartSchema,
+	OpenAIResponseInputAudioContentPartSchema,
+	OpenAIResponseReturnedInputAudioContentPartSchema,
+	OpenAIResponseInputVideoReferenceSchema,
 	OpenAIResponseUnknownContentPartSchema,
 ]);
 
@@ -87,12 +104,15 @@ export const OpenAIResponseCodeInterpreterToolSchema = z.looseObject({
 });
 
 const OpenAIResponseExtensionToolSchema = z.looseObject({ type: z.string() });
+export const OpenAIResponseClockToolSchema = z.looseObject({ type: z.literal('clock') });
 
 export const OpenAIResponseToolSchema = z.union([
 	OpenAIResponseFunctionToolSchema,
 	OpenAIResponseCustomToolSchema,
 	OpenAIResponseFileSearchToolSchema,
 	OpenAIResponseCodeInterpreterToolSchema,
+	OpenAIResponseClockToolSchema,
+	OpenAIResponseVideoReadToolSchema,
 	OpenAIResponseExtensionToolSchema,
 ]);
 
@@ -143,6 +163,37 @@ export const OpenAIResponseInputItemReferenceSchema = z.looseObject({
 	id: z.string().describe('Reused input item identifier'),
 });
 
+export const OpenAIResponseClockCallItemSchema = z.looseObject({
+	type: z.literal('clock_call'),
+	id: z.string(),
+	call_id: z.string(),
+});
+
+export const OpenAIResponseClockCallOutputItemSchema = OpenAIResponseClockCallItemSchema.extend({
+	type: z.literal('clock_call_output'),
+	output: z.string(),
+});
+
+export const OpenAIResponseCurrentTimeReminderItemSchema = z.looseObject({
+	type: z.literal('current_time_reminder'),
+	id: z.string(),
+	current_time: z.string(),
+});
+
+export const OpenAIResponseReasoningDeadlineItemSchema = z.looseObject({
+	type: z.literal('reasoning_deadline'),
+	id: z.string(),
+	deadline: z.string(),
+	reason: z.enum(['activated', 'turn_start', 'updated']),
+});
+
+const ClockAndReasoningItems = [
+	OpenAIResponseClockCallItemSchema,
+	OpenAIResponseClockCallOutputItemSchema,
+	OpenAIResponseCurrentTimeReminderItemSchema,
+	OpenAIResponseReasoningDeadlineItemSchema,
+] as const;
+
 const OpenAIResponseInputUnknownItemSchema = OpenAIResponseUnknownItemSchema;
 
 export const OpenAIResponseItemSchema = z.union([
@@ -151,6 +202,11 @@ export const OpenAIResponseItemSchema = z.union([
 	OpenAIResponseFunctionCallOutputResourceSchema,
 	OpenAIResponseReasoningItemSchema,
 	OpenAIResponseCompactionItemSchema,
+	OpenAIResponseVideoMetadataCallItemSchema,
+	OpenAIResponseVideoMetadataCallOutputItemSchema,
+	OpenAIResponseVideoReadCallItemSchema,
+	OpenAIResponseVideoReadCallOutputItemSchema,
+	...ClockAndReasoningItems,
 	OpenAIResponseUnknownItemSchema,
 ]);
 
@@ -162,6 +218,11 @@ export const OpenAIResponseInputItemSchema = z.union([
 	OpenAIResponseReasoningItemSchema,
 	OpenAIResponseInputCompactionItemSchema,
 	OpenAIResponseInputItemReferenceSchema,
+	OpenAIResponseVideoMetadataCallInputItemSchema,
+	OpenAIResponseVideoMetadataCallOutputInputItemSchema,
+	OpenAIResponseVideoReadCallInputItemSchema,
+	OpenAIResponseVideoReadCallOutputInputItemSchema,
+	...ClockAndReasoningItems,
 	OpenAIResponseInputUnknownItemSchema,
 ]);
 
@@ -185,6 +246,17 @@ export const OpenAIResponseImageRequestOptionsSchema = z.looseObject({
 
 export const OpenAIResponseImageOptionsSchema = z.looseObject({
 	context_compression: z.enum(['enabled', 'disabled']),
+});
+
+export const OpenAIResponseReasoningOptionsSchema = z.looseObject({
+	effort: z.string().nullish(),
+	summary: z.string().nullish(),
+	experimental: z
+		.looseObject({
+			persistent: z.looseObject({ deadline: z.string().describe('Reasoning time limit, such as 24h') }).optional(),
+		})
+		.optional()
+		.describe('Experimental reasoning options'),
 });
 
 export const OpenAIResponsesRequestSchema = z.looseObject({
@@ -214,10 +286,7 @@ export const OpenAIResponsesRequestSchema = z.looseObject({
 	max_output_tokens: z.number().multipleOf(1).nullish().describe('Maximum output tokens'),
 	temperature: z.number().finite().nullish().describe('Sampling temperature'),
 	top_p: z.number().finite().nullish().describe('Nucleus sampling threshold'),
-	reasoning: z
-		.looseObject({ effort: z.string().nullish(), summary: z.string().nullish() })
-		.nullish()
-		.describe('Reasoning settings'),
+	reasoning: OpenAIResponseReasoningOptionsSchema.nullish().describe('Reasoning settings'),
 	text: z
 		.looseObject({ format: z.unknown().optional(), verbosity: z.string().nullish() })
 		.nullish()
@@ -234,7 +303,7 @@ export const OpenAIResponsesInputTokensRequestSchema = z.looseObject({
 	tools: z.array(OpenAIResponseToolSchema).nullish(),
 	tool_choice: OpenAIResponseToolChoiceSchema.nullish(),
 	parallel_tool_calls: z.boolean().nullish(),
-	reasoning: z.looseObject({ effort: z.string().nullish(), summary: z.string().nullish() }).nullish(),
+	reasoning: OpenAIResponseReasoningOptionsSchema.nullish(),
 	text: z.looseObject({ format: z.unknown().optional(), verbosity: z.string().nullish() }).nullish(),
 });
 export type OpenAIResponsesInputTokensRequest = z.infer<typeof OpenAIResponsesInputTokensRequestSchema>;
@@ -273,6 +342,7 @@ export const OpenAIResponsesResponseSchema = z.looseObject({
 		.optional()
 		.describe('Effective prompt caching options'),
 	image: OpenAIResponseImageOptionsSchema.optional().describe('Effective image options'),
+	reasoning: OpenAIResponseReasoningOptionsSchema.nullish().describe('Effective reasoning settings'),
 	usage: OpenAIResponseUsageSchema.nullable().optional().describe('Token usage'),
 	error: OpenAIResponseErrorSchema.nullable().optional().describe('Request error'),
 	incomplete_details: z.looseObject({}).nullable().optional().describe('Incomplete response reason'),
