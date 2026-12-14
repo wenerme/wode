@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useId, useState } from 'react';
-import { expect, screen } from 'storybook/test';
+import { expect, screen, waitFor } from 'storybook/test';
 import { Select, SelectTrigger } from './index';
 
 const options = [
@@ -31,7 +31,7 @@ const meta = {
 						<Select.Value />
 					</Select.Trigger>
 					<Select.Content>
-						<Select.List>
+						<Select.List aria-labelledby={`${id}-label`}>
 							{options.map((option) => (
 								<Select.Item key={option.value} value={option.value} disabled={option.value === 'popular'}>
 									<Select.ItemText>{option.label}</Select.ItemText>
@@ -60,5 +60,6 @@ export const ChooseOption: Story = {
 		await expect(trigger).toHaveTextContent('标题顺序');
 		await expect(canvas.getByLabelText('当前排序')).toHaveTextContent('标题顺序');
 		await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+		await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
 	},
 };
