@@ -48,7 +48,9 @@ jobs:
         run: just ci::check
 
       - name: Install Storybook browser
-        run: pnpm -C packages/ui exec playwright install --with-deps chromium
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft*.list /etc/apt/sources.list.d/microsoft*.sources
+          pnpm -C packages/ui exec playwright install --with-deps chromium
 
       - name: Test UI package
         run: pnpm -C packages/ui test
@@ -83,6 +85,7 @@ jobs:
           pnpm -C apps/storybook build
       - name: Smoke test static output
         run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft*.list /etc/apt/sources.list.d/microsoft*.sources
           pnpm -C apps/storybook exec playwright install --with-deps chromium --only-shell
           pnpm -C apps/storybook smoke
 
