@@ -64,6 +64,22 @@ describe('Gemini GenerateContent schemas', () => {
 		expect(response).toMatchObject({ usageMetadata: { totalTokenCount: 13 }, modelVersion: 'gemini-private' });
 	});
 
+	test('keeps continuation tokens and top-level request options in their wire positions', () => {
+		const token = 'YQ==';
+		const response = { candidates: [{ finishReason: 'CONTINUATION', continuationToken: token, providerField: null }] };
+		expect(GeminiGenerateContentResponseSchema.parse(response)).toStrictEqual(response);
+		const request = {
+			contents: [{ parts: [{ text: 'Continue' }] }],
+			continuationToken: token,
+			cacheControl: { mode: 'OFF', providerCacheOption: true },
+			store: false,
+			labels: { suite: 'offline' },
+			serviceTier: 'flex',
+		};
+		expect(GeminiGenerateContentRequestSchema.parse(request)).toStrictEqual(request);
+		expect(GeminiGenerateContentRequestSchema.safeParse({ ...request, continuationToken: true }).success).toBe(false);
+	});
+
 	test('保留扩展字段、未知结束原因及零和负数整数', () => {
 		const request = {
 			contents: [{ role: 'provider-role', parts: [{ text: 'hi', providerPart: { keep: true } }] }],

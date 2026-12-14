@@ -13,6 +13,7 @@ allowBuilds:
   bufferutil: false
   canvas: true
   esbuild: true
+  koffi: false
   msw: false
   node-liblzma: false
   protobufjs: false
@@ -21,10 +22,10 @@ allowBuilds:
   utf-8-validate: false
   workerd: false
 catalog:
-  '@vitest/browser': ^5.0.1
-  '@vitest/browser-playwright': ^5.1.0
-  vite: ^8.3.0
-  vitest: ^5.0.1
+  '@vitest/browser': ^5.1.2
+  '@vitest/browser-playwright': ^5.1.2
+  vite: ^8.4.1
+  vitest: ^5.1.2
 dedupeDirectDeps: true
 
 ignoredOptionalDependencies:

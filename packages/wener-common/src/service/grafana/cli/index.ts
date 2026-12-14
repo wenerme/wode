@@ -217,6 +217,7 @@ export const GrafanaCliDefinition: ServiceCliDefinition<IGrafanaService> = {
 			name: 'update', group: 'dashboard', argument: 'file', description: 'Create or update a dashboard from a JSON file; requires --yes unless --dry-run is set',
 			mutating: true,
 			supportsDryRun: true,
+			dryRunTools: ['updateDashboard'],
 			options: [
 				{ name: 'folder-uid', description: 'Destination folder uid' },
 				{ name: 'message', description: 'Save message' },
@@ -279,6 +280,7 @@ export const GrafanaCliDefinition: ServiceCliDefinition<IGrafanaService> = {
 				'Patch a single panel by DASHBOARD_UID/PANEL_ID; exactly one of --set, --set-string, --set-json, --merge or --from is required, as is --yes unless --dry-run is set',
 			mutating: true,
 			supportsDryRun: true,
+			dryRunTools: ['patchPanel'],
 			options: [
 				{ name: 'set', description: 'path=value assignment on the panel JSON; JSON when parseable, otherwise a raw string; repeatable', repeatable: true },
 				{ name: 'set-string', description: 'path=value assignment on the panel JSON; the value is always a raw string, including an empty one; repeatable', repeatable: true },

@@ -1,10 +1,11 @@
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import {
-	type EmbeddingOutput,
+	type IModelAdminService,
 	type IModelRegistry,
 	type IModelService,
-	type ImageGenerationOutput,
 	MessageGenerationModelService,
+	type ModelEmbedResult,
+	type ModelImageResult,
 	ModelRegistry,
 	ModelService,
 } from './index';
@@ -15,9 +16,17 @@ function embeddingService() {
 
 describe('public model registry', () => {
 	it('registers independent services and resolves by id, alias, provider and capability', () => {
-		const registry: IModelRegistry = new ModelRegistry();
+		const admin: IModelAdminService = new ModelRegistry();
+		const registry: IModelRegistry = admin;
+		expectTypeOf<IModelRegistry>().not.toHaveProperty('register');
 		const service = embeddingService();
-		registry.register({ provider: 'example', id: 'embed/v1', alias: 'fast', capabilities: ['embedding'], service });
+		const handle = admin.register({
+			provider: 'example',
+			id: 'embed/v1',
+			alias: 'fast',
+			capabilities: ['embedding'],
+			service,
+		});
 		for (const model of ['embed/v1', 'fast', 'example/fast', 'example/embed/v1']) {
 			expect(registry.require({ model, capability: 'embedding' }).service).toBe(service);
 		}
@@ -25,6 +34,8 @@ describe('public model registry', () => {
 		expect(registry.resolve({ provider: 'other' })).toBeUndefined();
 		expect(registry.resolve({ model: 'fast', capability: 'message-generation' })).toBeUndefined();
 		expect(() => registry.require('missing')).toThrow('No enabled model');
+		handle.dispose();
+		expect(registry.list()).toEqual([]);
 	});
 
 	it('rejects duplicate registration and does not let an old disposal remove a replacement', () => {
@@ -58,7 +69,36 @@ describe('public model registry', () => {
 		}
 		expect(() => registry.resolve('fast')).toThrow('Ambiguous');
 		expect(() => registry.resolve('one/upstream')).toThrow('Ambiguous');
+		expect(() => registry.getModel({ provider: 'one', id: 'upstream' })).toThrow('Ambiguous');
 		expect(registry.require({ provider: 'one', model: 'fast' }).alias).toBe('fast');
+	});
+
+	it('queries model and provider metadata independently of enabled model resolution', () => {
+		const admin: IModelAdminService = new ModelRegistry();
+		const registry: IModelRegistry = admin;
+		const disabled = admin.register({
+			provider: 'one',
+			id: 'embed',
+			alias: 'fast',
+			enabled: false,
+			capabilities: ['embedding'],
+			service: embeddingService(),
+		});
+		for (const id of ['embed', 'other']) {
+			admin.register({ provider: 'two', id, capabilities: ['embedding'], service: embeddingService() });
+		}
+		const model = registry.getModel({ provider: 'one', id: 'embed' });
+		expect(model).toMatchObject({ id: 'embed', alias: 'fast', enabled: false });
+		expect(model).not.toHaveProperty('service');
+		expect(registry.getModel({ provider: 'one', id: 'fast' })).toBeUndefined();
+		expect(registry.getModel({ provider: 'two', id: 'embed' })?.enabled).toBe(true);
+		expect(registry.resolve('one/fast')).toBeUndefined();
+		expect(registry.listModel({ enabled: false })).toEqual([model]);
+		expect(registry.listProvider()).toEqual([{ name: 'one' }, { name: 'two' }]);
+		expect(registry.getProvider({ name: 'one' })).toEqual({ name: 'one' });
+		disabled.dispose();
+		expect(registry.getProvider({ name: 'one' })).toBeUndefined();
+		expect(registry.listProvider()).toEqual([{ name: 'two' }]);
 	});
 
 	it('lists disabled models but excludes them from resolution, and projects safe immutable metadata', () => {
@@ -115,14 +155,14 @@ describe('public typed model service', () => {
 		const image = vi.fn(({ prompt }: { prompt: string }) => ({
 			images: [{ url: `https://example.test/${prompt}.png` }],
 		}));
-		const service: IModelService = new ModelService({ embedding, 'image-generation': image });
-		const registry: IModelRegistry = new ModelRegistry();
+		const service = new ModelService({ embedding, 'image-generation': image });
+		const registry: IModelAdminService = new ModelRegistry();
 		registry.register({ provider: 'fake', id: 'multi', capabilities: ['embedding', 'image-generation'], service });
 		const selected = registry.require({ model: 'multi', capability: 'embedding' });
-		const vector = await selected.service.embedding({ input: 'hello' });
+		const vector = await selected.service.embed({ input: 'hello' });
 		const picture = await selected.service.generateImage({ prompt: 'cat' });
-		expectTypeOf(vector).toEqualTypeOf<EmbeddingOutput>();
-		expectTypeOf(picture).toEqualTypeOf<ImageGenerationOutput>();
+		expectTypeOf(vector).toEqualTypeOf<ModelEmbedResult>();
+		expectTypeOf(picture).toEqualTypeOf<ModelImageResult>();
 		expect(vector).toEqual({ embeddings: [[5, 1]] });
 		expect(picture).toEqual({ images: [{ url: 'https://example.test/cat.png' }] });
 		expect(embedding).toHaveBeenCalledExactlyOnceWith({ input: 'hello' }, {});
@@ -132,9 +172,9 @@ describe('public typed model service', () => {
 		expect(image).toHaveBeenCalledTimes(1);
 		if (false) {
 			// @ts-expect-error Embeddings do not accept message-generation requests.
-			await service.invoke('embedding', { messages: [] });
+			await selected.service.embed({ messages: [] });
 			// @ts-expect-error Image generation requires a prompt.
-			await service.invoke('image-generation', { input: 'hello' });
+			await selected.service.generateImage({ input: 'hello' });
 			// @ts-expect-error Embedding results are not message results.
 			vector.text;
 		}
@@ -162,19 +202,32 @@ describe('public typed model service', () => {
 			}),
 		);
 		const target = { api: 'openai' as const, baseUrl: 'https://example.test/v1' };
-		const service = new MessageGenerationModelService({ model: 'chat', target });
+		const service = new MessageGenerationModelService({ model: 'chat', target, fetch });
 		const input = { messages: [{ role: 'user', content: [{ type: 'text' as const, text: 'hi' }] }] };
-		expect((await service.generateContent(input, { fetch })).text).toBe('hello');
+		expect((await service.generateMessage(input)).text).toBe('hello');
 		expect(JSON.parse(String(fetch.mock.calls[0][1]?.body)).model).toBe('chat');
 		const generate = vi.fn().mockResolvedValue({ text: 'injected', response: { choices: [] }, diagnostics: [] });
 		const injected = new MessageGenerationModelService({ model: 'injected-chat', target, generate });
-		expect((await injected.generateContent(input)).text).toBe('injected');
+		expect((await injected.generateMessage(input)).text).toBe('injected');
 		expect(generate).toHaveBeenCalledWith(
 			{ ...input, model: 'injected-chat', stream: false, target: { ...target, headers: {} } },
 			{},
 		);
 		await expect(injected.invoke('embedding', { input: 'hi' })).rejects.toThrow('Unsupported');
 		expect(generate).toHaveBeenCalledTimes(1);
+	});
+
+	it('forwards only cancellation from service request options to the message executor', async () => {
+		const generate = vi.fn().mockResolvedValue({ text: 'ok', response: { choices: [] }, diagnostics: [] });
+		const service: IModelService = new MessageGenerationModelService({
+			model: 'chat',
+			target: { api: 'openai', baseUrl: 'https://example.test/v1' },
+			generate,
+		});
+		const { signal } = new AbortController();
+		const options = { signal, fetch: vi.fn(), onText: vi.fn() };
+		await service.generateMessage({ messages: [] }, options);
+		expect(generate).toHaveBeenCalledExactlyOnceWith(expect.anything(), { signal });
 	});
 
 	it('forwards cancellation to non-message handlers and rejects results after abort', async () => {
@@ -186,7 +239,7 @@ describe('public typed model service', () => {
 				return { embeddings: [[1]] };
 			},
 		});
-		await expect(service.embedding({ input: 'x' }, { signal: controller.signal })).rejects.toThrow(
+		await expect(service.embed({ input: 'x' }, { signal: controller.signal })).rejects.toThrow(
 			'cancelled during generation',
 		);
 	});
@@ -202,23 +255,40 @@ describe('public typed model service', () => {
 			results: [{ index: 0, score: 1 }],
 		});
 		const images = [{ data: new Uint8Array([1, 2]), mediaType: 'image/png' }];
-		expect(await service.imageEdit({ prompt: 'edit', images })).toEqual({ images });
+		expect(await service.editImage({ prompt: 'edit', images })).toEqual({ images });
 		expect(await service.decide({ input: 'choose', choices: ['yes', 'no'] })).toEqual({
 			decision: 'yes',
 			confidence: 1,
 		});
 		expect(await service.countTokens({ messages: [] })).toEqual({ inputTokens: 0 });
-		await expect(service.generateContent({ messages: [] })).rejects.toThrow('Unsupported');
+		await expect(service.generateMessage({ messages: [] })).rejects.toThrow('Unsupported');
 		const unsupported = new ModelService({});
-		await expect(unsupported.embedding({ input: 'x' })).rejects.toThrow('Unsupported');
+		await expect(unsupported.embed({ input: 'x' })).rejects.toThrow('Unsupported');
 		await expect(unsupported.rerank({ query: 'x', documents: [] })).rejects.toThrow('Unsupported');
-		await expect(unsupported.imageEdit({ prompt: 'x', images: [] })).rejects.toThrow('Unsupported');
+		await expect(unsupported.editImage({ prompt: 'x', images: [] })).rejects.toThrow('Unsupported');
 		await expect(unsupported.decide({ input: 'x', choices: [] })).rejects.toThrow('Unsupported');
 		await expect(unsupported.countTokens({ messages: [] })).rejects.toThrow('Unsupported');
 		await expect(async () => {
-			for await (const _ of unsupported.streamContent({ messages: [] })) {
+			for await (const _ of unsupported.streamMessage({ messages: [] })) {
 				/* consume */
 			}
 		}).rejects.toThrow('Unsupported');
+	});
+
+	it('delegates model catalog operations only when a catalog is provided', async () => {
+		const model = { id: 'chat', title: 'Chat' };
+		const catalog = {
+			listModel: vi.fn(async () => ({ models: [model] })),
+			getModel: vi.fn(async () => model),
+		};
+		const service: IModelService = new ModelService({}, catalog);
+		const options = { signal: new AbortController().signal };
+		await expect(service.listModel({ refresh: true }, options)).resolves.toEqual({ models: [model] });
+		await expect(service.getModel({ id: 'chat' }, options)).resolves.toEqual(model);
+		expect(catalog.listModel).toHaveBeenCalledExactlyOnceWith({ refresh: true }, options);
+		expect(catalog.getModel).toHaveBeenCalledExactlyOnceWith({ id: 'chat' }, options);
+		const unsupported: IModelService = new ModelService({});
+		await expect(unsupported.listModel()).rejects.toThrow('Unsupported');
+		await expect(unsupported.getModel({ id: 'chat' })).rejects.toThrow('Unsupported');
 	});
 });

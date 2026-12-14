@@ -7,12 +7,12 @@ services:
     options:
       appIdEnv: FEISHU_APP_ID
       appSecretEnv: FEISHU_APP_SECRET
-  - name: telegram
-    type: telegram
+  - name: telegram-bot
+    type: telegram-bot
     readOnly: true
     options:
       botTokenEnv: TELEGRAM_BOT_TOKEN
 defaults:
   services:
     feishu: feishu
-    telegram: telegram
+    telegram-bot: telegram-bot

@@ -138,7 +138,6 @@ export const BedrockConverseApiType = defineApiType({
 	name: ApiTypeNames.bedrockConverse,
 	family: BedrockApiFamily,
 	capability: ModelCapabilityNames.messageGeneration,
-	aliases: ['bedrock-converse-stream'],
 	operations: [bedrockOperation('converse', false), bedrockOperation('converse-stream', true)],
 });
 export const BedrockInvokeApiType = defineApiType({

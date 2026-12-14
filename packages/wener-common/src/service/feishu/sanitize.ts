@@ -1,7 +1,28 @@
-const secretKey =
-	/^(?:authorization|proxy-authorization|cookies?|set-cookie|token|access[_-]?token|refresh[_-]?token|id[_-]?token|api[_-]?key|password|passwd|secret|credentials?|app[_-]?secret|webhook[_-]?secret|tenant[_-]?access[_-]?token|app[_-]?access[_-]?token|user[_-]?access[_-]?token)$/iu;
+const secretKey = new RegExp(
+	`^(?:${[
+		'authorization',
+		'proxy-authorization',
+		'cookies?',
+		'set-cookie',
+		'token',
+		'access[_-]?token',
+		'refresh[_-]?token',
+		'id[_-]?token',
+		'api[_-]?key',
+		'password',
+		'passwd',
+		'secret',
+		'credentials?',
+		'app[_-]?secret',
+		'webhook[_-]?secret',
+		'tenant[_-]?access[_-]?token',
+		'app[_-]?access[_-]?token',
+		'user[_-]?access[_-]?token',
+	].join('|')})$`,
+	'iu',
+);
 
-/** CLI 输出副本，避免将响应中可能出现的 app secret / webhook secret / access token 原样打印。 */
+/** Best-effort masking for explicitly classified diagnostic copies, not business responses. */
 export function sanitizeFeishuOutput<T>(value: T): T {
 	let remaining = 20_000;
 	const seen = new WeakSet<object>();

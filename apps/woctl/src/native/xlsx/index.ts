@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { type CliCommand, type CliOption, type CliOptions, CliUsageError } from '@wener/common/cli';
+import { applyCliOutputDefaults, type CliCommand, type CliOption, type CliOptions, CliUsageError } from '@wener/common/cli';
 import type { XlsxInspectResult } from 'common/xlsx';
 import { optionNumber, optionStrings, optionString as text } from '../../command-utils';
 import type { WoctlCommand, CliExecution } from '../../createCli';
@@ -74,7 +74,7 @@ function readCommand(): Command {
 			const { readXlsxSheet, renderXlsxReadResult } = await import('common/xlsx');
 			context.signal.throwIfAborted();
 			const result = await readXlsxSheet(args[0], { sheet: text(options, 'sheet'), range: text(options, 'range'), limit, offset, raw: options.raw === true, signal: context.signal });
-			emit(context, renderXlsxReadResult(result, fmt, { detectHeader: options.header === true, rawRows: options['raw-rows'] === true }));
+			emit(context, renderXlsxReadResult(result, fmt, { detectHeader: options.header === true, rawRows: options['raw-rows'] === true, compact: options.compact === true }));
 		},
 	};
 }
@@ -88,7 +88,7 @@ function inspectCommand(): Command {
 			const limit = optionNumber(options, 'sample', { min: 0, integer: true });
 			const { inspectXlsx, renderXlsxInspectResult } = await import('common/xlsx');
 			context.signal.throwIfAborted();
-			emit(context, renderXlsxInspectResult(await inspectXlsx(args[0], { limit, raw: options.raw === true, signal: context.signal }), fmt));
+			emit(context, renderXlsxInspectResult(await inspectXlsx(args[0], { limit, raw: options.raw === true, signal: context.signal }), fmt, { compact: options.compact === true }));
 		},
 	};
 }
@@ -98,13 +98,14 @@ function propsCommand(): Command {
 		name: 'props', aliases: ['properties'], description: 'Read XLSX workbook custom properties', arguments: '<file>', output: 'custom',
 		options: [value('prefix', 'Include only property names starting with this prefix'), flag('strip-prefix', 'Strip --prefix from property names'), output('Output format: table | md | json | yaml (default: table)')],
 		async run({ args, options }, context) {
-			const fmt = format(options, 'table');
+			const displayOptions = applyCliOutputDefaults(options, context.outputDefaults);
+			const fmt = format(displayOptions, 'table');
 			const prefix = text(options, 'prefix');
 			const { readXlsxCustomProperties, renderByFormat, renderDataByFormat } = await import('common/xlsx');
 			context.signal.throwIfAborted();
 			const result = await readXlsxCustomProperties(args[0], { signal: context.signal });
 			const rows = result.properties.filter((property) => !prefix || property.name.startsWith(prefix)).map((property) => ({ name: prefix && options['strip-prefix'] ? property.name.slice(prefix.length) : property.name, value: property.value }));
-			emit(context, ['json', 'yaml', 'yml'].includes(fmt) ? renderDataByFormat({ ...result, properties: rows }, fmt) : renderByFormat({ columns: ['name', 'value'], rows }, fmt));
+			emit(context, ['json', 'yaml', 'yml'].includes(fmt) ? renderDataByFormat({ ...result, properties: rows }, fmt, { compact: displayOptions.compact === true }) : renderByFormat({ columns: ['name', 'value'], rows }, fmt));
 		},
 	};
 }
@@ -114,12 +115,13 @@ function listCommand(): Command {
 		name: 'list', aliases: ['sheets'], description: 'List worksheets in an XLSX workbook', arguments: '<file>', output: 'custom',
 		options: [output('Output format: name | table | json | yaml (default: name)')],
 		async run({ args, options }, context) {
-			const fmt = format(options, 'name', ['name', ...resultFormats]);
+			const displayOptions = applyCliOutputDefaults(options, context.outputDefaults);
+			const fmt = format(displayOptions, 'name', ['name', ...resultFormats]);
 			const { inspectXlsx, renderXlsxInspectResult, renderDataByFormat } = await import('common/xlsx');
 			context.signal.throwIfAborted();
 			const result = await inspectXlsx(args[0], { limit: 0, signal: context.signal });
 			if (fmt === 'name') emit(context, result.sheets.map((sheet) => sheet.name).join('\n'));
-			else if (['json', 'yaml', 'yml'].includes(fmt)) emit(context, renderDataByFormat(result.sheets.map(({ sample: _sample, ...sheet }) => sheet), fmt));
+			else if (['json', 'yaml', 'yml'].includes(fmt)) emit(context, renderDataByFormat(result.sheets.map(({ sample: _sample, ...sheet }) => sheet), fmt, { compact: displayOptions.compact === true }));
 			else emit(context, renderXlsxInspectResult(result, fmt));
 		},
 	};
@@ -147,7 +149,7 @@ function editCommand(): Command {
 			const { editXlsx, renderByFormat, renderDataByFormat } = await import('common/xlsx');
 			context.signal.throwIfAborted();
 			const result = await editXlsx({ file, outFile, create: options.create === true, sheet: text(options, 'sheet'), startCell: text(options, 'start'), append: options.append === true, replaceSheet: options['replace-sheet'] === true, rows, cells, styles, styleMode, headerStyle: options['header-style'] === true, freezeHeader: options['freeze-header'] === true, autofit: options.autofit === true, raw: options.raw === true, signal: context.signal });
-			emit(context, ['json', 'yaml', 'yml'].includes(fmt) ? renderDataByFormat([result], fmt) : renderByFormat({ columns: Object.keys(result), rows: [{ ...result }] }, fmt));
+			emit(context, ['json', 'yaml', 'yml'].includes(fmt) ? renderDataByFormat([result], fmt, { compact: options.compact === true }) : renderByFormat({ columns: Object.keys(result), rows: [{ ...result }] }, fmt));
 		},
 	};
 }
@@ -163,7 +165,7 @@ function tidyCommand(): Command {
 			context.signal.throwIfAborted();
 			const result = await tidyXlsx({ file: args[0], outFile, keepEmptySheets: options['keep-empty-sheets'] === true, headerStyle: options['header-style'] === true, freezeHeader: options['freeze-header'] === true, autofit: options.autofit === true, raw: options.raw === true, signal: context.signal });
 			const { sheets: _sheets, ...summary } = result;
-			emit(context, ['json', 'yaml', 'yml'].includes(fmt) ? renderDataByFormat(result, fmt) : renderByFormat({ columns: Object.keys(summary), rows: [summary] }, fmt));
+			emit(context, ['json', 'yaml', 'yml'].includes(fmt) ? renderDataByFormat(result, fmt, { compact: options.compact === true }) : renderByFormat({ columns: Object.keys(summary), rows: [summary] }, fmt));
 		},
 	};
 }
@@ -181,7 +183,7 @@ function exportCommand(): Command {
 			const inspect = await inspectXlsx(file, { limit: 0, raw: options.raw === true, signal: context.signal });
 			context.signal.throwIfAborted();
 			const result = await exportXlsxCsv(file, outDir, { sheets: resolveSheets(inspect, optionStrings(options, 'sheet')), raw: options.raw === true, bom: options.bom === true, manifest: options.manifest !== false, signal: context.signal });
-			emit(context, renderDataByFormat({ outDir, exports: result }, 'json'));
+			emit(context, renderDataByFormat({ outDir, exports: result }, 'json', { compact: options.compact === true }));
 		},
 	};
 }

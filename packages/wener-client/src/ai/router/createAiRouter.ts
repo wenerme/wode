@@ -14,7 +14,7 @@ const conversational = new Set<ApiType>([
 ]);
 const native = new Set<ApiType>([
 	ApiType.OpenAIEmbeddings,
-	ApiType.Rerank,
+	ApiType.JinaRerank,
 	ApiType.OpenAIImageGenerations,
 	ApiType.OpenAIImageEdits,
 	ApiType.OpenAIAudioSpeech,
@@ -108,7 +108,9 @@ export function createAiRouter(options: CreateAiRouterOptions): AiRouter {
 					name: 'router-transport',
 					priority: Number.NEGATIVE_INFINITY,
 					onStreamEvent(event) {
-						if (event.type === 'finish') streamState.finished = true;
+						if (event.type === 'finish' && (resolved.api !== ApiType.AnthropicMessages || event.finishReason)) {
+							streamState.finished = true;
+						}
 						if (event.type === 'error') streamState.error = event.error;
 					},
 					onRequest(value) {

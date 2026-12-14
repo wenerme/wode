@@ -2,7 +2,16 @@ import type { CliServiceConfig } from '../config';
 import { CliConfigError, isCliServiceEnabled, normalizeCliServices, resolveCliServiceConfigEnv } from '../config';
 import type { RedisAdapterFactory } from '../redis/IRedisService';
 import type { EdgeTtsSocketFactory } from '@wener/client/tts';
-import type { LocalFileSystemFactory, ResolvedServiceContext, ServiceContract, ServiceOperation, ServiceOptionsSchema, ServiceProviderContext, ServiceProviderMetadata } from '../runtime/types';
+import type {
+	LocalFileSystemFactory,
+	ResolvedServiceContext,
+	ServiceContract,
+	ServiceOperation,
+	ServiceOptionsSchema,
+	ServiceProviderContext,
+	ServiceProviderMetadata,
+	ServiceProviderPorts,
+} from '../runtime/types';
 import type { SqlAdapterFactory } from '../sql/types';
 import type { ServiceCapability } from './ServiceCapability';
 
@@ -17,6 +26,10 @@ export interface ServiceProviderDefinition<S = unknown> extends ServiceProviderM
 	name: string;
 	aliases?: readonly string[];
 	provides: readonly ServiceCapability<S>[];
+	/** Execution identities a caller may request; the provider validates the requested value. */
+	identities?: readonly string[];
+	/** The provider enforces a requested principal before sending any request. */
+	principalBinding?: boolean;
 	optionsSchema?: ServiceOptionsSchema;
 	contract?: ServiceContract;
 	/** When present, this is the complete tool set, including an explicitly empty set. */
@@ -33,6 +46,8 @@ export interface ServiceRegistryOptions {
 	redisDriver?: RedisAdapterFactory;
 	edgeTtsSocketFactory?: EdgeTtsSocketFactory;
 	createLocalFileSystem?: LocalFileSystemFactory;
+	/** Host ports keyed by canonical provider name; each provider receives only its own entry. */
+	providerPorts?: ServiceProviderPorts;
 	getEnv?(name: string): string | undefined;
 }
 
@@ -85,6 +100,7 @@ export class ServiceRegistry {
 	readonly #redisDriver: RedisAdapterFactory | undefined;
 	readonly #edgeTtsSocketFactory: EdgeTtsSocketFactory | undefined;
 	readonly #createLocalFileSystem: LocalFileSystemFactory | undefined;
+	readonly #providerPorts: ServiceProviderPorts | undefined;
 	readonly #getEnv: ((name: string) => string | undefined) | undefined;
 	readonly #entries = new Map<string, ServiceEntry>();
 	readonly #instances = new Set<Record<PropertyKey, unknown>>();
@@ -108,6 +124,7 @@ export class ServiceRegistry {
 		this.#redisDriver = options.redisDriver;
 		this.#edgeTtsSocketFactory = options.edgeTtsSocketFactory;
 		this.#createLocalFileSystem = options.createLocalFileSystem;
+		this.#providerPorts = options.providerPorts;
 		this.#getEnv = options.getEnv;
 		this.#services = new Map(Object.entries(services).map(([name, config]) => [name, { name, config }]));
 	}
@@ -260,6 +277,7 @@ export class ServiceRegistry {
 					redisDriver: this.#redisDriver,
 					edgeTtsSocketFactory: this.#edgeTtsSocketFactory,
 					createLocalFileSystem: this.#createLocalFileSystem,
+					hostPorts: this.#providerPorts?.[provider.name],
 					getEnv: this.#getEnv,
 				}),
 			)

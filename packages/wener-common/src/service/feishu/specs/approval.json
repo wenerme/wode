@@ -1,0 +1,591 @@
+{
+	"domain": "approval",
+	"className": "FeishuApprovalApi",
+	"clientProperty": "approval",
+	"description": "Approval v4 definitions, instances and tasks (user identity only).",
+	"userScopes": [
+		{ "scope": "approval:approval:read", "reason": "Search launchable approval definitions and inspect definition details." },
+		{ "scope": "approval:instance:read", "reason": "Read approval instances and list user-initiated instances." },
+		{ "scope": "approval:instance:write", "reason": "Initiate, recall, CC and remind approval instances." },
+		{ "scope": "approval:task:read", "reason": "Query user approval tasks." },
+		{ "scope": "approval:task:write", "reason": "Approve, reject, transfer, add-sign and rollback approval tasks." }
+	],
+	"outputs": {
+		"FeishuApprovalDefinitionSearchOutputSchema": {
+			"fields": { "approvals": "unknown", "hasMore": "boolean", "pageToken": "string", "has_more": "boolean", "page_token": "string" }
+		},
+		"FeishuApprovalDefinitionOutputSchema": {
+			"fields": { "approval_name": "string", "form": "string", "node_list": "unknown" }
+		},
+		"FeishuApprovalInstanceOutputSchema": {
+			"fields": {
+				"instance_code": "string",
+				"definition_code": "string",
+				"definition_name": "string",
+				"status": "string",
+				"user_id": "string",
+				"serial_number": "string",
+				"start_time": "timestamp",
+				"end_time": "timestamp"
+			}
+		},
+		"FeishuApprovalCreateInstanceOutputSchema": {
+			"fields": { "instance_code": "string", "instance_link": "string" }
+		},
+		"FeishuApprovalInstancePageOutputSchema": {
+			"fields": { "instances": "unknown", "count": "count", "hasMore": "boolean", "pageToken": "string", "has_more": "boolean", "page_token": "string" }
+		},
+		"FeishuApprovalTaskPageOutputSchema": {
+			"fields": { "tasks": "unknown", "count": "count", "hasMore": "boolean", "pageToken": "string", "has_more": "boolean", "page_token": "string" }
+		},
+		"FeishuApprovalEmptyOutputSchema": { "fields": {} }
+	},
+	"operations": [
+		{
+			"name": "searchApprovalDefinitions",
+			"description": "Search launchable approval definitions for the current user.",
+			"catalog": "approval.approvals.search",
+			"request": {
+				"body": {
+					"keyword": "keyword",
+					"locale": "locale",
+					"page_size": "pageSize",
+					"page_token": "pageToken"
+				},
+				"response": { "kind": "page", "key": "approvals" }
+			},
+			"input": {
+				"defaultEmpty": true,
+				"fields": {
+					"keyword": { "type": "string", "trim": true, "min": 1, "max": 256 },
+					"locale": { "type": "enum", "values": ["zh-CN", "en-US", "ja-JP"] },
+					"pageSize": { "type": "pageSize", "max": 100 },
+					"pageToken": { "ref": "pageToken" }
+				}
+			},
+			"output": "FeishuApprovalDefinitionSearchOutputSchema",
+			"cli": {
+				"group": "approval definition",
+				"name": "search",
+				"description": "Search launchable approval definitions (requires --as user)",
+				"examples": [{ "command": "woctl feishu --as user approval definition search --keyword \"Leave\" --yes" }],
+				"options": [
+					{ "name": "keyword", "field": "keyword", "description": "Search keyword" },
+					{ "name": "locale", "field": "locale", "description": "Locale: zh-CN, en-US or ja-JP", "parser": "enum", "values": ["zh-CN", "en-US", "ja-JP"] },
+					{ "name": "page-size", "field": "pageSize", "description": "Page size, 1..100", "parser": "integer", "min": 1, "max": 100 },
+					{ "name": "page-token", "field": "pageToken", "description": "Page token from a previous result" }
+				]
+			}
+		},
+		{
+			"name": "getApprovalDefinition",
+			"description": "Get approval definition details and form schema by approval code.",
+			"catalog": "approval.approvals.get",
+			"request": {
+				"path": { "approval_code": "approvalCode" },
+				"query": { "locale": "locale" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"approvalCode": { "ref": "pathId", "required": true },
+					"locale": {
+						"type": "enum",
+						"values": ["zh-CN", "en-US", "ja-JP", "zh-HK", "zh-TW", "de-DE", "es-ES", "fr-FR", "id-ID", "it-IT", "ko-KR", "pt-BR", "th-TH", "vi-VN", "ms-MY", "ru-RU"]
+					}
+				}
+			},
+			"output": "FeishuApprovalDefinitionOutputSchema",
+			"cli": {
+				"group": "approval definition",
+				"name": "get",
+				"argument": "approval-code",
+				"description": "Get approval definition details (requires --as user)",
+				"examples": [{ "command": "woctl feishu --as user approval definition get 7C468A54-8745-2245-9675-08B7C63E7A85" }],
+				"table": "approvalDefinition",
+				"args": [{ "field": "approvalCode", "label": "Approval code" }],
+				"options": [
+					{
+						"name": "locale",
+						"field": "locale",
+						"description": "Locale such as zh-CN, en-US or ja-JP",
+						"parser": "enum",
+						"values": ["zh-CN", "en-US", "ja-JP", "zh-HK", "zh-TW", "de-DE", "es-ES", "fr-FR", "id-ID", "it-IT", "ko-KR", "pt-BR", "th-TH", "vi-VN", "ms-MY", "ru-RU"]
+					}
+				]
+			}
+		},
+		{
+			"name": "getApprovalInstance",
+			"description": "Get approval instance details by instance code.",
+			"catalog": "approval.instances.get",
+			"request": {
+				"query": {
+					"instance_code": "instanceCode",
+					"locale": "locale",
+					"user_id_type": "userIdType"
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"instanceCode": { "ref": "pathId", "required": true },
+					"locale": {
+						"type": "enum",
+						"values": ["zh-CN", "en-US", "ja-JP", "zh-HK", "zh-TW", "de-DE", "es-ES", "fr-FR", "id-ID", "it-IT", "ko-KR", "pt-BR", "th-TH", "vi-VN", "ms-MY", "ru-RU"]
+					},
+					"userIdType": { "type": "enum", "values": ["open_id", "union_id", "user_id", "user_key"] }
+				}
+			},
+			"output": "FeishuApprovalInstanceOutputSchema",
+			"cli": {
+				"group": "approval instance",
+				"name": "get",
+				"argument": "instance-code",
+				"description": "Get approval instance details (requires --as user)",
+				"examples": [{ "command": "woctl feishu --as user approval instance get 81D31358-93AF-92D6-7425-01A5D67C4E71" }],
+				"table": "approvalInstance",
+				"args": [{ "field": "instanceCode", "label": "Instance code" }],
+				"options": [
+					{
+						"name": "locale",
+						"field": "locale",
+						"description": "Locale such as zh-CN, en-US or ja-JP",
+						"parser": "enum",
+						"values": ["zh-CN", "en-US", "ja-JP", "zh-HK", "zh-TW", "de-DE", "es-ES", "fr-FR", "id-ID", "it-IT", "ko-KR", "pt-BR", "th-TH", "vi-VN", "ms-MY", "ru-RU"]
+					},
+					{
+						"name": "user-id-type",
+						"field": "userIdType",
+						"description": "User ID type: open_id, union_id, user_id or user_key",
+						"parser": "enum",
+						"values": ["open_id", "union_id", "user_id", "user_key"]
+					}
+				]
+			}
+		},
+		{
+			"name": "listInitiatedApprovalInstances",
+			"description": "List approval instances initiated by the current user.",
+			"catalog": "approval.instances.initiated",
+			"request": {
+				"query": {
+					"page_size": "pageSize",
+					"page_token": "pageToken",
+					"locale": "locale",
+					"definition_code": "definitionCode",
+					"start_timestamp": "startTimestamp",
+					"end_timestamp": "endTimestamp",
+					"keyword": "keyword",
+					"user_id_type": "userIdType"
+				},
+				"response": { "kind": "page", "key": "instances" }
+			},
+			"input": {
+				"defaultEmpty": true,
+				"fields": {
+					"pageSize": { "type": "pageSize", "max": 100 },
+					"pageToken": { "ref": "pageToken" },
+					"locale": { "type": "enum", "values": ["zh-CN", "en-US", "ja-JP"] },
+					"definitionCode": { "ref": "pathId" },
+					"startTimestamp": { "ref": "unixSeconds" },
+					"endTimestamp": { "ref": "unixSeconds" },
+					"keyword": { "type": "string", "trim": true, "min": 1, "max": 256 },
+					"userIdType": { "type": "enum", "values": ["open_id", "union_id", "user_id", "user_key"] }
+				}
+			},
+			"output": "FeishuApprovalInstancePageOutputSchema",
+			"cli": {
+				"group": "approval instance",
+				"name": "list",
+				"description": "List approval instances initiated by the current user (requires --as user)",
+				"examples": [{ "command": "woctl feishu --as user approval instance list --page-size 20" }],
+				"pagination": { "maxPageSize": 100, "itemsKey": "instances" },
+				"options": [
+					{ "name": "definition-code", "field": "definitionCode", "description": "Filter by approval definition code" },
+					{ "name": "keyword", "field": "keyword", "description": "Search keyword" },
+					{ "name": "start", "field": "startTimestamp", "description": "Start timestamp (Unix seconds/milliseconds)" },
+					{ "name": "end", "field": "endTimestamp", "description": "End timestamp (Unix seconds/milliseconds)" },
+					{ "name": "locale", "field": "locale", "description": "Locale: zh-CN, en-US or ja-JP", "parser": "enum", "values": ["zh-CN", "en-US", "ja-JP"] },
+					{ "name": "user-id-type", "field": "userIdType", "description": "User ID type: open_id, union_id, user_id or user_key", "parser": "enum", "values": ["open_id", "union_id", "user_id", "user_key"] }
+				]
+			}
+		},
+		{
+			"name": "createApprovalInstance",
+			"description": "Initiate a new approval instance as the current user.",
+			"catalog": "approval.instances.create",
+			"request": {
+				"body": {
+					"approval_code": "approvalCode",
+					"form": "form",
+					"node_approver_list": { "from": "nodeApproverList", "transform": "parseJson" },
+					"node_cc_list": { "from": "nodeCcList", "transform": "parseJson" },
+					"uuid": "uuid"
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"approvalCode": { "ref": "pathId", "required": true },
+					"form": { "type": "string", "min": 1, "max": 262144 },
+					"nodeApproverList": { "ref": "jsonArrayString" },
+					"nodeCcList": { "ref": "jsonArrayString" },
+					"uuid": { "ref": "clientToken" }
+				}
+			},
+			"output": "FeishuApprovalCreateInstanceOutputSchema",
+			"cli": {
+				"group": "approval instance",
+				"name": "create",
+				"description": "Initiate an approval instance (requires --as user)",
+				"examples": [{ "command": "woctl feishu --as user approval instance create --approval-code 7C468A54-8745-2245-9675-08B7C63E7A85 --form @form.json --yes --confirm-high-risk" }],
+				"options": [
+					{ "name": "approval-code", "field": "approvalCode", "description": "Approval definition code", "required": true },
+					{ "name": "form", "field": "form", "description": "Form JSON string, @file or -", "parser": "textOrFile", "maxBytes": 262144 },
+					{ "name": "node-approver-list", "field": "nodeApproverList", "description": "Node approvers JSON array, @file or -", "parser": "textOrFile" },
+					{ "name": "node-cc-list", "field": "nodeCcList", "description": "Node CC JSON array, @file or -", "parser": "textOrFile" },
+					{ "name": "uuid", "field": "uuid", "description": "Idempotency UUID" }
+				]
+			}
+		},
+		{
+			"name": "cancelApprovalInstance",
+			"description": "Recall (cancel) an approval instance initiated by the current user.",
+			"catalog": "approval.instances.cancel",
+			"request": {
+				"body": { "instance_code": "instanceCode" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": { "instanceCode": { "ref": "pathId", "required": true } }
+			},
+			"output": "FeishuApprovalEmptyOutputSchema",
+			"cli": {
+				"group": "approval instance",
+				"name": "cancel",
+				"argument": "instance-code",
+				"description": "Recall (cancel) an approval instance (requires --as user)",
+				"examples": [{ "command": "woctl feishu --as user approval instance cancel 81D31358-93AF-92D6-7425-01A5D67C4E71 --yes --confirm-high-risk" }],
+				"args": [{ "field": "instanceCode", "label": "Instance code" }]
+			}
+		},
+		{
+			"name": "ccApprovalInstance",
+			"description": "Add CC recipients to an approval instance.",
+			"catalog": "approval.instances.cc",
+			"request": {
+				"query": { "user_id_type": "userIdType" },
+				"body": {
+					"instance_code": "instanceCode",
+					"cc_user_ids": "ccUserIds",
+					"comment": "comment"
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"instanceCode": { "ref": "pathId", "required": true },
+					"ccUserIds": { "type": "stringArray", "itemRef": "id", "min": 1, "max": 50, "required": true },
+					"comment": { "type": "string", "min": 1, "max": 2000 },
+					"userIdType": { "type": "enum", "values": ["open_id", "union_id", "user_id", "user_key"] }
+				}
+			},
+			"output": "FeishuApprovalEmptyOutputSchema",
+			"cli": {
+				"group": "approval instance",
+				"name": "cc",
+				"argument": "instance-code",
+				"description": "Add CC users to an approval instance (requires --as user)",
+				"examples": [{ "command": "woctl feishu --as user approval instance cc 81D31358-93AF-92D6-7425-01A5D67C4E71 --user ou_xxx --yes --confirm-high-risk" }],
+				"args": [{ "field": "instanceCode", "label": "Instance code" }],
+				"options": [
+					{ "name": "user", "field": "ccUserIds", "description": "CC user ID; repeat for each", "repeatable": true, "required": true },
+					{ "name": "comment", "field": "comment", "description": "Optional CC comment" },
+					{ "name": "user-id-type", "field": "userIdType", "description": "User ID type: open_id, union_id, user_id or user_key", "parser": "enum", "values": ["open_id", "union_id", "user_id", "user_key"] }
+				]
+			}
+		},
+		{
+			"name": "queryApprovalTasks",
+			"description": "Query approval tasks for the current user by topic.",
+			"catalog": "approval.tasks.query",
+			"request": {
+				"query": {
+					"topic": "topic",
+					"page_size": "pageSize",
+					"page_token": "pageToken",
+					"locale": "locale",
+					"definition_code": "definitionCode",
+					"start_timestamp": "startTimestamp",
+					"end_timestamp": "endTimestamp",
+					"keyword": "keyword",
+					"user_id_type": "userIdType"
+				},
+				"response": { "kind": "page", "key": "tasks" }
+			},
+			"input": {
+				"fields": {
+					"topic": { "type": "string", "regex": "^(?:1|2|17|18)$", "regexMessage": "must be one of 1, 2, 17, 18", "required": true },
+					"pageSize": { "type": "pageSize", "max": 100 },
+					"pageToken": { "ref": "pageToken" },
+					"locale": { "type": "enum", "values": ["zh-CN", "en-US", "ja-JP"] },
+					"definitionCode": { "ref": "pathId" },
+					"startTimestamp": { "ref": "unixSeconds" },
+					"endTimestamp": { "ref": "unixSeconds" },
+					"keyword": { "type": "string", "trim": true, "min": 1, "max": 256 },
+					"userIdType": { "type": "enum", "values": ["open_id", "union_id", "user_id", "user_key"] }
+				}
+			},
+			"output": "FeishuApprovalTaskPageOutputSchema",
+			"cli": {
+				"group": "approval task",
+				"name": "list",
+				"description": "Query approval tasks by topic (1=todo, 2=done, 17=cc-unread, 18=cc-read; requires --as user)",
+				"examples": [{ "command": "woctl feishu --as user approval task list --topic 1" }],
+				"pagination": { "maxPageSize": 100, "itemsKey": "tasks" },
+				"options": [
+					{ "name": "topic", "field": "topic", "description": "Task topic: 1 (todo), 2 (done), 17 (CC unread), 18 (CC read)", "required": true },
+					{ "name": "definition-code", "field": "definitionCode", "description": "Filter by approval definition code" },
+					{ "name": "keyword", "field": "keyword", "description": "Search keyword" },
+					{ "name": "start", "field": "startTimestamp", "description": "Start timestamp (Unix seconds/milliseconds)" },
+					{ "name": "end", "field": "endTimestamp", "description": "End timestamp (Unix seconds/milliseconds)" },
+					{ "name": "locale", "field": "locale", "description": "Locale: zh-CN, en-US or ja-JP", "parser": "enum", "values": ["zh-CN", "en-US", "ja-JP"] },
+					{ "name": "user-id-type", "field": "userIdType", "description": "User ID type: open_id, union_id, user_id or user_key", "parser": "enum", "values": ["open_id", "union_id", "user_id", "user_key"] }
+				]
+			}
+		},
+		{
+			"name": "approveApprovalTask",
+			"description": "Approve an approval task.",
+			"catalog": "approval.tasks.approve",
+			"request": {
+				"body": {
+					"instance_code": "instanceCode",
+					"task_id": "taskId",
+					"form": "form",
+					"comment": "comment"
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"instanceCode": { "ref": "pathId", "required": true },
+					"taskId": { "ref": "pathId", "required": true },
+					"form": { "type": "string", "min": 1, "max": 262144 },
+					"comment": { "type": "string", "min": 1, "max": 2000 }
+				}
+			},
+			"output": "FeishuApprovalEmptyOutputSchema",
+			"cli": {
+				"group": "approval task",
+				"name": "approve",
+				"arguments": "<instance-code> <task-id>",
+				"description": "Approve an approval task (requires --as user)",
+				"examples": [{ "command": "woctl feishu --as user approval task approve 81D31358-93AF-92D6-7425-01A5D67C4E71 12345 --comment \"Approved\" --yes --confirm-high-risk" }],
+				"args": [
+					{ "field": "instanceCode", "label": "Instance code" },
+					{ "field": "taskId", "label": "Task ID" }
+				],
+				"options": [
+					{ "name": "comment", "field": "comment", "description": "Approval comment" },
+					{ "name": "form", "field": "form", "description": "Updated form JSON string, @file or -", "parser": "textOrFile", "maxBytes": 262144 }
+				]
+			}
+		},
+		{
+			"name": "rejectApprovalTask",
+			"description": "Reject an approval task.",
+			"catalog": "approval.tasks.reject",
+			"request": {
+				"body": {
+					"instance_code": "instanceCode",
+					"task_id": "taskId",
+					"comment": "comment"
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"instanceCode": { "ref": "pathId", "required": true },
+					"taskId": { "ref": "pathId", "required": true },
+					"comment": { "type": "string", "min": 1, "max": 2000 }
+				}
+			},
+			"output": "FeishuApprovalEmptyOutputSchema",
+			"cli": {
+				"group": "approval task",
+				"name": "reject",
+				"arguments": "<instance-code> <task-id>",
+				"description": "Reject an approval task (requires --as user)",
+				"examples": [{ "command": "woctl feishu --as user approval task reject 81D31358-93AF-92D6-7425-01A5D67C4E71 12345 --comment \"Declined\" --yes --confirm-high-risk" }],
+				"args": [
+					{ "field": "instanceCode", "label": "Instance code" },
+					{ "field": "taskId", "label": "Task ID" }
+				],
+				"options": [
+					{ "name": "comment", "field": "comment", "description": "Rejection comment" }
+				]
+			}
+		},
+		{
+			"name": "transferApprovalTask",
+			"description": "Transfer (forward) an approval task to another user.",
+			"catalog": "approval.tasks.transfer",
+			"request": {
+				"query": { "user_id_type": "userIdType" },
+				"body": {
+					"instance_code": "instanceCode",
+					"task_id": "taskId",
+					"transfer_user_id": "transferUserId",
+					"comment": "comment"
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"instanceCode": { "ref": "pathId", "required": true },
+					"taskId": { "ref": "pathId", "required": true },
+					"transferUserId": { "ref": "id", "required": true },
+					"comment": { "type": "string", "min": 1, "max": 2000 },
+					"userIdType": { "type": "enum", "values": ["open_id", "union_id", "user_id", "user_key"] }
+				}
+			},
+			"output": "FeishuApprovalEmptyOutputSchema",
+			"cli": {
+				"group": "approval task",
+				"name": "transfer",
+				"arguments": "<instance-code> <task-id>",
+				"description": "Transfer an approval task to another user (requires --as user)",
+				"examples": [{ "command": "woctl feishu --as user approval task transfer 81D31358-93AF-92D6-7425-01A5D67C4E71 12345 --to ou_xxx --yes --confirm-high-risk" }],
+				"args": [
+					{ "field": "instanceCode", "label": "Instance code" },
+					{ "field": "taskId", "label": "Task ID" }
+				],
+				"options": [
+					{ "name": "to", "field": "transferUserId", "description": "Target user ID to transfer to", "required": true },
+					{ "name": "comment", "field": "comment", "description": "Transfer comment" },
+					{ "name": "user-id-type", "field": "userIdType", "description": "User ID type: open_id, union_id, user_id or user_key", "parser": "enum", "values": ["open_id", "union_id", "user_id", "user_key"] }
+				]
+			}
+		},
+		{
+			"name": "remindApprovalTasks",
+			"description": "Send a reminder for pending approval tasks on an instance.",
+			"catalog": "approval.tasks.remind",
+			"request": {
+				"body": {
+					"instance_code": "instanceCode",
+					"task_ids": "taskIds",
+					"comment": "comment"
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"instanceCode": { "ref": "pathId", "required": true },
+					"taskIds": { "type": "stringArray", "itemRef": "pathId", "min": 1, "max": 50, "required": true },
+					"comment": { "type": "string", "min": 1, "max": 2000 }
+				}
+			},
+			"output": "FeishuApprovalEmptyOutputSchema",
+			"cli": {
+				"group": "approval task",
+				"name": "remind",
+				"argument": "instance-code",
+				"description": "Remind approvers for pending tasks (requires --as user)",
+				"examples": [{ "command": "woctl feishu --as user approval task remind 81D31358-93AF-92D6-7425-01A5D67C4E71 --task-id 12345 --yes --confirm-high-risk" }],
+				"args": [{ "field": "instanceCode", "label": "Instance code" }],
+				"options": [
+					{ "name": "task-id", "field": "taskIds", "description": "Task ID to remind; repeat for each", "repeatable": true, "required": true },
+					{ "name": "comment", "field": "comment", "description": "Reminder message" }
+				]
+			}
+		},
+		{
+			"name": "addSignApprovalTask",
+			"description": "Add signers (before/after/parallel) to an approval task.",
+			"catalog": "approval.tasks.add_sign",
+			"request": {
+				"query": { "user_id_type": "userIdType" },
+				"body": {
+					"instance_code": "instanceCode",
+					"task_id": "taskId",
+					"add_sign_user_ids": "addSignUserIds",
+					"add_sign_type": { "from": "addSignType", "transform": "parseInteger" },
+					"approval_method": "approvalMethod",
+					"comment": "comment"
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"instanceCode": { "ref": "pathId", "required": true },
+					"taskId": { "ref": "pathId", "required": true },
+					"addSignUserIds": { "type": "stringArray", "itemRef": "id", "min": 1, "max": 50, "required": true },
+					"addSignType": { "type": "string", "regex": "^[123]$", "regexMessage": "must be 1 (before), 2 (after) or 3 (parallel)", "required": true },
+					"approvalMethod": { "type": "integer", "min": 1, "max": 3 },
+					"comment": { "type": "string", "min": 1, "max": 2000 },
+					"userIdType": { "type": "enum", "values": ["open_id", "union_id", "user_id", "user_key"] }
+				}
+			},
+			"output": "FeishuApprovalEmptyOutputSchema",
+			"cli": {
+				"group": "approval task",
+				"name": "add-sign",
+				"arguments": "<instance-code> <task-id>",
+				"description": "Add signers to an approval task (requires --as user)",
+				"examples": [{ "command": "woctl feishu --as user approval task add-sign 81D31358-93AF-92D6-7425-01A5D67C4E71 12345 --user ou_xxx --type 1 --yes --confirm-high-risk" }],
+				"args": [
+					{ "field": "instanceCode", "label": "Instance code" },
+					{ "field": "taskId", "label": "Task ID" }
+				],
+				"options": [
+					{ "name": "user", "field": "addSignUserIds", "description": "Signer user ID; repeat for each", "repeatable": true, "required": true },
+					{ "name": "type", "field": "addSignType", "description": "Add-sign type: 1 (before), 2 (after), 3 (parallel)", "required": true },
+					{ "name": "method", "field": "approvalMethod", "description": "Approval method: 1 (AND), 2 (OR), 3 (sequential)", "parser": "integer", "min": 1, "max": 3 },
+					{ "name": "comment", "field": "comment", "description": "Comment" },
+					{ "name": "user-id-type", "field": "userIdType", "description": "User ID type: open_id, union_id, user_id or user_key", "parser": "enum", "values": ["open_id", "union_id", "user_id", "user_key"] }
+				]
+			}
+		},
+		{
+			"name": "rollbackApprovalTask",
+			"description": "Roll back an approval task to earlier node(s).",
+			"catalog": "approval.tasks.rollback",
+			"request": {
+				"body": {
+					"instance_code": "instanceCode",
+					"task_id": "taskId",
+					"node_ids": "nodeIds",
+					"comment": "comment"
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"instanceCode": { "ref": "pathId", "required": true },
+					"taskId": { "ref": "pathId", "required": true },
+					"nodeIds": { "type": "stringArray", "itemRef": "pathId", "min": 1, "max": 50, "required": true },
+					"comment": { "type": "string", "min": 1, "max": 2000 }
+				}
+			},
+			"output": "FeishuApprovalEmptyOutputSchema",
+			"cli": {
+				"group": "approval task",
+				"name": "rollback",
+				"arguments": "<instance-code> <task-id>",
+				"description": "Roll back an approval task to earlier node(s) (requires --as user)",
+				"examples": [{ "command": "woctl feishu --as user approval task rollback 81D31358-93AF-92D6-7425-01A5D67C4E71 12345 --node-id node_1 --yes --confirm-high-risk" }],
+				"args": [
+					{ "field": "instanceCode", "label": "Instance code" },
+					{ "field": "taskId", "label": "Task ID" }
+				],
+				"options": [
+					{ "name": "node-id", "field": "nodeIds", "description": "Target node ID to roll back to; repeat for each", "repeatable": true, "required": true },
+					{ "name": "comment", "field": "comment", "description": "Rollback reason" }
+				]
+			}
+		}
+	]
+}

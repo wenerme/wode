@@ -39,7 +39,7 @@ woctl service add search --type duckduckgo
 woctl search 'MCP protocol' --limit 5 --json
 ```
 
-根帮助只列当前 context 中已配置并启用服务的领域命令。未配置时仍可直接运行 `woctl tg` 或 `woctl feishu --help` 查看已安装命令；实际调用缺少连接时会提示添加服务。用 `woctl service list` 和 `woctl context show` 检查现有配置。
+根帮助只列当前 context 中已配置并启用服务的领域命令。未配置时仍可直接运行 `woctl tgbot` 或 `woctl feishu --help` 查看已安装命令；实际调用缺少连接时会提示添加服务。用 `woctl service list` 和 `woctl context show` 检查现有配置。
 
 ## 配置
 
@@ -86,10 +86,10 @@ woctl service list --context local --json
 
 context 会继承共享服务。同名服务会整条替换共享配置。删除 context 自有条目后，继承的条目可能重新出现。服务和 AI 配置编辑命令写入当前 context 文件；保存会保留扩展字段，但会重新排版 YAML，原有注释不会保留。
 
-| 环境变量 | 用途 |
-| --- | --- |
-| `WOCTL_CONFIG` | 配置文件路径 |
-| `WOCTL_CONTEXT` | 本次调用使用的 context |
+| 环境变量          | 用途                                  |
+| ----------------- | ------------------------------------- |
+| `WOCTL_CONFIG`    | 配置文件路径                          |
+| `WOCTL_CONTEXT`   | 本次调用使用的 context                |
 | `WOCTL_LOG_LEVEL` | 日志级别，也可通过 `--log-level` 设置 |
 
 旧的 `WOCLI_*` 环境变量仍可作为读取回退，`WOCTL_*` 优先。已有配置文件可以通过 `--config` 显式指定。
@@ -216,28 +216,32 @@ woctl feishu api list --api-service im --risk read --json
 
 ## Telegram Bot
 
-`telegram`（短别名 `tg`）使用 Telegram Bot API。可以直接用临时 token 调用，无需保存连接：
+Telegram 账号用 `woctl tg auth login` 扫码登录，再用 `woctl tg whoami` 验证会话。CLI 在同一个 Node.js 进程内访问 macOS Keychain，无需 Swift 或 Xcode Command Line Tools。安装时保留可选依赖，首次登录提供自己的 `TELEGRAM_API_ID` 和 `TELEGRAM_API_HASH`。参见 [MTProto 指南](https://github.com/wenerme/wode/blob/develop/docs/woctl/service/telegram-mtproto.md)。
+
+`telegram-bot`（短别名 `tgbot`）使用 Telegram Bot API。可以直接用临时 token 调用，无需保存连接：
 
 ```sh
-woctl tg --token "$TOKEN" whoami --json
-woctl tg --token "$TOKEN" send --chat 123456789 --text 'Hello' --yes
+woctl tgbot --token "$TOKEN" whoami --json
+woctl tgbot --token "$TOKEN" send --chat 123456789 --text 'Hello' --yes
 ```
 
-临时服务默认名为 `telegram` 并自动选中。`--service <name>` 可指定临时名称，`--read-only` 限制为只读；否则可通过 `--yes` 执行写操作。凭据只在本次调用的内存中保留。
+临时服务默认名为 `telegram-bot` 并自动选中。`--service <name>` 可指定临时名称，`--read-only` 限制为只读；否则可通过 `--yes` 执行写操作。凭据只在本次调用的内存中保留。
+
+`tg` 留给 MTProto。旧 Bot API 配置需要将服务类型和对应的默认服务键改为 `telegram-bot`，实例名称和 token 环境变量引用不变。
 
 需要保存连接时，将 bot token 放入 `TELEGRAM_BOT_TOKEN` 后添加：
 
 ```sh
-woctl service add bot --type telegram --writable --option botTokenEnv=TELEGRAM_BOT_TOKEN
-woctl tg whoami --json
-woctl tg send --chat 123456789 --text 'Hello' --yes
-woctl tg chat get @example_channel --json
-woctl tg send-document --chat 123456789 --file ./report.pdf --yes
-woctl tg webhook info --json
-woctl tg updates --limit 20 --yes --json
+woctl service add bot --type telegram-bot --writable --option botTokenEnv=TELEGRAM_BOT_TOKEN
+woctl tgbot whoami --json
+woctl tgbot send --chat 123456789 --text 'Hello' --yes
+woctl tgbot chat get @example_channel --json
+woctl tgbot send-document --chat 123456789 --file ./report.pdf --yes
+woctl tgbot webhook info --json
+woctl tgbot updates --limit 20 --yes --json
 ```
 
-也支持消息编辑、删除、转发、复制、置顶、聊天成员、callback、机器人命令菜单、文件下载和原始 API 调用。写操作要求可写服务与 `--yes`；读取 updates 可能确认队列，因此同样要求确认。本服务使用 bot token，不提供个人账号登录。参见 [Telegram 指南](https://github.com/wenerme/wode/blob/develop/docs/woctl/service/telegram.md)。
+也支持消息编辑、删除、转发、复制、置顶、聊天成员、callback、机器人命令菜单、文件下载和原始 API 调用。写操作要求可写服务与 `--yes`；读取 updates 可能确认队列，因此同样要求确认。本服务使用 bot token，不提供个人账号登录。参见 [Telegram 指南](https://github.com/wenerme/wode/blob/develop/docs/woctl/service/telegram-bot.md)。
 
 ## Prometheus 与 VictoriaMetrics
 
@@ -265,7 +269,7 @@ mcpServers:
   local-tools:
     transport: stdio
     command: node
-    args: [/path/to/mcp-server.mjs]
+    args: [ /path/to/mcp-server.mjs ]
   remote-tools:
     transport: http
     url: https://example.com/mcp
@@ -349,9 +353,26 @@ HTTP 服务适配器对接兼容的服务接口：`GET /service/{id}/schema` 和
 woctl render README.md --no-color
 woctl render input.json --format table
 woctl render article.md --format text -o article.txt
+woctl render report.docx
+woctl render report.docx --format md -o report.md --media-dir images
+woctl render old-report.doc
+woctl render --input latex --text '\frac{x^2+1}{x-1}'
+woctl render formula.tex
+woctl render report.md --image auto --link auto
+woctl render logo.png --image-width 40
+woctl render - --input image --image kitty < logo.png
+woctl info --json
 ```
 
-渲染器按文件名识别 Markdown、JSON、JSONL、YAML 和代码。读取 stdin 时可通过 `--input` 指定类型。在 `render` 命令中，`-o/--output` 指定输出文件，`-f/--format` 指定渲染格式。
+渲染器按文件名识别 Markdown、LaTeX 数学表达式（`.tex`、`.latex`）、JSON、JSONL、YAML 和代码。读取 stdin 时可通过 `--input` 指定类型。在 `render` 命令中，`-o/--output` 指定输出文件，`-f/--format` 指定渲染格式。
+
+Word `.docx` 直接在本机转换为 Markdown，保留常用标题、列表、表格、链接和内嵌图片，不依赖外部转换器。旧版二进制 `.doc` 的内置原生转换限 macOS/Linux 等 POSIX 宿主，需要 PATH 中的 LibreOffice (`soffice`)，在独立临时配置中转换；Windows 需先转换成 `.docx`。stdin 可用 `--input docx|doc` 指定（DOCX 也可自动识别）。`--format md` 导出 Markdown，`--format text` 输出无样式预览，`--format json` 包含图片元数据及转换提示。`--media-dir` 显式导出媒体并生成相对引用，不覆盖已有文件；Native Word 输出文件同样拒绝覆盖。复杂排版及不支持的嵌入内容可能简化或省略；旧格式只建议转换可信文档，独立配置不是文件系统或网络沙箱。详细限制见[文档工具指南](https://github.com/wenerme/wode/blob/develop/docs/woctl/documents.md#word)。
+
+Markdown 终端渲染（也可用 `woctl md`）保留 `#` 至 `######` 标题层级、按宽度换行的 Unicode 表格和 Mermaid 图表。支持 `$…$`、`\(…\)` 行内公式，`$$…$$`、`\[…\]` 块公式，以及 `tex`/`latex` 围栏，使用 Unicode 排版数学符号、分数、根式、上下标和矩阵。纯离线，不需要浏览器或完整 TeX 编译器。图表或公式不支持、排版超过 `--width` 时保留源码。`--format md` 保留 Markdown 源码，`--no-color` 输出无 ANSI 样式的终端文本。
+
+宿主根据 TTY 与环境检测终端能力（`info` 可查看）。Kitty/Ghostty/WezTerm 使用 Kitty 图片协议，iTerm2 使用自身协议；支持 OSC 8 时自动显示可点击链接，否则以文字显示目标地址。未知终端、tmux/screen/Zellij 和重定向默认降级。使用 `--link never|always`、`--image never|always|kitty|iterm2` 可显式覆盖（`--link always` 依赖彩色输出，管道输出时需同时传入 `--color`）。支持独立 PNG/JPEG/GIF/WebP 文件及二进制 stdin；Native 可将非 PNG 图片转成 Kitty 所需的 PNG。`--image-width`、`--image-height`（默认高 40 单元格）、`--upscale` 控制尺寸，`--fallback auto|markdown|describe|none` 控制文字回退，`--max-image-bytes` 限制单张图片大小（默认 4 MiB）。
+
+Markdown 中仅独立成段的本地图片使用协议内联展示；路径相对文档目录（stdin/inline 时为 cwd），目录外路径和符号链接只作文字回退。远程图片不自动下载。`--format text`、`--format md` 和写文件不会包含图片或超链接控制序列。`--no-color` 仅关闭 ANSI 样式，图片可用 `--image never` 独立关闭。
 
 ## 排查问题
 

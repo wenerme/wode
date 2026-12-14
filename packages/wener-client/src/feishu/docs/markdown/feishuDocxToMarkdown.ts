@@ -1,12 +1,20 @@
 /**
  * Feishu Document Block to Markdown converter.
  *
- * Standalone module — no external dependencies, pure functions, zero side effects.
+ * Standalone module — no third-party dependencies, pure functions, zero side effects.
  * Input: flat array of blocks from docx.documentBlock.list() API.
  * Output: formatted Markdown string.
  *
  * @module feishu-docx-markdown
  */
+
+import { BlockType } from '../../document';
+import {
+	feishuCalloutMarker,
+	feishuEscapeMarkdownText,
+	type FeishuInlinePart,
+	feishuJoinInlineMarkdown,
+} from './extensions';
 
 // ---- Public API ----
 
@@ -47,7 +55,7 @@ export interface EntityInfo {
  * @param options - Conversion options
  * @returns Formatted Markdown string
  */
-export function buildMarkdownFromDocBlock(blocks: FeishuBlock[], options?: ConvertOptions): string {
+export function buildMarkdownFromDocBlock(blocks: FeishuMarkdownBlock[], options?: ConvertOptions): string {
 	const opts: Required<ConvertOptions> = {
 		imageTokenToUrl: options?.imageTokenToUrl ?? ((token) => token),
 		fileTokenToUrl: options?.fileTokenToUrl ?? ((token) => token),
@@ -57,7 +65,7 @@ export function buildMarkdownFromDocBlock(blocks: FeishuBlock[], options?: Conve
 	};
 
 	const blockMap = buildBlockMap(blocks);
-	const pageBlock = blocks.find((b) => b.block_type === BlockType.Page);
+	const pageBlock = blocks.find((b) => b.block_type === BlockType.page);
 	if (!pageBlock) return '';
 
 	const lines: string[] = [];
@@ -77,82 +85,86 @@ export function buildMarkdownFromDocBlock(blocks: FeishuBlock[], options?: Conve
 
 	// Render top-level children in order
 	const children = pageBlock.children || [];
+	const rendered: RenderedBlock[] = [];
 	let orderedCounter = 0;
 	for (let i = 0; i < children.length; i++) {
 		const child = blockMap.get(children[i]);
 		if (!child) continue;
 
 		// Skip first heading if it duplicates the page title
-		if (i === 0 && pageTitleText && child.block_type === BlockType.Heading1) {
+		if (i === 0 && pageTitleText && child.block_type === BlockType.heading1) {
 			const h1Text = renderElements(getBlockTextData(child)?.elements, opts).trim();
 			if (h1Text === pageTitleText) continue;
 		}
 
 		// Track ordered list numbering
-		if (child.block_type === BlockType.Ordered) {
+		if (child.block_type === BlockType.ordered) {
 			orderedCounter++;
 		} else {
 			orderedCounter = 0;
 		}
 
-		const rendered = renderBlock(child, blockMap, opts, 0, orderedCounter);
-		if (rendered) {
-			lines.push(rendered);
+		const text = renderBlock(child, blockMap, opts, 0, orderedCounter);
+		if (text) {
+			rendered.push({ block: child, text });
 		}
 	}
 
-	return (
-		lines
-			.join('\n')
-			.replace(/\n{3,}/g, '\n\n')
-			// Collapse blank lines between consecutive list items (but not before first item)
-			.replace(/(^[ \t]*(?:[-*]|\d+\.|- \[[ x]\]) .+)\n\n(?=[ \t]*(?:[-*]|\d+\.|- \[[ x]\]) )/gm, '$1\n')
-			.trim() + '\n'
-	);
+	const head = lines.length ? `${lines.join('\n')}\n` : '';
+	return `${`${head}${joinBlocks(rendered, opts)}`.replace(/\n{3,}/g, '\n\n').trim()}\n`;
 }
 
-// ---- Block Types (numeric enum matching Feishu API) ----
+/** A block and its rendered Markdown (ending with a line break). */
+interface RenderedBlock {
+	block: FeishuMarkdownBlock;
+	text: string;
+}
 
-const BlockType = {
-	Page: 1,
-	Text: 2,
-	Heading1: 3,
-	Heading2: 4,
-	Heading3: 5,
-	Heading4: 6,
-	Heading5: 7,
-	Heading6: 8,
-	Heading7: 9,
-	Heading8: 10,
-	Heading9: 11,
-	Bullet: 12,
-	Ordered: 13,
-	Code: 14,
-	Quote: 15,
-	Todo: 17,
-	Bitable: 18,
-	Callout: 19,
-	ChatCard: 20,
-	Diagram: 21,
-	Divider: 22,
-	File: 23,
-	Grid: 24,
-	GridColumn: 25,
-	Iframe: 26,
-	Image: 27,
-	ISV: 28,
-	Mindnote: 29,
-	Sheet: 30,
-	Table: 31,
-	TableCell: 32,
-	View: 33,
-	QuoteContainer: 34,
-	Task: 35,
-	OKR: 36,
-	AddOns: 40,
-	Board: 43,
-	Undefined: 999,
-} as const;
+const LIST_ITEMS: ReadonlySet<number> = new Set([BlockType.bullet, BlockType.ordered, BlockType.todo]);
+/** Whether a block's own text holds a user mention. */
+const holdsMention = (block: FeishuMarkdownBlock) =>
+	getBlockTextData(block)?.elements?.some((element) => element.mention_user) ?? false;
+
+/**
+ * Blocks rendered one after another, as a document body: one blank line apart, except neighbouring list items, which
+ * stay one tight list. A list item holding a user mention stands apart from its neighbours by blank lines, so a write
+ * reads it as a paragraph of its own (`extensions.ts` needs each one that holds a mention to convert to one block).
+ * With block IDs (`includeBlockId`) every block stands apart.
+ */
+function joinBlocks(rendered: readonly RenderedBlock[], opts: Required<ConvertOptions>): string {
+	const tight = (previous: FeishuMarkdownBlock, current: FeishuMarkdownBlock) =>
+		!opts.includeBlockId &&
+		LIST_ITEMS.has(previous.block_type) &&
+		LIST_ITEMS.has(current.block_type) &&
+		!holdsMention(previous) &&
+		!holdsMention(current);
+	let out = '';
+	for (const [index, entry] of rendered.entries()) {
+		if (index && !tight(rendered[index - 1]!.block, entry.block)) out += '\n';
+		out += entry.text;
+	}
+	return out;
+}
+
+/** Child blocks rendered as a document body of their own (a callout's), numbered lists counted as at the top. */
+function renderBody(
+	children: readonly string[],
+	blockMap: Map<string, FeishuMarkdownBlock>,
+	opts: Required<ConvertOptions>,
+): string {
+	const rendered: RenderedBlock[] = [];
+	let orderedCounter = 0;
+	for (const id of children) {
+		const child = blockMap.get(id);
+		if (!child) continue;
+		orderedCounter = child.block_type === BlockType.ordered ? orderedCounter + 1 : 0;
+		const text = renderBlock(child, blockMap, opts, 0, orderedCounter);
+		if (text) rendered.push({ block: child, text });
+	}
+	return joinBlocks(rendered, opts)
+		.replace(/\n{3,}/g, '\n\n')
+		.trim();
+}
 
 // ---- Code Language Map ----
 
@@ -236,10 +248,14 @@ const CODE_LANG_MAP: Record<number, string> = {
 
 // ---- Types (minimal, matching Feishu API response shape) ----
 
-export interface FeishuBlock {
+/**
+ * What the conversion takes: a block whose `parent_id` may be missing, since the conversion walks `children` and
+ * never reads it. `FeishuBlock` keeps the API shape.
+ */
+export interface FeishuMarkdownBlock {
 	block_id: string;
 	block_type: number;
-	parent_id: string;
+	parent_id?: string;
 	children?: string[];
 	// Each block type has its own data field
 	page?: FeishuTextData;
@@ -284,6 +300,11 @@ export interface FeishuBlock {
 	task?: { task_id?: string };
 	add_ons?: { component_id?: string; component_type_id?: string; record?: string };
 	[key: string]: unknown;
+}
+
+/** A block as the API returns it; every block but the root page has a parent. */
+export interface FeishuBlock extends FeishuMarkdownBlock {
+	parent_id: string;
 }
 
 export interface FeishuTextData {
@@ -356,8 +377,8 @@ function annotateBlock(blockId: string, content: string, opts: Required<ConvertO
 
 // ---- Internal: Block Map ----
 
-function buildBlockMap(blocks: FeishuBlock[]): Map<string, FeishuBlock> {
-	const map = new Map<string, FeishuBlock>();
+function buildBlockMap(blocks: FeishuMarkdownBlock[]): Map<string, FeishuMarkdownBlock> {
+	const map = new Map<string, FeishuMarkdownBlock>();
 	for (const block of blocks) {
 		map.set(block.block_id, block);
 	}
@@ -366,37 +387,55 @@ function buildBlockMap(blocks: FeishuBlock[]): Map<string, FeishuBlock> {
 
 // ---- Internal: Get text data from a block by its type ----
 
-function getBlockTextData(block: FeishuBlock): FeishuTextData | undefined {
+function getBlockTextData(block: FeishuMarkdownBlock): FeishuTextData | undefined {
 	const type = block.block_type;
-	if (type === BlockType.Page) return block.page;
-	if (type === BlockType.Text) return block.text;
-	if (type === BlockType.Heading1) return block.heading1;
-	if (type === BlockType.Heading2) return block.heading2;
-	if (type === BlockType.Heading3) return block.heading3;
-	if (type === BlockType.Heading4) return block.heading4;
-	if (type === BlockType.Heading5) return block.heading5;
-	if (type === BlockType.Heading6) return block.heading6;
-	if (type === BlockType.Heading7) return block.heading7;
-	if (type === BlockType.Heading8) return block.heading8;
-	if (type === BlockType.Heading9) return block.heading9;
-	if (type === BlockType.Bullet) return block.bullet;
-	if (type === BlockType.Ordered) return block.ordered;
-	if (type === BlockType.Code) return block.code;
-	if (type === BlockType.Quote) return block.quote;
-	if (type === BlockType.Todo) return block.todo;
+	if (type === BlockType.page) return block.page;
+	if (type === BlockType.text) return block.text;
+	if (type === BlockType.heading1) return block.heading1;
+	if (type === BlockType.heading2) return block.heading2;
+	if (type === BlockType.heading3) return block.heading3;
+	if (type === BlockType.heading4) return block.heading4;
+	if (type === BlockType.heading5) return block.heading5;
+	if (type === BlockType.heading6) return block.heading6;
+	if (type === BlockType.heading7) return block.heading7;
+	if (type === BlockType.heading8) return block.heading8;
+	if (type === BlockType.heading9) return block.heading9;
+	if (type === BlockType.bullet) return block.bullet;
+	if (type === BlockType.ordered) return block.ordered;
+	if (type === BlockType.code) return block.code;
+	if (type === BlockType.quote) return block.quote;
+	if (type === BlockType.todo) return block.todo;
 	return undefined;
 }
 
 // ---- Internal: Render inline elements with styles ----
 
-function renderElements(elements: FeishuTextElement[] | undefined, opts: Required<ConvertOptions>): string {
+/**
+ * Inline elements as Markdown. Outside code (`code`, a code block's text), text that a write would read as a mention or
+ * a callout marker is escaped, per element and again once joined (`feishuJoinInlineMarkdown`: text split across runs
+ * must not read as one either), and so is a `(` right after a mention (which would make it a link); a user mention is
+ * `[@open_id]` (`extensions.ts`), or `[@name]` with `entityInfo`.
+ */
+function renderElements(
+	elements: FeishuTextElement[] | undefined,
+	opts: Required<ConvertOptions>,
+	code = false,
+): string {
 	if (!elements || elements.length === 0) return '';
 
-	const parts: string[] = [];
+	const parts: FeishuInlinePart[] = [];
+	let afterMention = false;
+	const push = (text: string, kind: FeishuInlinePart['kind'] = 'text') => {
+		parts.push({ text: afterMention && !code && text.startsWith('(') ? `\\${text}` : text, kind });
+		afterMention = kind === 'mention';
+	};
+	// Text a write reads back as text (not for code); a destination too, where an escape is read the same.
+	const escape = (text: string) => (code ? text : feishuEscapeMarkdownText(text));
 	for (const el of elements) {
 		if (el.text_run) {
-			const { content, text_element_style: style } = el.text_run;
-			if (!content) continue;
+			const { content: raw, text_element_style: style } = el.text_run;
+			if (!raw) continue;
+			const content = style?.inline_code ? raw : escape(raw);
 			let text = content;
 
 			// Apply inline styles
@@ -412,40 +451,40 @@ function renderElements(elements: FeishuTextElement[] | undefined, opts: Require
 
 			if (style?.link?.url) {
 				const url = decodeURIComponent(style.link.url);
-				text = `[${content}](${url})`;
-			}
-
-			parts.push(text);
+				push(`[${content}](${escape(url)})`, 'syntax');
+			} else push(text, style?.inline_code ? 'code' : 'text');
 		} else if (el.mention_doc) {
 			const { title, url, token } = el.mention_doc;
-			const displayTitle = title || token;
+			const displayTitle = escape(title || token);
 			const decodedUrl = url ? decodeURIComponent(url) : '';
-			parts.push(decodedUrl ? `[${displayTitle}](${decodedUrl})` : displayTitle);
+			if (decodedUrl) push(`[${displayTitle}](${escape(decodedUrl)})`, 'syntax');
+			else push(displayTitle);
 		} else if (el.mention_user) {
 			const userId = el.mention_user.user_id;
 			const userInfo = opts.entityInfo[`user:${userId}`];
 			// Format: [@name] or [@user_id] — detectable on push for round-trip
-			parts.push(`[@${userInfo?.label || userId}]`);
+			push(`[@${userInfo?.label || userId}]`, 'mention');
 		} else if (el.equation) {
-			parts.push(`$${el.equation.content}$`);
+			push(`$${escape(el.equation.content)}$`);
 		} else if (el.reminder) {
 			const date = new Date(el.reminder.expire_time);
-			parts.push(el.reminder.is_whole_day ? date.toLocaleDateString() : date.toLocaleString());
+			push(el.reminder.is_whole_day ? date.toLocaleDateString() : date.toLocaleString());
 		} else if (el.file) {
 			if (el.file.file_token) {
-				parts.push(`[file](${opts.fileTokenToUrl(el.file.file_token)})`);
+				push(`[file](${escape(opts.fileTokenToUrl(el.file.file_token))})`, 'syntax');
 			}
 		}
 	}
 
-	return parts.join('');
+	// Joined, text across elements must not read as a mention or a callout marker either (not in a code block).
+	return code ? parts.map((part) => part.text).join('') : feishuJoinInlineMarkdown(parts);
 }
 
 // ---- Internal: Render a single block ----
 
 function renderBlock(
-	block: FeishuBlock,
-	blockMap: Map<string, FeishuBlock>,
+	block: FeishuMarkdownBlock,
+	blockMap: Map<string, FeishuMarkdownBlock>,
 	opts: Required<ConvertOptions>,
 	indent: number,
 	orderedIndex?: number,
@@ -455,22 +494,22 @@ function renderBlock(
 	const bid = block.block_id;
 
 	// --- Headings ---
-	if (type >= BlockType.Heading1 && type <= BlockType.Heading9) {
-		const level = type - BlockType.Heading1 + 1;
+	if (type >= BlockType.heading1 && type <= BlockType.heading9) {
+		const level = type - BlockType.heading1 + 1;
 		const text = renderElements(getBlockTextData(block)?.elements, opts).trim();
 		if (!text) return '';
 		return annotateBlock(bid, `${'#'.repeat(level)} ${text}\n`, opts);
 	}
 
 	// --- Text paragraph ---
-	if (type === BlockType.Text) {
+	if (type === BlockType.text) {
 		const text = renderElements(block.text?.elements, opts);
 		if (!text.trim()) return '';
 		return annotateBlock(bid, `${prefix}${text}\n`, opts);
 	}
 
 	// --- Bullet list ---
-	if (type === BlockType.Bullet) {
+	if (type === BlockType.bullet) {
 		const text = renderElements(block.bullet?.elements, opts);
 		let result = `${prefix}- ${text}\n`;
 		result += renderChildren(block, blockMap, opts, indent + 1);
@@ -478,7 +517,7 @@ function renderBlock(
 	}
 
 	// --- Ordered list ---
-	if (type === BlockType.Ordered) {
+	if (type === BlockType.ordered) {
 		const text = renderElements(block.ordered?.elements, opts);
 		const num = orderedIndex || 1;
 		let result = `${prefix}${num}. ${text}\n`;
@@ -487,21 +526,21 @@ function renderBlock(
 	}
 
 	// --- Code block ---
-	if (type === BlockType.Code) {
+	if (type === BlockType.code) {
 		const textData = block.code;
-		const text = renderElements(textData?.elements, opts);
+		const text = renderElements(textData?.elements, opts, true);
 		const lang = CODE_LANG_MAP[textData?.style?.language || 1] || '';
 		return annotateBlock(bid, `\`\`\`${lang}\n${text}\n\`\`\`\n`, opts);
 	}
 
 	// --- Quote ---
-	if (type === BlockType.Quote) {
+	if (type === BlockType.quote) {
 		const text = renderElements(block.quote?.elements, opts);
 		return annotateBlock(bid, `> ${text}\n`, opts);
 	}
 
 	// --- Quote container ---
-	if (type === BlockType.QuoteContainer) {
+	if (type === BlockType.quote_container) {
 		const children = block.children || [];
 		const lines: string[] = [];
 		for (const childId of children) {
@@ -520,7 +559,7 @@ function renderBlock(
 	}
 
 	// --- Todo ---
-	if (type === BlockType.Todo) {
+	if (type === BlockType.todo) {
 		const textData = block.todo;
 		const text = renderElements(textData?.elements, opts);
 		const checked = textData?.style?.done ? 'x' : ' ';
@@ -529,35 +568,21 @@ function renderBlock(
 		return annotateBlock(bid, result, opts);
 	}
 
-	// --- Callout (rendered as blockquote with emoji) ---
-	if (type === BlockType.Callout) {
-		const emoji = block.callout?.emoji_id ? `**${block.callout.emoji_id}** ` : '';
-		const children = block.children || [];
-		const lines: string[] = [];
-		for (const childId of children) {
-			const child = blockMap.get(childId);
-			if (child) {
-				const rendered = renderBlock(child, blockMap, opts, 0).trim();
-				if (rendered) {
-					for (const line of rendered.split('\n')) {
-						lines.push(`> ${line}`);
-					}
-				}
-			}
-		}
-		if (emoji && lines.length > 0) {
-			lines[0] = `> ${emoji}${lines[0].replace(/^> /, '')}`;
-		}
+	// --- Callout: a quote whose first line is its marker, then its blocks as a body (extensions.ts) ---
+	if (type === BlockType.callout) {
+		const { marker } = feishuCalloutMarker(block.callout);
+		const body = renderBody(block.children || [], blockMap, opts);
+		const lines = [`> ${marker}`, ...(body ? body.split('\n').map((line) => (line ? `> ${line}` : '>')) : [])];
 		return annotateBlock(bid, lines.join('\n') + '\n', opts);
 	}
 
 	// --- Divider ---
-	if (type === BlockType.Divider) {
+	if (type === BlockType.divider) {
 		return annotateBlock(bid, '---\n', opts);
 	}
 
 	// --- Image ---
-	if (type === BlockType.Image) {
+	if (type === BlockType.image) {
 		const token = block.image?.token;
 		if (!token) return '';
 		const alt = opts.includeBlockId ? bid : '';
@@ -565,7 +590,7 @@ function renderBlock(
 	}
 
 	// --- File ---
-	if (type === BlockType.File) {
+	if (type === BlockType.file) {
 		const name = block.file?.name || 'file';
 		const token = block.file?.token;
 		if (!token) return annotateBlock(bid, `[${name}]\n`, opts);
@@ -573,34 +598,34 @@ function renderBlock(
 	}
 
 	// --- Iframe / Embed ---
-	if (type === BlockType.Iframe) {
+	if (type === BlockType.iframe) {
 		const url = block.iframe?.component?.url;
 		if (!url) return '';
 		return annotateBlock(bid, `[embed](${decodeURIComponent(url)})\n`, opts);
 	}
 
 	// --- Table ---
-	if (type === BlockType.Table) {
+	if (type === BlockType.table) {
 		return annotateBlock(bid, renderTable(block, blockMap, opts), opts);
 	}
 
 	// --- Table cell (should only be rendered inside table) ---
-	if (type === BlockType.TableCell) {
+	if (type === BlockType.table_cell) {
 		return '';
 	}
 
 	// --- Grid (columns layout — render children sequentially) ---
-	if (type === BlockType.Grid || type === BlockType.GridColumn) {
+	if (type === BlockType.grid || type === BlockType.grid_column) {
 		return annotateBlock(bid, renderChildren(block, blockMap, opts, indent), opts);
 	}
 
 	// --- View (container for files etc.) ---
-	if (type === BlockType.View) {
+	if (type === BlockType.view) {
 		return annotateBlock(bid, renderChildren(block, blockMap, opts, indent), opts);
 	}
 
 	// --- AddOns (e.g. Mermaid addon) ---
-	if (type === BlockType.AddOns) {
+	if (type === BlockType.add_ons) {
 		const addOns = block.add_ons;
 		if (addOns?.record) {
 			try {
@@ -620,22 +645,22 @@ function renderBlock(
 	// When nested as children of list items, render as indented sub-items.
 	{
 		const embeddedLabel =
-			type === BlockType.Board
+			type === BlockType.board
 				? '画板'
-				: type === BlockType.Sheet
+				: type === BlockType.sheet
 					? '电子表格'
-					: type === BlockType.Bitable
+					: type === BlockType.bitable
 						? '多维表格'
-						: type === BlockType.Mindnote
+						: type === BlockType.mindnote
 							? '思维笔记'
 							: undefined;
 		if (embeddedLabel) {
 			const embeddedToken =
-				type === BlockType.Board
+				type === BlockType.board
 					? block.board?.token
-					: type === BlockType.Sheet
+					: type === BlockType.sheet
 						? block.sheet?.token
-						: type === BlockType.Bitable
+						: type === BlockType.bitable
 							? block.bitable?.token
 							: block.mindnote?.token;
 			const bullet = indent > 0 ? `${prefix}- ` : '';
@@ -648,7 +673,7 @@ function renderBlock(
 	}
 
 	// --- Task ---
-	if (type === BlockType.Task) {
+	if (type === BlockType.task) {
 		const taskId = block.task?.task_id;
 		const bullet = indent > 0 ? `${prefix}- ` : '';
 		if (taskId) {
@@ -679,8 +704,8 @@ function renderBlock(
 
 /** Render children with ordered list tracking */
 function renderChildrenWithOrder(
-	block: FeishuBlock,
-	blockMap: Map<string, FeishuBlock>,
+	block: FeishuMarkdownBlock,
+	blockMap: Map<string, FeishuMarkdownBlock>,
 	opts: Required<ConvertOptions>,
 	indent: number,
 ): string {
@@ -692,7 +717,7 @@ function renderChildrenWithOrder(
 	for (const childId of children) {
 		const child = blockMap.get(childId);
 		if (!child) continue;
-		if (child.block_type === BlockType.Ordered) {
+		if (child.block_type === BlockType.ordered) {
 			orderedCounter++;
 		} else {
 			orderedCounter = 0;
@@ -704,8 +729,8 @@ function renderChildrenWithOrder(
 }
 
 function renderChildren(
-	block: FeishuBlock,
-	blockMap: Map<string, FeishuBlock>,
+	block: FeishuMarkdownBlock,
+	blockMap: Map<string, FeishuMarkdownBlock>,
 	opts: Required<ConvertOptions>,
 	indent: number,
 ): string {
@@ -725,7 +750,11 @@ function renderChildren(
 
 // ---- Internal: Table rendering ----
 
-function renderTable(block: FeishuBlock, blockMap: Map<string, FeishuBlock>, opts: Required<ConvertOptions>): string {
+function renderTable(
+	block: FeishuMarkdownBlock,
+	blockMap: Map<string, FeishuMarkdownBlock>,
+	opts: Required<ConvertOptions>,
+): string {
 	const tableData = block.table;
 	if (!tableData?.property) return '';
 
@@ -775,8 +804,8 @@ function renderTable(block: FeishuBlock, blockMap: Map<string, FeishuBlock>, opt
 }
 
 function renderTableCellContent(
-	cellBlock: FeishuBlock,
-	blockMap: Map<string, FeishuBlock>,
+	cellBlock: FeishuMarkdownBlock,
+	blockMap: Map<string, FeishuMarkdownBlock>,
 	opts: Required<ConvertOptions>,
 ): string {
 	const children = cellBlock.children || [];
@@ -791,7 +820,7 @@ function renderTableCellContent(
 		if (textData?.elements) {
 			const text = renderElements(textData.elements, opts).trim();
 			if (text) parts.push(text);
-		} else if (child.block_type === BlockType.Image && child.image?.token) {
+		} else if (child.block_type === BlockType.image && child.image?.token) {
 			parts.push(`![](${opts.imageTokenToUrl(child.image.token)})`);
 		}
 	}

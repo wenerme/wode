@@ -1,0 +1,1938 @@
+{
+	"meta": {
+		"source": "schpet/linear-cli/graphql/schema.graphql",
+		"sha256": "b4fd631889ff7fe9a8c1c1986864720eb47141255731565d808ee006d60c67ce"
+	},
+	"query": {
+		"administrableTeams": [
+			"after",
+			"before",
+			"filter",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy"
+		],
+		"agentActivities": [
+			"after",
+			"before",
+			"filter",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy"
+		],
+		"agentActivity": [
+			"id"
+		],
+		"agentSession": [
+			"id"
+		],
+		"agentSessions": [
+			"after",
+			"before",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy"
+		],
+		"applicationInfo": [
+			"clientId"
+		],
+		"archivedTeams": [],
+		"attachment": [
+			"id"
+		],
+		"attachmentIssue": [
+			"id"
+		],
+		"attachmentSources": [
+			"teamId"
+		],
+		"attachments": [
+			"after",
+			"before",
+			"filter",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy"
+		],
+		"attachmentsForURL": [
+			"after",
+			"before",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy",
+			"url"
+		],
+		"auditEntries": [
+			"after",
+			"before",
+			"filter",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy"
+		],
+		"auditEntryTypes": [],
+		"authenticationSessions": [],
+		"availableUsers": [],
+		"comment": [
+			"hash",
+			"id"
+		],
+		"comments": [
+			"after",
+			"before",
+			"filter",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy"
+		],
+		"customView": [
+			"id"
+		],
+		"customViewDetailsSuggestion": [
+			"filter",
+			"modelName"
+		],
+		"customViewHasSubscribers": [
+			"id"
+		],
+		"customViews": [
+			"after",
+			"before",
+			"filter",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy",
+			"sort"
+		],
+		"customer": [
+			"id"
+		],
+		"customerNeed": [
+			"hash",
+			"id"
+		],
+		"customerNeeds": [
+			"after",
+			"before",
+			"filter",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy"
+		],
+		"customerStatus": [
+			"id"
+		],
+		"customerStatuses": [
+			"after",
+			"before",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy"
+		],
+		"customerTier": [
+			"id"
+		],
+		"customerTiers": [
+			"after",
+			"before",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy"
+		],
+		"customers": [
+			"after",
+			"before",
+			"filter",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy",
+			"sorts"
+		],
+		"cycle": [
+			"id"
+		],
+		"cycles": [
+			"after",
+			"before",
+			"filter",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy"
+		],
+		"document": [
+			"id"
+		],
+		"documentContentHistory": [
+			"id"
+		],
+		"documents": [
+			"after",
+			"before",
+			"filter",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy"
+		],
+		"emailIntakeAddress": [
+			"id"
+		],
+		"emoji": [
+			"id"
+		],
+		"emojis": [
+			"after",
+			"before",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy"
+		],
+		"entityExternalLink": [
+			"id"
+		],
+		"externalUser": [
+			"id"
+		],
+		"externalUsers": [
+			"after",
+			"before",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy"
+		],
+		"failuresForOauthWebhooks": [
+			"oauthClientId"
+		],
+		"favorite": [
+			"id"
+		],
+		"favorites": [
+			"after",
+			"before",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy"
+		],
+		"fetchData": [
+			"query"
+		],
+		"initiative": [
+			"id"
+		],
+		"initiativeRelation": [
+			"id"
+		],
+		"initiativeRelations": [
+			"after",
+			"before",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy"
+		],
+		"initiativeToProject": [
+			"id"
+		],
+		"initiativeToProjects": [
+			"after",
+			"before",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy"
+		],
+		"initiativeUpdate": [
+			"id"
+		],
+		"initiativeUpdates": [
+			"after",
+			"before",
+			"filter",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy"
+		],
+		"initiatives": [
+			"after",
+			"before",
+			"filter",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy",
+			"sort"
+		],
+		"integration": [
+			"id"
+		],
+		"integrationHasScopes": [
+			"integrationId",
+			"scopes"
+		],
+		"integrationTemplate": [
+			"id"
+		],
+		"integrationTemplates": [
+			"after",
+			"before",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy"
+		],
+		"integrations": [
+			"after",
+			"before",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy"
+		],
+		"integrationsSettings": [
+			"id"
+		],
+		"issue": [
+			"id"
+		],
+		"issueFigmaFileKeySearch": [
+			"after",
+			"before",
+			"fileKey",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy"
+		],
+		"issueFilterSuggestion": [
+			"projectId",
+			"prompt"
+		],
+		"issueImportCheckCSV": [
+			"csvUrl",
+			"service"
+		],
+		"issueImportCheckSync": [
+			"issueImportId"
+		],
+		"issueImportJqlCheck": [
+			"jiraEmail",
+			"jiraHostname",
+			"jiraProject",
+			"jiraToken",
+			"jql"
+		],
+		"issueLabel": [
+			"id"
+		],
+		"issueLabels": [
+			"after",
+			"before",
+			"filter",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy"
+		],
+		"issuePriorityValues": [],
+		"issueRelation": [
+			"id"
+		],
+		"issueRelations": [
+			"after",
+			"before",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy"
+		],
+		"issueRepositorySuggestions": [
+			"agentSessionId",
+			"candidateRepositories",
+			"issueId"
+		],
+		"issueSearch": [
+			"after",
+			"before",
+			"filter",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy",
+			"query"
+		],
+		"issueTitleSuggestionFromCustomerRequest": [
+			"request"
+		],
+		"issueVcsBranchSearch": [
+			"branchName"
+		],
+		"issues": [
+			"after",
+			"before",
+			"filter",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy",
+			"sort"
+		],
+		"notification": [
+			"id"
+		],
+		"notificationSubscription": [
+			"id"
+		],
+		"notificationSubscriptions": [
+			"after",
+			"before",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy"
+		],
+		"notifications": [
+			"after",
+			"before",
+			"filter",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy"
+		],
+		"notificationsUnreadCount": [],
+		"organization": [],
+		"organizationDomainClaimRequest": [
+			"id"
+		],
+		"organizationExists": [
+			"urlKey"
+		],
+		"organizationInvite": [
+			"id"
+		],
+		"organizationInviteDetails": [
+			"id"
+		],
+		"organizationInvites": [
+			"after",
+			"before",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy"
+		],
+		"organizationMeta": [
+			"urlKey"
+		],
+		"project": [
+			"id"
+		],
+		"projectFilterSuggestion": [
+			"prompt"
+		],
+		"projectLabel": [
+			"id"
+		],
+		"projectLabels": [
+			"after",
+			"before",
+			"filter",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy"
+		],
+		"projectMilestone": [
+			"id"
+		],
+		"projectMilestones": [
+			"after",
+			"before",
+			"filter",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy"
+		],
+		"projectRelation": [
+			"id"
+		],
+		"projectRelations": [
+			"after",
+			"before",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy"
+		],
+		"projectStatus": [
+			"id"
+		],
+		"projectStatusProjectCount": [
+			"id"
+		],
+		"projectStatuses": [
+			"after",
+			"before",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy"
+		],
+		"projectUpdate": [
+			"id"
+		],
+		"projectUpdates": [
+			"after",
+			"before",
+			"filter",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy"
+		],
+		"projects": [
+			"after",
+			"before",
+			"filter",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy",
+			"sort"
+		],
+		"pushSubscriptionTest": [
+			"sendStrategy",
+			"targetMobile"
+		],
+		"rateLimitStatus": [],
+		"release": [
+			"id"
+		],
+		"releasePipeline": [
+			"id"
+		],
+		"releasePipelines": [
+			"after",
+			"before",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy"
+		],
+		"releaseStage": [
+			"id"
+		],
+		"releaseStages": [
+			"after",
+			"before",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy"
+		],
+		"releases": [
+			"after",
+			"before",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy"
+		],
+		"roadmap": [
+			"id"
+		],
+		"roadmapToProject": [
+			"id"
+		],
+		"roadmapToProjects": [
+			"after",
+			"before",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy"
+		],
+		"roadmaps": [
+			"after",
+			"before",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy"
+		],
+		"searchDocuments": [
+			"after",
+			"before",
+			"first",
+			"includeArchived",
+			"includeComments",
+			"last",
+			"orderBy",
+			"teamId",
+			"term"
+		],
+		"searchIssues": [
+			"after",
+			"before",
+			"filter",
+			"first",
+			"includeArchived",
+			"includeComments",
+			"last",
+			"orderBy",
+			"teamId",
+			"term"
+		],
+		"searchProjects": [
+			"after",
+			"before",
+			"first",
+			"includeArchived",
+			"includeComments",
+			"last",
+			"orderBy",
+			"teamId",
+			"term"
+		],
+		"semanticSearch": [
+			"filters",
+			"includeArchived",
+			"maxResults",
+			"query",
+			"types"
+		],
+		"ssoUrlFromEmail": [
+			"email",
+			"isDesktop",
+			"type"
+		],
+		"team": [
+			"id"
+		],
+		"teamMembership": [
+			"id"
+		],
+		"teamMemberships": [
+			"after",
+			"before",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy"
+		],
+		"teams": [
+			"after",
+			"before",
+			"filter",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy"
+		],
+		"template": [
+			"id"
+		],
+		"templates": [],
+		"templatesForIntegration": [
+			"integrationType"
+		],
+		"timeSchedule": [
+			"id"
+		],
+		"timeSchedules": [
+			"after",
+			"before",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy"
+		],
+		"triageResponsibilities": [
+			"after",
+			"before",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy"
+		],
+		"triageResponsibility": [
+			"id"
+		],
+		"user": [
+			"id"
+		],
+		"userSettings": [],
+		"users": [
+			"after",
+			"before",
+			"filter",
+			"first",
+			"includeArchived",
+			"includeDisabled",
+			"last",
+			"orderBy",
+			"sort"
+		],
+		"verifyGitHubEnterpriseServerInstallation": [
+			"integrationId"
+		],
+		"viewer": [],
+		"webhook": [
+			"id"
+		],
+		"webhooks": [
+			"after",
+			"before",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy"
+		],
+		"workflowState": [
+			"id"
+		],
+		"workflowStates": [
+			"after",
+			"before",
+			"filter",
+			"first",
+			"includeArchived",
+			"last",
+			"orderBy"
+		]
+	},
+	"mutation": {
+		"agentActivityCreate": [
+			"input"
+		],
+		"agentActivityCreatePrompt": [
+			"input"
+		],
+		"agentSessionCreate": [
+			"input"
+		],
+		"agentSessionCreateOnComment": [
+			"input"
+		],
+		"agentSessionCreateOnIssue": [
+			"input"
+		],
+		"agentSessionUpdate": [
+			"id",
+			"input"
+		],
+		"agentSessionUpdateExternalUrl": [
+			"id",
+			"input"
+		],
+		"airbyteIntegrationConnect": [
+			"input"
+		],
+		"attachmentCreate": [
+			"input"
+		],
+		"attachmentDelete": [
+			"id"
+		],
+		"attachmentLinkDiscord": [
+			"channelId",
+			"createAsUser",
+			"displayIconUrl",
+			"id",
+			"issueId",
+			"messageId",
+			"title",
+			"url"
+		],
+		"attachmentLinkFront": [
+			"conversationId",
+			"createAsUser",
+			"displayIconUrl",
+			"id",
+			"issueId",
+			"title"
+		],
+		"attachmentLinkGitHubIssue": [
+			"createAsUser",
+			"displayIconUrl",
+			"id",
+			"issueId",
+			"title",
+			"url"
+		],
+		"attachmentLinkGitHubPR": [
+			"createAsUser",
+			"displayIconUrl",
+			"id",
+			"issueId",
+			"linkKind",
+			"title",
+			"url"
+		],
+		"attachmentLinkGitLabMR": [
+			"createAsUser",
+			"displayIconUrl",
+			"id",
+			"issueId",
+			"number",
+			"projectPathWithNamespace",
+			"title",
+			"url"
+		],
+		"attachmentLinkIntercom": [
+			"conversationId",
+			"createAsUser",
+			"displayIconUrl",
+			"id",
+			"issueId",
+			"partId",
+			"title"
+		],
+		"attachmentLinkJiraIssue": [
+			"createAsUser",
+			"displayIconUrl",
+			"id",
+			"issueId",
+			"jiraIssueId",
+			"title",
+			"url"
+		],
+		"attachmentLinkSalesforce": [
+			"createAsUser",
+			"displayIconUrl",
+			"id",
+			"issueId",
+			"title",
+			"url"
+		],
+		"attachmentLinkSlack": [
+			"createAsUser",
+			"displayIconUrl",
+			"id",
+			"issueId",
+			"syncToCommentThread",
+			"title",
+			"url"
+		],
+		"attachmentLinkURL": [
+			"createAsUser",
+			"displayIconUrl",
+			"id",
+			"issueId",
+			"title",
+			"url"
+		],
+		"attachmentLinkZendesk": [
+			"createAsUser",
+			"displayIconUrl",
+			"id",
+			"issueId",
+			"ticketId",
+			"title",
+			"url"
+		],
+		"attachmentSyncToSlack": [
+			"id"
+		],
+		"attachmentUpdate": [
+			"id",
+			"input"
+		],
+		"commentCreate": [
+			"input"
+		],
+		"commentDelete": [
+			"id"
+		],
+		"commentResolve": [
+			"id",
+			"resolvingCommentId"
+		],
+		"commentUnresolve": [
+			"id"
+		],
+		"commentUpdate": [
+			"id",
+			"input",
+			"skipEditedAt"
+		],
+		"contactCreate": [
+			"input"
+		],
+		"contactSalesCreate": [
+			"input"
+		],
+		"createCsvExportReport": [
+			"includePrivateTeamIds"
+		],
+		"createInitiativeUpdateReminder": [
+			"initiativeId",
+			"userId"
+		],
+		"createOrganizationFromOnboarding": [
+			"input",
+			"survey"
+		],
+		"createProjectUpdateReminder": [
+			"projectId",
+			"userId"
+		],
+		"customViewCreate": [
+			"input"
+		],
+		"customViewDelete": [
+			"id"
+		],
+		"customViewUpdate": [
+			"id",
+			"input"
+		],
+		"customerCreate": [
+			"input"
+		],
+		"customerDelete": [
+			"id"
+		],
+		"customerMerge": [
+			"sourceCustomerId",
+			"targetCustomerId"
+		],
+		"customerNeedArchive": [
+			"id"
+		],
+		"customerNeedCreate": [
+			"input"
+		],
+		"customerNeedCreateFromAttachment": [
+			"input"
+		],
+		"customerNeedDelete": [
+			"id",
+			"keepAttachment"
+		],
+		"customerNeedUnarchive": [
+			"id"
+		],
+		"customerNeedUpdate": [
+			"id",
+			"input"
+		],
+		"customerStatusCreate": [
+			"input"
+		],
+		"customerStatusDelete": [
+			"id"
+		],
+		"customerStatusUpdate": [
+			"id",
+			"input"
+		],
+		"customerTierCreate": [
+			"input"
+		],
+		"customerTierDelete": [
+			"id"
+		],
+		"customerTierUpdate": [
+			"id",
+			"input"
+		],
+		"customerUnsync": [
+			"id"
+		],
+		"customerUpdate": [
+			"id",
+			"input"
+		],
+		"customerUpsert": [
+			"input"
+		],
+		"cycleArchive": [
+			"id"
+		],
+		"cycleCreate": [
+			"input"
+		],
+		"cycleShiftAll": [
+			"input"
+		],
+		"cycleStartUpcomingCycleToday": [
+			"id"
+		],
+		"cycleUpdate": [
+			"id",
+			"input"
+		],
+		"documentCreate": [
+			"input"
+		],
+		"documentDelete": [
+			"id"
+		],
+		"documentUnarchive": [
+			"id"
+		],
+		"documentUpdate": [
+			"id",
+			"input"
+		],
+		"emailIntakeAddressCreate": [
+			"input"
+		],
+		"emailIntakeAddressDelete": [
+			"id"
+		],
+		"emailIntakeAddressRotate": [
+			"id"
+		],
+		"emailIntakeAddressUpdate": [
+			"id",
+			"input"
+		],
+		"emailTokenUserAccountAuth": [
+			"input"
+		],
+		"emailUnsubscribe": [
+			"input"
+		],
+		"emailUserAccountAuthChallenge": [
+			"input"
+		],
+		"emojiCreate": [
+			"input"
+		],
+		"emojiDelete": [
+			"id"
+		],
+		"entityExternalLinkCreate": [
+			"input"
+		],
+		"entityExternalLinkDelete": [
+			"id"
+		],
+		"entityExternalLinkUpdate": [
+			"id",
+			"input"
+		],
+		"favoriteCreate": [
+			"input"
+		],
+		"favoriteDelete": [
+			"id"
+		],
+		"favoriteUpdate": [
+			"id",
+			"input"
+		],
+		"fileUpload": [
+			"contentType",
+			"filename",
+			"makePublic",
+			"metaData",
+			"size"
+		],
+		"fileUploadDangerouslyDelete": [
+			"assetUrl"
+		],
+		"gitAutomationStateCreate": [
+			"input"
+		],
+		"gitAutomationStateDelete": [
+			"id"
+		],
+		"gitAutomationStateUpdate": [
+			"id",
+			"input"
+		],
+		"gitAutomationTargetBranchCreate": [
+			"input"
+		],
+		"gitAutomationTargetBranchDelete": [
+			"id"
+		],
+		"gitAutomationTargetBranchUpdate": [
+			"id",
+			"input"
+		],
+		"googleUserAccountAuth": [
+			"input"
+		],
+		"imageUploadFromUrl": [
+			"url"
+		],
+		"importFileUpload": [
+			"contentType",
+			"filename",
+			"metaData",
+			"size"
+		],
+		"initiativeArchive": [
+			"id"
+		],
+		"initiativeCreate": [
+			"input"
+		],
+		"initiativeDelete": [
+			"id"
+		],
+		"initiativeRelationCreate": [
+			"input"
+		],
+		"initiativeRelationDelete": [
+			"id"
+		],
+		"initiativeRelationUpdate": [
+			"id",
+			"input"
+		],
+		"initiativeToProjectCreate": [
+			"input"
+		],
+		"initiativeToProjectDelete": [
+			"id"
+		],
+		"initiativeToProjectUpdate": [
+			"id",
+			"input"
+		],
+		"initiativeUnarchive": [
+			"id"
+		],
+		"initiativeUpdate": [
+			"id",
+			"input"
+		],
+		"initiativeUpdateArchive": [
+			"id"
+		],
+		"initiativeUpdateCreate": [
+			"input"
+		],
+		"initiativeUpdateUnarchive": [
+			"id"
+		],
+		"initiativeUpdateUpdate": [
+			"id",
+			"input"
+		],
+		"integrationArchive": [
+			"id"
+		],
+		"integrationAsksConnectChannel": [
+			"code",
+			"redirectUri"
+		],
+		"integrationCustomerDataAttributesRefresh": [
+			"input"
+		],
+		"integrationDelete": [
+			"id",
+			"skipInstallationDeletion"
+		],
+		"integrationDiscord": [
+			"code",
+			"redirectUri"
+		],
+		"integrationFigma": [
+			"code",
+			"redirectUri"
+		],
+		"integrationFront": [
+			"code",
+			"redirectUri"
+		],
+		"integrationGitHubEnterpriseServerConnect": [
+			"githubUrl",
+			"organizationName"
+		],
+		"integrationGitHubPersonal": [
+			"code",
+			"codeAccess"
+		],
+		"integrationGithubCommitCreate": [],
+		"integrationGithubConnect": [
+			"code",
+			"codeAccess",
+			"installationId"
+		],
+		"integrationGithubImportConnect": [
+			"code",
+			"installationId"
+		],
+		"integrationGithubImportRefresh": [
+			"id"
+		],
+		"integrationGitlabConnect": [
+			"accessToken",
+			"gitlabUrl"
+		],
+		"integrationGong": [
+			"code",
+			"redirectUri"
+		],
+		"integrationGoogleCalendarPersonalConnect": [
+			"code"
+		],
+		"integrationGoogleSheets": [
+			"code"
+		],
+		"integrationIntercom": [
+			"code",
+			"domainUrl",
+			"redirectUri"
+		],
+		"integrationIntercomDelete": [],
+		"integrationIntercomSettingsUpdate": [
+			"input"
+		],
+		"integrationJiraPersonal": [
+			"accessToken",
+			"code"
+		],
+		"integrationJiraUpdate": [
+			"input"
+		],
+		"integrationLaunchDarklyConnect": [
+			"code",
+			"environment",
+			"projectKey"
+		],
+		"integrationLaunchDarklyPersonalConnect": [
+			"code"
+		],
+		"integrationLoom": [],
+		"integrationMcpServerConnect": [
+			"serverUrl",
+			"teamId"
+		],
+		"integrationMcpServerPersonalConnect": [
+			"serverUrl"
+		],
+		"integrationOpsgenieConnect": [
+			"apiKey"
+		],
+		"integrationOpsgenieRefreshScheduleMappings": [],
+		"integrationPagerDutyConnect": [
+			"code",
+			"redirectUri"
+		],
+		"integrationPagerDutyRefreshScheduleMappings": [],
+		"integrationRequest": [
+			"input"
+		],
+		"integrationSalesforce": [
+			"code",
+			"redirectUri",
+			"subdomain"
+		],
+		"integrationSalesforceMetadataRefresh": [
+			"id"
+		],
+		"integrationSentryConnect": [
+			"code",
+			"installationId",
+			"organizationSlug"
+		],
+		"integrationSettingsUpdate": [
+			"id",
+			"input"
+		],
+		"integrationSlack": [
+			"code",
+			"redirectUri",
+			"shouldUseV2Auth"
+		],
+		"integrationSlackAsks": [
+			"code",
+			"redirectUri"
+		],
+		"integrationSlackCustomViewNotifications": [
+			"code",
+			"customViewId",
+			"redirectUri"
+		],
+		"integrationSlackCustomerChannelLink": [
+			"code",
+			"customerId",
+			"redirectUri"
+		],
+		"integrationSlackImportEmojis": [
+			"code",
+			"redirectUri"
+		],
+		"integrationSlackInitiativePost": [
+			"code",
+			"initiativeId",
+			"redirectUri"
+		],
+		"integrationSlackOrAsksUpdateSlackTeamName": [
+			"integrationId"
+		],
+		"integrationSlackOrgInitiativeUpdatesPost": [
+			"code",
+			"redirectUri"
+		],
+		"integrationSlackOrgProjectUpdatesPost": [
+			"code",
+			"redirectUri"
+		],
+		"integrationSlackPersonal": [
+			"code",
+			"redirectUri"
+		],
+		"integrationSlackPost": [
+			"code",
+			"redirectUri",
+			"shouldUseV2Auth",
+			"teamId"
+		],
+		"integrationSlackProjectPost": [
+			"code",
+			"projectId",
+			"redirectUri",
+			"service"
+		],
+		"integrationSlackWorkflowAccessUpdate": [
+			"enabled",
+			"integrationId"
+		],
+		"integrationTemplateCreate": [
+			"input"
+		],
+		"integrationTemplateDelete": [
+			"id"
+		],
+		"integrationUpdate": [
+			"id",
+			"input"
+		],
+		"integrationZendesk": [
+			"code",
+			"redirectUri",
+			"scope",
+			"subdomain"
+		],
+		"integrationsSettingsCreate": [
+			"input"
+		],
+		"integrationsSettingsUpdate": [
+			"id",
+			"input"
+		],
+		"issueAddLabel": [
+			"id",
+			"labelId"
+		],
+		"issueArchive": [
+			"id",
+			"trash"
+		],
+		"issueBatchCreate": [
+			"input"
+		],
+		"issueBatchUpdate": [
+			"ids",
+			"input"
+		],
+		"issueCreate": [
+			"input"
+		],
+		"issueDelete": [
+			"id",
+			"permanentlyDelete"
+		],
+		"issueDescriptionUpdateFromFront": [
+			"description",
+			"id"
+		],
+		"issueExternalSyncDisable": [
+			"attachmentId"
+		],
+		"issueImportCreateAsana": [
+			"asanaTeamName",
+			"asanaToken",
+			"id",
+			"includeClosedIssues",
+			"instantProcess",
+			"teamId",
+			"teamName"
+		],
+		"issueImportCreateCSVJira": [
+			"csvUrl",
+			"jiraEmail",
+			"jiraHostname",
+			"jiraToken",
+			"teamId",
+			"teamName"
+		],
+		"issueImportCreateClubhouse": [
+			"clubhouseGroupName",
+			"clubhouseToken",
+			"id",
+			"includeClosedIssues",
+			"instantProcess",
+			"teamId",
+			"teamName"
+		],
+		"issueImportCreateGithub": [
+			"githubLabels",
+			"githubRepoIds",
+			"includeClosedIssues",
+			"instantProcess",
+			"teamId",
+			"teamName"
+		],
+		"issueImportCreateJira": [
+			"id",
+			"includeClosedIssues",
+			"instantProcess",
+			"jiraEmail",
+			"jiraHostname",
+			"jiraProject",
+			"jiraToken",
+			"jql",
+			"teamId",
+			"teamName"
+		],
+		"issueImportCreateLinearV2": [
+			"id",
+			"linearSourceOrganizationId"
+		],
+		"issueImportDelete": [
+			"issueImportId"
+		],
+		"issueImportProcess": [
+			"issueImportId",
+			"mapping"
+		],
+		"issueImportUpdate": [
+			"id",
+			"input"
+		],
+		"issueLabelCreate": [
+			"input",
+			"replaceTeamLabels"
+		],
+		"issueLabelDelete": [
+			"id"
+		],
+		"issueLabelRestore": [
+			"id"
+		],
+		"issueLabelRetire": [
+			"id"
+		],
+		"issueLabelUpdate": [
+			"id",
+			"input",
+			"replaceTeamLabels"
+		],
+		"issueRelationCreate": [
+			"input",
+			"overrideCreatedAt"
+		],
+		"issueRelationDelete": [
+			"id"
+		],
+		"issueRelationUpdate": [
+			"id",
+			"input"
+		],
+		"issueReminder": [
+			"id",
+			"reminderAt"
+		],
+		"issueRemoveLabel": [
+			"id",
+			"labelId"
+		],
+		"issueSubscribe": [
+			"id",
+			"userEmail",
+			"userId"
+		],
+		"issueUnarchive": [
+			"id"
+		],
+		"issueUnsubscribe": [
+			"id",
+			"userEmail",
+			"userId"
+		],
+		"issueUpdate": [
+			"id",
+			"input"
+		],
+		"jiraIntegrationConnect": [
+			"input"
+		],
+		"joinOrganizationFromOnboarding": [
+			"input"
+		],
+		"leaveOrganization": [
+			"organizationId"
+		],
+		"logout": [
+			"reason"
+		],
+		"logoutAllSessions": [
+			"reason"
+		],
+		"logoutOtherSessions": [
+			"reason"
+		],
+		"logoutSession": [
+			"sessionId"
+		],
+		"notificationArchive": [
+			"id"
+		],
+		"notificationArchiveAll": [
+			"input"
+		],
+		"notificationCategoryChannelSubscriptionUpdate": [
+			"category",
+			"channel",
+			"subscribe"
+		],
+		"notificationMarkReadAll": [
+			"input",
+			"readAt"
+		],
+		"notificationMarkUnreadAll": [
+			"input"
+		],
+		"notificationSnoozeAll": [
+			"input",
+			"snoozedUntilAt"
+		],
+		"notificationSubscriptionCreate": [
+			"input"
+		],
+		"notificationSubscriptionDelete": [
+			"id"
+		],
+		"notificationSubscriptionUpdate": [
+			"id",
+			"input"
+		],
+		"notificationUnarchive": [
+			"id"
+		],
+		"notificationUnsnoozeAll": [
+			"input",
+			"unsnoozedAt"
+		],
+		"notificationUpdate": [
+			"id",
+			"input"
+		],
+		"organizationCancelDelete": [],
+		"organizationDelete": [
+			"input"
+		],
+		"organizationDeleteChallenge": [],
+		"organizationDomainClaim": [
+			"id"
+		],
+		"organizationDomainCreate": [
+			"input",
+			"triggerEmailVerification"
+		],
+		"organizationDomainDelete": [
+			"id"
+		],
+		"organizationDomainUpdate": [
+			"id",
+			"input"
+		],
+		"organizationDomainVerify": [
+			"input"
+		],
+		"organizationInviteCreate": [
+			"input"
+		],
+		"organizationInviteDelete": [
+			"id"
+		],
+		"organizationInviteUpdate": [
+			"id",
+			"input"
+		],
+		"organizationStartTrial": [],
+		"organizationStartTrialForPlan": [
+			"input"
+		],
+		"organizationUpdate": [
+			"input"
+		],
+		"passkeyLoginFinish": [
+			"authId",
+			"response"
+		],
+		"passkeyLoginStart": [
+			"authId"
+		],
+		"projectAddLabel": [
+			"id",
+			"labelId"
+		],
+		"projectArchive": [
+			"id",
+			"trash"
+		],
+		"projectCreate": [
+			"connectSlackChannel",
+			"input"
+		],
+		"projectDelete": [
+			"id"
+		],
+		"projectLabelCreate": [
+			"input"
+		],
+		"projectLabelDelete": [
+			"id"
+		],
+		"projectLabelRestore": [
+			"id"
+		],
+		"projectLabelRetire": [
+			"id"
+		],
+		"projectLabelUpdate": [
+			"id",
+			"input"
+		],
+		"projectMilestoneCreate": [
+			"input"
+		],
+		"projectMilestoneDelete": [
+			"id"
+		],
+		"projectMilestoneMove": [
+			"id",
+			"input"
+		],
+		"projectMilestoneUpdate": [
+			"id",
+			"input"
+		],
+		"projectReassignStatus": [
+			"newProjectStatusId",
+			"originalProjectStatusId"
+		],
+		"projectRelationCreate": [
+			"input"
+		],
+		"projectRelationDelete": [
+			"id"
+		],
+		"projectRelationUpdate": [
+			"id",
+			"input"
+		],
+		"projectRemoveLabel": [
+			"id",
+			"labelId"
+		],
+		"projectStatusArchive": [
+			"id"
+		],
+		"projectStatusCreate": [
+			"input"
+		],
+		"projectStatusUnarchive": [
+			"id"
+		],
+		"projectStatusUpdate": [
+			"id",
+			"input"
+		],
+		"projectUnarchive": [
+			"id"
+		],
+		"projectUpdate": [
+			"id",
+			"input"
+		],
+		"projectUpdateArchive": [
+			"id"
+		],
+		"projectUpdateCreate": [
+			"input"
+		],
+		"projectUpdateDelete": [
+			"id"
+		],
+		"projectUpdateUnarchive": [
+			"id"
+		],
+		"projectUpdateUpdate": [
+			"id",
+			"input"
+		],
+		"pushSubscriptionCreate": [
+			"input"
+		],
+		"pushSubscriptionDelete": [
+			"id"
+		],
+		"reactionCreate": [
+			"input"
+		],
+		"reactionDelete": [
+			"id"
+		],
+		"refreshGoogleSheetsData": [
+			"id",
+			"type"
+		],
+		"releaseArchive": [
+			"id"
+		],
+		"releaseCreate": [
+			"input"
+		],
+		"releasePipelineArchive": [
+			"id"
+		],
+		"releasePipelineCreate": [
+			"input"
+		],
+		"releasePipelineDelete": [
+			"id"
+		],
+		"releasePipelineUnarchive": [
+			"id"
+		],
+		"releasePipelineUpdate": [
+			"id",
+			"input"
+		],
+		"releaseStageArchive": [
+			"id"
+		],
+		"releaseStageCreate": [
+			"input"
+		],
+		"releaseStageUnarchive": [
+			"id"
+		],
+		"releaseStageUpdate": [
+			"id",
+			"input"
+		],
+		"releaseUnarchive": [
+			"id"
+		],
+		"releaseUpdate": [
+			"id",
+			"input"
+		],
+		"resendOrganizationInvite": [
+			"id"
+		],
+		"resendOrganizationInviteByEmail": [
+			"email"
+		],
+		"roadmapArchive": [
+			"id"
+		],
+		"roadmapCreate": [
+			"input"
+		],
+		"roadmapDelete": [
+			"id"
+		],
+		"roadmapToProjectCreate": [
+			"input"
+		],
+		"roadmapToProjectDelete": [
+			"id"
+		],
+		"roadmapToProjectUpdate": [
+			"id",
+			"input"
+		],
+		"roadmapUnarchive": [
+			"id"
+		],
+		"roadmapUpdate": [
+			"id",
+			"input"
+		],
+		"samlTokenUserAccountAuth": [
+			"input"
+		],
+		"teamCreate": [
+			"copySettingsFromTeamId",
+			"input"
+		],
+		"teamCyclesDelete": [
+			"id"
+		],
+		"teamDelete": [
+			"id"
+		],
+		"teamKeyDelete": [
+			"id"
+		],
+		"teamMembershipCreate": [
+			"input"
+		],
+		"teamMembershipDelete": [
+			"alsoLeaveParentTeams",
+			"id"
+		],
+		"teamMembershipUpdate": [
+			"id",
+			"input"
+		],
+		"teamUnarchive": [
+			"id"
+		],
+		"teamUpdate": [
+			"id",
+			"input",
+			"mapping"
+		],
+		"templateCreate": [
+			"input"
+		],
+		"templateDelete": [
+			"id"
+		],
+		"templateUpdate": [
+			"id",
+			"input"
+		],
+		"timeScheduleCreate": [
+			"input"
+		],
+		"timeScheduleDelete": [
+			"id"
+		],
+		"timeScheduleRefreshIntegrationSchedule": [
+			"id"
+		],
+		"timeScheduleUpdate": [
+			"id",
+			"input"
+		],
+		"timeScheduleUpsertExternal": [
+			"externalId",
+			"input"
+		],
+		"triageResponsibilityCreate": [
+			"input"
+		],
+		"triageResponsibilityDelete": [
+			"id"
+		],
+		"triageResponsibilityUpdate": [
+			"id",
+			"input"
+		],
+		"updateIntegrationSlackScopes": [
+			"code",
+			"integrationId",
+			"redirectUri"
+		],
+		"userChangeRole": [
+			"id",
+			"role"
+		],
+		"userDemoteAdmin": [
+			"id"
+		],
+		"userDemoteMember": [
+			"id"
+		],
+		"userDiscordConnect": [
+			"code",
+			"redirectUri"
+		],
+		"userExternalUserDisconnect": [
+			"service"
+		],
+		"userFlagUpdate": [
+			"flag",
+			"operation"
+		],
+		"userPromoteAdmin": [
+			"id"
+		],
+		"userPromoteMember": [
+			"id"
+		],
+		"userSettingsFlagsReset": [
+			"flags"
+		],
+		"userSettingsUpdate": [
+			"id",
+			"input"
+		],
+		"userSuspend": [
+			"id"
+		],
+		"userUnlinkFromIdentityProvider": [
+			"id"
+		],
+		"userUnsuspend": [
+			"id"
+		],
+		"userUpdate": [
+			"id",
+			"input"
+		],
+		"viewPreferencesCreate": [
+			"input"
+		],
+		"viewPreferencesDelete": [
+			"id"
+		],
+		"viewPreferencesUpdate": [
+			"id",
+			"input"
+		],
+		"webhookCreate": [
+			"input"
+		],
+		"webhookDelete": [
+			"id"
+		],
+		"webhookUpdate": [
+			"id",
+			"input"
+		],
+		"workflowStateArchive": [
+			"id"
+		],
+		"workflowStateCreate": [
+			"input"
+		],
+		"workflowStateUpdate": [
+			"id",
+			"input"
+		]
+	}
+}

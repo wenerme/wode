@@ -1,4 +1,4 @@
-import { isDryRunBypass } from '../../runtime/dryRun';
+import { assertDryRunSupported, isDryRunBypass } from '../../runtime/dryRun';
 import type { ServiceCallOptions, ServiceRuntimeClient } from '../../runtime/types';
 import {
 	GrafanaServiceContract, GrafanaWriteOperations,
@@ -24,6 +24,7 @@ export async function createGrafanaServiceToolClient(
 		if (!Object.hasOwn(schema.tools, toolName)) throw new Error('Grafana operation unavailable');
 		const parsedInput = GrafanaServiceContract[toolName]['~orpc'].inputSchema!.safeParse(input);
 		if (!parsedInput.success) throw new TypeError('Invalid Grafana input');
+		assertDryRunSupported(schema.tools[toolName]?.annotations?.supportsDryRun, input);
 		if (
 			GrafanaWriteOperations.has(toolName) &&
 			options.readOnly !== false &&

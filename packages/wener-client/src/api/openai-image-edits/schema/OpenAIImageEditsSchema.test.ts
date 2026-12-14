@@ -76,23 +76,22 @@ describe('OpenAI Image Edits schemas', () => {
 		expect(parsed.image).toBe(image);
 	});
 
-	test('解析image edit completed usage event', () => {
-		expect(
-			OpenAIImageEditStreamEventSchema.parse({
-				type: 'image_edit.completed',
-				b64_json: 'AA==',
-				background: 'opaque',
-				created_at: 1,
-				output_format: 'png',
-				quality: 'high',
-				size: '1024x1024',
-				usage: {
-					input_tokens: 20,
-					output_tokens: 10,
-					total_tokens: 30,
-					input_tokens_details: { image_tokens: 15, text_tokens: 5 },
-				},
-			}),
-		).toMatchObject({ type: 'image_edit.completed', usage: { total_tokens: 30 } });
+	test('preserves quality and model metadata on image edit stream events', () => {
+		const base = { b64_json: 'AA==', background: 'opaque', created_at: 1, output_format: 'png', size: '1024x1024' };
+		const partial = { ...base, type: 'image_edit.partial_image', partial_image_index: 0, quality: 'xhigh' };
+		const completed = {
+			...base,
+			type: 'image_edit.completed',
+			quality: 'max',
+			model: 'gpt-image-2-2026-04-21',
+			usage: {
+				input_tokens: 20,
+				output_tokens: 10,
+				total_tokens: 30,
+				input_tokens_details: { image_tokens: 15, text_tokens: 5 },
+			},
+		};
+		expect(OpenAIImageEditStreamEventSchema.parse(partial)).toStrictEqual(partial);
+		expect(OpenAIImageEditStreamEventSchema.parse(completed)).toStrictEqual(completed);
 	});
 });

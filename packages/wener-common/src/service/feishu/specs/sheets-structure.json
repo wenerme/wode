@@ -1,0 +1,875 @@
+{
+	"domain": "sheets-structure",
+	"className": "FeishuSheetsStructureApi",
+	"clientProperty": "sheetsStructure",
+	"description": "Public Sheets v2/v3 spreadsheet creation, sheet structure, row/column dimensions and range operations (replace, merge, unmerge, clear).",
+	"outputs": {
+		"FeishuCreatedSpreadsheetSchema": {
+			"fields": {
+				"spreadsheet_token": "string",
+				"title": "string",
+				"folder_token": "string",
+				"url": "string"
+			}
+		},
+		"FeishuCreateSpreadsheetOutputSchema": {
+			"fields": {
+				"spreadsheet": { "ref": "FeishuCreatedSpreadsheetSchema" }
+			}
+		},
+		"FeishuSheetsBatchUpdateOutputSchema": {
+			"fields": {
+				"replies": "unknown"
+			}
+		},
+		"FeishuSheetDimensionEmptyOutputSchema": {
+			"fields": {}
+		},
+		"FeishuDeleteSheetDimensionOutputSchema": {
+			"fields": {
+				"delCount": "count",
+				"majorDimension": "string"
+			}
+		},
+		"FeishuReplaceSheetCellsResultSchema": {
+			"fields": {
+				"matched_cells": "unknown",
+				"matched_formula_cells": "unknown",
+				"rows_count": "count"
+			}
+		},
+		"FeishuReplaceSheetCellsOutputSchema": {
+			"fields": {
+				"replace_result": { "ref": "FeishuReplaceSheetCellsResultSchema", "optional": true }
+			}
+		},
+		"FeishuSheetTokenOutputSchema": {
+			"fields": {
+				"spreadsheetToken": "string"
+			}
+		},
+		"FeishuClearSheetRangeOutputSchema": {
+			"fields": {
+				"revision": "count",
+				"spreadsheetToken": "string",
+				"updatedRange": "string",
+				"updatedRows": "count",
+				"updatedColumns": "count",
+				"updatedCells": "count"
+			}
+		}
+	},
+	"operations": [
+		{
+			"name": "createSpreadsheet",
+			"description": "Create a new Sheets spreadsheet (v3), optionally with a title and destination folder.",
+			"catalog": "sheets.spreadsheets.create",
+			"request": {
+				"body": {
+					"title": "title",
+					"folder_token": "folderToken",
+					"without_mount": "withoutMount"
+				},
+				"response": { "kind": "record", "key": "spreadsheet" }
+			},
+			"input": {
+				"defaultEmpty": true,
+				"fields": {
+					"title": { "type": "string", "trim": true, "min": 1, "max": 255 },
+					"folderToken": { "ref": "cloudToken" },
+					"withoutMount": { "type": "boolean" }
+				}
+			},
+			"output": "FeishuCreateSpreadsheetOutputSchema",
+			"cli": {
+				"group": "sheets",
+				"name": "create",
+				"description": "Create a Sheets spreadsheet (v3)",
+				"examples": [
+					{ "command": "woctl feishu sheets create --title \"Q4 Plan\" --yes --json" },
+					{ "command": "woctl feishu sheets create --title \"Budget\" --folder fldcnXXXX --yes" }
+				],
+				"table": "spreadsheet",
+				"maxArgs": { "max": 0, "message": "sheets create takes options, not positional arguments" },
+				"options": [
+					{ "name": "title", "field": "title", "description": "Spreadsheet title" },
+					{
+						"name": "folder",
+						"field": "folderToken",
+						"description": "Destination Drive folder token or link (default: caller's root folder)",
+						"parser": "folderRef"
+					},
+					{
+						"name": "without-mount",
+						"field": "withoutMount",
+						"type": "boolean",
+						"description": "Do not mount the new spreadsheet into My Space"
+					}
+				]
+			}
+		},
+		{
+			"name": "copySheet",
+			"description": "Copy a worksheet within a spreadsheet (Sheets v2 sheets_batch_update copySheet).",
+			"endpoint": {
+				"method": "POST",
+				"path": "sheets/v2/spreadsheets/{spreadsheet_token}/sheets_batch_update",
+				"risk": "write",
+				"identities": ["tenant", "user"],
+				"scopes": [["sheets:spreadsheet", "sheets:spreadsheet:write_only", "drive:drive"]]
+			},
+			"request": {
+				"path": { "spreadsheet_token": "spreadsheetToken" },
+				"body": {
+					"requests": { "fromFields": ["sheetId", "title"], "transform": "sheetCopyRequest" }
+				},
+				"response": { "kind": "records", "key": "replies" }
+			},
+			"input": {
+				"fields": {
+					"spreadsheetToken": { "ref": "cloudToken", "required": true },
+					"sheetId": { "ref": "cloudToken", "required": true },
+					"title": { "type": "string", "trim": true, "min": 1, "max": 255 }
+				}
+			},
+			"output": "FeishuSheetsBatchUpdateOutputSchema",
+			"cli": {
+				"group": "sheets sheet",
+				"name": "copy",
+				"arguments": "<spreadsheet-token-or-link> <sheet-id>",
+				"description": "Copy a worksheet in a spreadsheet (Sheets v2)",
+				"examples": [
+					{ "command": "woctl feishu sheets sheet copy sht_xxx 0b1a2c --title \"Copy\" --yes --json" }
+				],
+				"maxArgs": { "max": 2, "message": "Give a spreadsheet token or link and a sheet ID" },
+				"args": [
+					{ "field": "spreadsheetToken", "label": "Spreadsheet token", "parser": "sheetRef" },
+					{ "field": "sheetId", "label": "Sheet ID" }
+				],
+				"options": [{ "name": "title", "field": "title", "description": "Optional title for the copied sheet" }]
+			}
+		},
+		{
+			"name": "updateSheet",
+			"description": "Update worksheet properties: title, zero-based index, hidden flag, or frozen row/column counts (Sheets v2 sheets_batch_update updateSheet).",
+			"endpoint": {
+				"method": "POST",
+				"path": "sheets/v2/spreadsheets/{spreadsheet_token}/sheets_batch_update",
+				"risk": "write",
+				"identities": ["tenant", "user"],
+				"scopes": [["sheets:spreadsheet", "sheets:spreadsheet:write_only", "drive:drive"]]
+			},
+			"request": {
+				"path": { "spreadsheet_token": "spreadsheetToken" },
+				"body": {
+					"requests": {
+						"fromFields": ["sheetId", "title", "index", "hidden", "frozenRowCount", "frozenColCount"],
+						"transform": "sheetUpdateRequest"
+					}
+				},
+				"response": { "kind": "records", "key": "replies" }
+			},
+			"input": {
+				"fields": {
+					"spreadsheetToken": { "ref": "cloudToken", "required": true },
+					"sheetId": { "ref": "cloudToken", "required": true },
+					"title": { "type": "string", "trim": true, "min": 1, "max": 100 },
+					"index": { "type": "integer", "min": 0, "max": 10000 },
+					"hidden": { "type": "boolean" },
+					"frozenRowCount": { "type": "integer", "min": 0, "max": 10000 },
+					"frozenColCount": { "type": "integer", "min": 0, "max": 10000 }
+				},
+				"checks": [
+					{
+						"ref": "requireAny",
+						"fields": ["title", "index", "hidden", "frozenRowCount", "frozenColCount"],
+						"message": "Provide at least one sheet property to update"
+					}
+				]
+			},
+			"output": "FeishuSheetsBatchUpdateOutputSchema",
+			"cli": {
+				"group": "sheets sheet",
+				"name": "update",
+				"arguments": "<spreadsheet-token-or-link> <sheet-id>",
+				"description": "Update worksheet title, index, hidden flag or frozen row/column counts (Sheets v2)",
+				"examples": [
+					{
+						"command": "woctl feishu sheets sheet update sht_xxx 0b1a2c --title \"Summary\" --frozen-rows 1 --yes --json"
+					},
+					{ "command": "woctl feishu sheets sheet update sht_xxx 0b1a2c --hidden true --yes" }
+				],
+				"maxArgs": { "max": 2, "message": "Give a spreadsheet token or link and a sheet ID" },
+				"args": [
+					{ "field": "spreadsheetToken", "label": "Spreadsheet token", "parser": "sheetRef" },
+					{ "field": "sheetId", "label": "Sheet ID" }
+				],
+				"options": [
+					{ "name": "title", "field": "title", "description": "New worksheet title (at most 100 characters)" },
+					{
+						"name": "index",
+						"field": "index",
+						"description": "New zero-based worksheet position",
+						"parser": "integer",
+						"min": 0,
+						"max": 10000
+					},
+					{
+						"name": "hidden",
+						"field": "hidden",
+						"description": "Hide (true) or show (false) the worksheet",
+						"parser": "boolChoice"
+					},
+					{
+						"name": "frozen-rows",
+						"field": "frozenRowCount",
+						"description": "Number of frozen leading rows (0 to unfreeze)",
+						"parser": "integer",
+						"min": 0,
+						"max": 10000
+					},
+					{
+						"name": "frozen-cols",
+						"field": "frozenColCount",
+						"description": "Number of frozen leading columns (0 to unfreeze)",
+						"parser": "integer",
+						"min": 0,
+						"max": 10000
+					}
+				],
+				"checks": [
+					{
+						"ref": "requireAny",
+						"options": ["title", "index", "hidden", "frozen-rows", "frozen-cols"],
+						"message": "Provide at least one property: --title, --index, --hidden, --frozen-rows or --frozen-cols"
+					}
+				]
+			}
+		},
+		{
+			"name": "deleteSheet",
+			"description": "Delete a worksheet from a spreadsheet (Sheets v2 sheets_batch_update deleteSheet); a high-risk write.",
+			"endpoint": {
+				"method": "POST",
+				"path": "sheets/v2/spreadsheets/{spreadsheet_token}/sheets_batch_update",
+				"risk": "high-risk-write",
+				"identities": ["tenant", "user"],
+				"scopes": [["sheets:spreadsheet", "sheets:spreadsheet:write_only", "drive:drive"]]
+			},
+			"request": {
+				"path": { "spreadsheet_token": "spreadsheetToken" },
+				"body": {
+					"requests": { "from": "sheetId", "transform": "sheetDeleteRequest" }
+				},
+				"response": { "kind": "records", "key": "replies" }
+			},
+			"input": {
+				"fields": {
+					"spreadsheetToken": { "ref": "cloudToken", "required": true },
+					"sheetId": { "ref": "cloudToken", "required": true }
+				}
+			},
+			"output": "FeishuSheetsBatchUpdateOutputSchema",
+			"cli": {
+				"group": "sheets sheet",
+				"name": "delete",
+				"arguments": "<spreadsheet-token-or-link> <sheet-id>",
+				"description": "Delete a worksheet from a spreadsheet (Sheets v2)",
+				"examples": [{ "command": "woctl feishu sheets sheet delete sht_xxx 0b1a2c --yes --confirm-high-risk" }],
+				"maxArgs": { "max": 2, "message": "Give a spreadsheet token or link and a sheet ID" },
+				"args": [
+					{ "field": "spreadsheetToken", "label": "Spreadsheet token", "parser": "sheetRef" },
+					{ "field": "sheetId", "label": "Sheet ID" }
+				]
+			}
+		},
+		{
+			"name": "insertSheetDimension",
+			"description": "Insert empty rows or columns at zero-based half-open range [startIndex, endIndex) (up to 5000, Sheets v2 insert_dimension_range).",
+			"endpoint": {
+				"method": "POST",
+				"path": "sheets/v2/spreadsheets/{spreadsheet_token}/insert_dimension_range",
+				"risk": "write",
+				"identities": ["tenant", "user"],
+				"scopes": [["sheets:spreadsheet", "sheets:spreadsheet:write_only", "drive:drive"]]
+			},
+			"request": {
+				"path": { "spreadsheet_token": "spreadsheetToken" },
+				"body": {
+					"dimension": {
+						"object": {
+							"sheetId": "sheetId",
+							"majorDimension": "majorDimension",
+							"startIndex": "startIndex",
+							"endIndex": "endIndex"
+						}
+					},
+					"inheritStyle": "inheritStyle"
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"spreadsheetToken": { "ref": "cloudToken", "required": true },
+					"sheetId": { "ref": "cloudToken", "required": true },
+					"majorDimension": { "type": "enum", "values": ["ROWS", "COLUMNS"], "required": true },
+					"startIndex": { "type": "integer", "min": 0, "max": 1000000, "required": true },
+					"endIndex": { "type": "integer", "min": 1, "max": 1000000, "required": true },
+					"inheritStyle": { "type": "enum", "values": ["BEFORE", "AFTER"] }
+				},
+				"checks": [{ "ref": "sheetHalfOpenDimensionRange" }]
+			},
+			"output": "FeishuSheetDimensionEmptyOutputSchema",
+			"cli": {
+				"group": "sheets dimension",
+				"name": "insert",
+				"arguments": "<spreadsheet-token-or-link> <sheet-id>",
+				"description": "Insert empty rows or columns at 0-based [start, end) (Sheets v2)",
+				"examples": [
+					{
+						"command": "woctl feishu sheets dimension insert sht_xxx 0b1a2c --dimension ROWS --start 1 --end 3 --inherit-style BEFORE --yes"
+					}
+				],
+				"maxArgs": { "max": 2, "message": "Give a spreadsheet token or link and a sheet ID" },
+				"args": [
+					{ "field": "spreadsheetToken", "label": "Spreadsheet token", "parser": "sheetRef" },
+					{ "field": "sheetId", "label": "Sheet ID" }
+				],
+				"options": [
+					{
+						"name": "dimension",
+						"field": "majorDimension",
+						"description": "ROWS or COLUMNS",
+						"parser": "enum",
+						"values": ["ROWS", "COLUMNS"],
+						"required": true
+					},
+					{
+						"name": "start",
+						"field": "startIndex",
+						"description": "Zero-based start index (inclusive)",
+						"parser": "integer",
+						"min": 0,
+						"max": 1000000,
+						"required": true
+					},
+					{
+						"name": "end",
+						"field": "endIndex",
+						"description": "Zero-based end index (exclusive; at most 5000 inserted)",
+						"parser": "integer",
+						"min": 1,
+						"max": 1000000,
+						"required": true
+					},
+					{
+						"name": "inherit-style",
+						"field": "inheritStyle",
+						"description": "Inherit style from BEFORE or AFTER cell",
+						"parser": "enum",
+						"values": ["BEFORE", "AFTER"]
+					}
+				]
+			}
+		},
+		{
+			"name": "updateSheetDimension",
+			"description": "Update row or column visibility or pixel size for 1-based inclusive range [startIndex, endIndex] (Sheets v2 PUT dimension_range; hidden maps to visible=!hidden).",
+			"endpoint": {
+				"method": "PUT",
+				"path": "sheets/v2/spreadsheets/{spreadsheet_token}/dimension_range",
+				"risk": "write",
+				"identities": ["tenant", "user"],
+				"scopes": [["sheets:spreadsheet", "sheets:spreadsheet:write_only", "drive:drive"]]
+			},
+			"request": {
+				"path": { "spreadsheet_token": "spreadsheetToken" },
+				"body": {
+					"dimension": {
+						"object": {
+							"sheetId": "sheetId",
+							"majorDimension": "majorDimension",
+							"startIndex": "startIndex",
+							"endIndex": "endIndex"
+						}
+					},
+					"dimensionProperties": {
+						"fromFields": ["hidden", "fixedSize"],
+						"transform": "sheetDimensionProperties"
+					}
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"spreadsheetToken": { "ref": "cloudToken", "required": true },
+					"sheetId": { "ref": "cloudToken", "required": true },
+					"majorDimension": { "type": "enum", "values": ["ROWS", "COLUMNS"], "required": true },
+					"startIndex": { "type": "integer", "min": 1, "max": 1000000, "required": true },
+					"endIndex": { "type": "integer", "min": 1, "max": 1000000, "required": true },
+					"hidden": { "type": "boolean" },
+					"fixedSize": { "type": "integer", "min": 0, "max": 10000 }
+				},
+				"checks": [
+					{ "ref": "sheetInclusiveDimensionRange" },
+					{
+						"ref": "requireAny",
+						"fields": ["hidden", "fixedSize"],
+						"message": "Provide hidden or fixedSize"
+					}
+				]
+			},
+			"output": "FeishuSheetDimensionEmptyOutputSchema",
+			"cli": {
+				"group": "sheets dimension",
+				"name": "update",
+				"arguments": "<spreadsheet-token-or-link> <sheet-id>",
+				"description": "Hide/unhide or resize rows or columns in 1-based inclusive [start, end] (Sheets v2)",
+				"examples": [
+					{
+						"command": "woctl feishu sheets dimension update sht_xxx 0b1a2c --dimension ROWS --start 2 --end 4 --size 40 --yes"
+					},
+					{
+						"command": "woctl feishu sheets dimension update sht_xxx 0b1a2c --dimension COLUMNS --start 1 --end 2 --hidden true --yes"
+					}
+				],
+				"maxArgs": { "max": 2, "message": "Give a spreadsheet token or link and a sheet ID" },
+				"args": [
+					{ "field": "spreadsheetToken", "label": "Spreadsheet token", "parser": "sheetRef" },
+					{ "field": "sheetId", "label": "Sheet ID" }
+				],
+				"options": [
+					{
+						"name": "dimension",
+						"field": "majorDimension",
+						"description": "ROWS or COLUMNS",
+						"parser": "enum",
+						"values": ["ROWS", "COLUMNS"],
+						"required": true
+					},
+					{
+						"name": "start",
+						"field": "startIndex",
+						"description": "One-based start index (inclusive)",
+						"parser": "integer",
+						"min": 1,
+						"max": 1000000,
+						"required": true
+					},
+					{
+						"name": "end",
+						"field": "endIndex",
+						"description": "One-based end index (inclusive; at most 5000 updated)",
+						"parser": "integer",
+						"min": 1,
+						"max": 1000000,
+						"required": true
+					},
+					{
+						"name": "hidden",
+						"field": "hidden",
+						"description": "Hide (true) or show (false) the rows or columns",
+						"parser": "boolChoice"
+					},
+					{
+						"name": "size",
+						"field": "fixedSize",
+						"description": "Row height or column width in pixels (0 hides)",
+						"parser": "integer",
+						"min": 0,
+						"max": 10000
+					}
+				],
+				"checks": [
+					{
+						"ref": "requireAny",
+						"options": ["hidden", "size"],
+						"message": "Provide --hidden or --size"
+					}
+				]
+			}
+		},
+		{
+			"name": "moveSheetDimension",
+			"description": "Move contiguous rows or columns in zero-based half-open [startIndex, endIndex) to destinationIndex (Sheets v3 move_dimension).",
+			"endpoint": {
+				"method": "POST",
+				"path": "sheets/v3/spreadsheets/{spreadsheet_token}/sheets/{sheet_id}/move_dimension",
+				"risk": "write",
+				"identities": ["tenant", "user"],
+				"scopes": [["sheets:spreadsheet", "sheets:spreadsheet:write_only", "drive:drive"]]
+			},
+			"request": {
+				"path": { "spreadsheet_token": "spreadsheetToken", "sheet_id": "sheetId" },
+				"body": {
+					"source": {
+						"object": {
+							"major_dimension": "majorDimension",
+							"start_index": "startIndex",
+							"end_index": "endIndex"
+						}
+					},
+					"destination_index": "destinationIndex"
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"spreadsheetToken": { "ref": "cloudToken", "required": true },
+					"sheetId": { "ref": "cloudToken", "required": true },
+					"majorDimension": { "type": "enum", "values": ["ROWS", "COLUMNS"], "required": true },
+					"startIndex": { "type": "integer", "min": 0, "max": 1000000, "required": true },
+					"endIndex": { "type": "integer", "min": 1, "max": 1000000, "required": true },
+					"destinationIndex": { "type": "integer", "min": 0, "max": 1000000, "required": true }
+				},
+				"checks": [
+					{ "ref": "sheetHalfOpenDimensionRange" },
+					{ "ref": "sheetMoveDestinationOutsideSource" }
+				]
+			},
+			"output": "FeishuSheetDimensionEmptyOutputSchema",
+			"cli": {
+				"group": "sheets dimension",
+				"name": "move",
+				"arguments": "<spreadsheet-token-or-link> <sheet-id>",
+				"description": "Move contiguous rows or columns in 0-based [start, end) to destination (Sheets v3)",
+				"examples": [
+					{
+						"command": "woctl feishu sheets dimension move sht_xxx 0b1a2c --dimension ROWS --start 0 --end 1 --destination 3 --yes"
+					}
+				],
+				"maxArgs": { "max": 2, "message": "Give a spreadsheet token or link and a sheet ID" },
+				"args": [
+					{ "field": "spreadsheetToken", "label": "Spreadsheet token", "parser": "sheetRef" },
+					{ "field": "sheetId", "label": "Sheet ID" }
+				],
+				"options": [
+					{
+						"name": "dimension",
+						"field": "majorDimension",
+						"description": "ROWS or COLUMNS",
+						"parser": "enum",
+						"values": ["ROWS", "COLUMNS"],
+						"required": true
+					},
+					{
+						"name": "start",
+						"field": "startIndex",
+						"description": "Zero-based source start index (inclusive)",
+						"parser": "integer",
+						"min": 0,
+						"max": 1000000,
+						"required": true
+					},
+					{
+						"name": "end",
+						"field": "endIndex",
+						"description": "Zero-based source end index (exclusive)",
+						"parser": "integer",
+						"min": 1,
+						"max": 1000000,
+						"required": true
+					},
+					{
+						"name": "destination",
+						"field": "destinationIndex",
+						"description": "Zero-based destination index",
+						"parser": "integer",
+						"min": 0,
+						"max": 1000000,
+						"required": true
+					}
+				]
+			}
+		},
+		{
+			"name": "deleteSheetDimension",
+			"description": "Delete rows or columns in 1-based inclusive [startIndex, endIndex] (up to 5000, Sheets v2 DELETE dimension_range); a high-risk write.",
+			"endpoint": {
+				"method": "DELETE",
+				"path": "sheets/v2/spreadsheets/{spreadsheet_token}/dimension_range",
+				"risk": "high-risk-write",
+				"identities": ["tenant", "user"],
+				"scopes": [["sheets:spreadsheet", "sheets:spreadsheet:write_only", "drive:drive"]]
+			},
+			"request": {
+				"path": { "spreadsheet_token": "spreadsheetToken" },
+				"body": {
+					"dimension": {
+						"object": {
+							"sheetId": "sheetId",
+							"majorDimension": "majorDimension",
+							"startIndex": "startIndex",
+							"endIndex": "endIndex"
+						}
+					}
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"spreadsheetToken": { "ref": "cloudToken", "required": true },
+					"sheetId": { "ref": "cloudToken", "required": true },
+					"majorDimension": { "type": "enum", "values": ["ROWS", "COLUMNS"], "required": true },
+					"startIndex": { "type": "integer", "min": 1, "max": 1000000, "required": true },
+					"endIndex": { "type": "integer", "min": 1, "max": 1000000, "required": true }
+				},
+				"checks": [{ "ref": "sheetInclusiveDimensionRange" }]
+			},
+			"output": "FeishuDeleteSheetDimensionOutputSchema",
+			"cli": {
+				"group": "sheets dimension",
+				"name": "delete",
+				"arguments": "<spreadsheet-token-or-link> <sheet-id>",
+				"description": "Delete rows or columns in 1-based inclusive [start, end] (Sheets v2)",
+				"examples": [
+					{
+						"command": "woctl feishu sheets dimension delete sht_xxx 0b1a2c --dimension ROWS --start 2 --end 3 --yes --confirm-high-risk"
+					}
+				],
+				"maxArgs": { "max": 2, "message": "Give a spreadsheet token or link and a sheet ID" },
+				"args": [
+					{ "field": "spreadsheetToken", "label": "Spreadsheet token", "parser": "sheetRef" },
+					{ "field": "sheetId", "label": "Sheet ID" }
+				],
+				"options": [
+					{
+						"name": "dimension",
+						"field": "majorDimension",
+						"description": "ROWS or COLUMNS",
+						"parser": "enum",
+						"values": ["ROWS", "COLUMNS"],
+						"required": true
+					},
+					{
+						"name": "start",
+						"field": "startIndex",
+						"description": "One-based start index (inclusive)",
+						"parser": "integer",
+						"min": 1,
+						"max": 1000000,
+						"required": true
+					},
+					{
+						"name": "end",
+						"field": "endIndex",
+						"description": "One-based end index (inclusive; at most 5000 deleted)",
+						"parser": "integer",
+						"min": 1,
+						"max": 1000000,
+						"required": true
+					}
+				]
+			}
+		},
+		{
+			"name": "replaceSheetCells",
+			"description": "Find and replace text across matching cells (upstream cap: 5000 matched cells) in a sheet cell range (<sheetId>!A1 or <sheetId>!A1:C3, Sheets v3 replace); marked high-risk write because bulk replacement overwrites many cells at once.",
+			"endpoint": {
+				"method": "POST",
+				"path": "sheets/v3/spreadsheets/{spreadsheet_token}/sheets/{sheet_id}/replace",
+				"risk": "high-risk-write",
+				"identities": ["tenant", "user"],
+				"scopes": [["sheets:spreadsheet", "sheets:spreadsheet:write_only", "drive:drive"]]
+			},
+			"request": {
+				"path": { "spreadsheet_token": "spreadsheetToken", "sheet_id": "sheetId" },
+				"body": {
+					"find_condition": {
+						"object": {
+							"range": "range",
+							"match_case": "matchCase",
+							"match_entire_cell": "matchEntireCell",
+							"search_by_regex": "searchByRegex",
+							"include_formulas": "includeFormulas"
+						}
+					},
+					"find": "find",
+					"replacement": "replacement"
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"spreadsheetToken": { "ref": "cloudToken", "required": true },
+					"sheetId": { "ref": "cloudToken", "required": true },
+					"range": { "ref": "sheetCellRange", "required": true },
+					"find": { "type": "string", "min": 1, "max": 1024, "required": true },
+					"replacement": { "type": "string", "min": 0, "max": 1024, "required": true },
+					"matchCase": { "type": "boolean" },
+					"matchEntireCell": { "type": "boolean" },
+					"searchByRegex": { "type": "boolean" },
+					"includeFormulas": { "type": "boolean" }
+				},
+				"checks": [{ "ref": "sheetRangeMatchesSheetId" }]
+			},
+			"output": "FeishuReplaceSheetCellsOutputSchema",
+			"cli": {
+				"group": "sheets cells",
+				"name": "replace",
+				"arguments": "<spreadsheet-token-or-link> <sheet-id>",
+				"description": "Find and replace text in a sheet cell range (Sheets v3, up to 5000 matched cells)",
+				"examples": [
+					{
+						"command": "woctl feishu sheets cells replace sht_xxx 0b1a2c --range '0b1a2c!A1:D20' --find old --replacement new --yes --confirm-high-risk --json"
+					}
+				],
+				"maxArgs": { "max": 2, "message": "Give a spreadsheet token or link and a sheet ID" },
+				"args": [
+					{ "field": "spreadsheetToken", "label": "Spreadsheet token", "parser": "sheetRef" },
+					{ "field": "sheetId", "label": "Sheet ID" }
+				],
+				"options": [
+					{ "name": "range", "field": "range", "description": "Target range, e.g. SHEET_ID!A1:D20", "required": true },
+					{
+						"name": "find",
+						"field": "find",
+						"description": "Text or regex pattern to find",
+						"parser": "rawString",
+						"required": true
+					},
+					{
+						"name": "replacement",
+						"field": "replacement",
+						"description": "Replacement text (may be empty)",
+						"parser": "rawString",
+						"required": true
+					},
+					{ "name": "match-case", "field": "matchCase", "type": "boolean", "description": "Ignore case when true (matches Feishu Sheets v3 match_case)" },
+					{ "name": "match-entire-cell", "field": "matchEntireCell", "type": "boolean", "description": "Match the entire cell content" },
+					{ "name": "regex", "field": "searchByRegex", "type": "boolean", "description": "Treat --find as a regular expression" },
+					{ "name": "include-formulas", "field": "includeFormulas", "type": "boolean", "description": "Search and replace inside formulas" }
+				]
+			}
+		},
+		{
+			"name": "mergeSheetCells",
+			"description": "Merge cells in a range (Sheets v2 merge_cells).",
+			"endpoint": {
+				"method": "POST",
+				"path": "sheets/v2/spreadsheets/{spreadsheet_token}/merge_cells",
+				"risk": "write",
+				"identities": ["tenant", "user"],
+				"scopes": [["sheets:spreadsheet", "sheets:spreadsheet:write_only", "drive:drive"]]
+			},
+			"request": {
+				"path": { "spreadsheet_token": "spreadsheetToken" },
+				"body": {
+					"range": "range",
+					"mergeType": "mergeType"
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"spreadsheetToken": { "ref": "cloudToken", "required": true },
+					"range": { "ref": "sheetCellRange", "required": true },
+					"mergeType": { "type": "enum", "values": ["MERGE_ALL", "MERGE_ROWS", "MERGE_COLUMNS"], "required": true }
+				}
+			},
+			"output": "FeishuSheetTokenOutputSchema",
+			"cli": {
+				"group": "sheets cells",
+				"name": "merge",
+				"arguments": "<spreadsheet-token-or-link> <range>",
+				"description": "Merge cells in a range (Sheets v2)",
+				"examples": [
+					{
+						"command": "woctl feishu sheets cells merge sht_xxx '0b1a2c!A1:C2' --type MERGE_ALL --yes --json"
+					}
+				],
+				"maxArgs": { "max": 2, "message": "Give a spreadsheet token or link and a cell range" },
+				"args": [
+					{ "field": "spreadsheetToken", "label": "Spreadsheet token", "parser": "sheetRef" },
+					{ "field": "range", "label": "Range" }
+				],
+				"options": [
+					{
+						"name": "type",
+						"field": "mergeType",
+						"description": "Merge mode: MERGE_ALL, MERGE_ROWS or MERGE_COLUMNS",
+						"parser": "enum",
+						"values": ["MERGE_ALL", "MERGE_ROWS", "MERGE_COLUMNS"],
+						"required": true
+					}
+				]
+			}
+		},
+		{
+			"name": "unmergeSheetCells",
+			"description": "Split merged cells in a range (Sheets v2 unmerge_cells).",
+			"endpoint": {
+				"method": "POST",
+				"path": "sheets/v2/spreadsheets/{spreadsheet_token}/unmerge_cells",
+				"risk": "write",
+				"identities": ["tenant", "user"],
+				"scopes": [["sheets:spreadsheet", "sheets:spreadsheet:write_only", "drive:drive"]]
+			},
+			"request": {
+				"path": { "spreadsheet_token": "spreadsheetToken" },
+				"body": { "range": "range" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"spreadsheetToken": { "ref": "cloudToken", "required": true },
+					"range": { "ref": "sheetCellRange", "required": true }
+				}
+			},
+			"output": "FeishuSheetTokenOutputSchema",
+			"cli": {
+				"group": "sheets cells",
+				"name": "unmerge",
+				"arguments": "<spreadsheet-token-or-link> <range>",
+				"description": "Split merged cells in a range (Sheets v2)",
+				"examples": [
+					{ "command": "woctl feishu sheets cells unmerge sht_xxx '0b1a2c!A1:C2' --yes --json" }
+				],
+				"maxArgs": { "max": 2, "message": "Give a spreadsheet token or link and a cell range" },
+				"args": [
+					{ "field": "spreadsheetToken", "label": "Spreadsheet token", "parser": "sheetRef" },
+					{ "field": "range", "label": "Range" }
+				]
+			}
+		},
+		{
+			"name": "clearSheetRange",
+			"description": "Clear cell values (and formulas; formatting is kept) in a bounded range up to 5000x100 by writing nulls via Sheets v2 values; a high-risk write.",
+			"endpoint": {
+				"method": "PUT",
+				"path": "sheets/v2/spreadsheets/{spreadsheet_token}/values",
+				"risk": "high-risk-write",
+				"identities": ["tenant", "user"],
+				"scopes": [["sheets:spreadsheet", "sheets:spreadsheet:write_only", "drive:drive"]]
+			},
+			"request": {
+				"path": { "spreadsheet_token": "spreadsheetToken" },
+				"body": {
+					"valueRange": { "from": "range", "transform": "sheetClearValueRange" }
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"spreadsheetToken": { "ref": "cloudToken", "required": true },
+					"range": { "ref": "sheetClearRange", "required": true }
+				}
+			},
+			"output": "FeishuClearSheetRangeOutputSchema",
+			"cli": {
+				"group": "sheets cells",
+				"name": "clear",
+				"arguments": "<spreadsheet-token-or-link> <range>",
+				"description": "Clear cell values and formulas in a bounded range (Sheets v2 values write of nulls, up to 5000x100)",
+				"examples": [
+					{ "command": "woctl feishu sheets cells clear sht_xxx '0b1a2c!A1:C3' --yes --confirm-high-risk --json" }
+				],
+				"maxArgs": { "max": 2, "message": "Give a spreadsheet token or link and a cell range" },
+				"args": [
+					{ "field": "spreadsheetToken", "label": "Spreadsheet token", "parser": "sheetRef" },
+					{ "field": "range", "label": "Range" }
+				]
+			}
+		}
+	]
+}

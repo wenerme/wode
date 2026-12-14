@@ -22,13 +22,27 @@ export const OpenAIImageSchema = z.looseObject({
 	url: z.url().optional(),
 });
 
+const ImageQuality = z.enum(['low', 'medium', 'high', 'xhigh', 'max']);
+export const OpenAIImageStreamQualitySchema = z.enum([...ImageQuality.options, 'auto']);
+
 export const OpenAIImagesResponseSchema = z.looseObject({
 	created: z.number().multipleOf(1),
 	background: z.enum(['transparent', 'opaque']).optional(),
 	data: z.array(OpenAIImageSchema).optional(),
-	output_format: z.enum(['png', 'jpeg', 'webp']).optional(),
-	quality: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).optional().describe('Image generation quality'),
+	model: z.string().optional().describe('Image model identifier returned by the provider'),
+	output_format: z.enum(['png', 'jpeg', 'webp', 'gif', 'svg']).optional(),
+	quality: ImageQuality.optional().describe('Image generation quality'),
 	size: z.string().optional().describe('Image generation size'),
+	svg_usage: z
+		.looseObject({
+			model: z.string(),
+			input_tokens: z.number().multipleOf(1),
+			output_tokens: z.number().multipleOf(1),
+			reasoning_tokens: z.number().multipleOf(1),
+			total_tokens: z.number().multipleOf(1),
+		})
+		.optional()
+		.describe('Token usage for SVG output'),
 	usage: OpenAIImageUsageSchema.optional(),
 });
 
@@ -61,7 +75,7 @@ export const OpenAIImageGenerationPartialEventSchema = z.looseObject({
 	created_at: z.number().multipleOf(1).nonnegative(),
 	output_format: z.enum(['png', 'jpeg', 'webp']),
 	partial_image_index: z.number().multipleOf(1).nonnegative(),
-	quality: z.enum(['low', 'medium', 'high', 'auto']),
+	quality: OpenAIImageStreamQualitySchema,
 	size: z.string(),
 });
 
@@ -71,9 +85,10 @@ export const OpenAIImageGenerationCompletedEventSchema = z.looseObject({
 	background: z.enum(['transparent', 'opaque', 'auto']),
 	created_at: z.number().multipleOf(1).nonnegative(),
 	output_format: z.enum(['png', 'jpeg', 'webp']),
-	quality: z.enum(['low', 'medium', 'high', 'auto']),
+	quality: OpenAIImageStreamQualitySchema,
 	size: z.string(),
 	usage: OpenAIImageUsageSchema,
+	model: OpenAIImagesResponseSchema.shape.model,
 });
 
 export const OpenAIImageGenerationStreamEventSchema = z.union([

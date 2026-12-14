@@ -1,0 +1,143 @@
+set positional-arguments
+
+# Show the woctl development tasks.
+default:
+    @just --list
+
+# Run only Git-listed shared CLI and offline host fixtures (`--list` or repeatable `--only FILE`).
+cli-test *args:
+    node scripts/cli-tests.mjs "$@"
+
+# Run only the Telegram, shared option and native host offline fixtures.
+telegram-test:
+    node scripts/telegram-tests.mjs
+
+# Run the Feishu fixture tests by exact path (`--list` prints them, `--only FILE` narrows; only a few vitest options pass).
+feishu-test *args:
+    node scripts/feishu-tests.mjs "$@"
+
+# Check local changes; include committed changes since a common ancestor with `just feishu-check origin/develop`.
+feishu-check base='':
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd ../..
+    base=${1:-}
+    if [[ -n "$base" ]]; then
+        resolvedBase=$(git rev-parse --verify --end-of-options "$base^{commit}")
+        git merge-base "$resolvedBase" HEAD >/dev/null || { echo 'No merge base with HEAD' >&2; exit 1; }
+        git diff --check "$resolvedBase...HEAD" --
+    fi
+    for project in packages/wener-client packages/wener-common packages/common apps/woctl; do
+        echo "tsc $project"
+        node node_modules/typescript/bin/tsc --noEmit -p "$project/tsconfig.json"
+    done
+    # Union the local and optional committed changes before filtering to existing source files.
+    changed() {
+        {
+            git ls-files -z -m -o --exclude-standard -- "$@"
+            git diff -z --cached --name-only --diff-filter=ACMR -- "$@"
+            if [[ -n "$base" ]]; then
+                git diff -z --name-only --diff-filter=ACMR "$resolvedBase...HEAD" -- "$@"
+            fi
+        } | sort -zu | while IFS= read -r -d '' file; do
+            if [[ -f "$file" && "$file" =~ \.(ts|mjs)$ && "$file" != */generated/* && "$file" != *.gen.ts ]]; then
+                printf '%s\0' "$file"
+            fi
+        done
+    }
+    # Lint every changed file the Feishu work touches; format-check only the Biome-formatted Feishu areas
+    # (the woctl host and other services keep their own layout).
+    manifests=$(mktemp -d)
+    trap 'rm -f -- "$manifests/lint" "$manifests/format"; rmdir -- "$manifests"' EXIT
+    changed packages/wener-client/src/feishu packages/wener-client/scripts packages/wener-common/src/service packages/wener-common/scripts apps/woctl/src apps/woctl/scripts > "$manifests/lint"
+    changed packages/wener-client/src/feishu packages/wener-common/src/service/feishu packages/wener-common/src/service/cli packages/wener-common/scripts apps/woctl/scripts > "$manifests/format"
+    lint=()
+    while IFS= read -r -d '' file; do lint+=("$file"); done < "$manifests/lint"
+    format=()
+    while IFS= read -r -d '' file; do format+=("$file"); done < "$manifests/format"
+    if ((${#lint[@]})); then
+        echo "biome lint ${#lint[@]} changed files"
+        node node_modules/@biomejs/biome/bin/biome lint "${lint[@]}"
+    fi
+    if ((${#format[@]})); then
+        echo "biome format ${#format[@]} changed files"
+        node node_modules/@biomejs/biome/bin/biome format "${format[@]}"
+    fi
+    catalog="${FEISHU_OPENAPI_CATALOG:-$HOME/gits/larksuite/cli/internal/registry/catalog}"
+    if [[ ! -f "$catalog/manifest.json" ]]; then
+        echo "Feishu OpenAPI catalog not found: set FEISHU_OPENAPI_CATALOG to lark-cli internal/registry/catalog" >&2
+        exit 1
+    fi
+    FEISHU_OPENAPI_CATALOG="$catalog" node --import tsx packages/wener-client/scripts/generate-feishu-openapi.ts --check
+    FEISHU_OPENAPI_CATALOG="$catalog" node --import tsx packages/wener-common/scripts/generate-feishu-spec.ts --check
+    (cd apps/woctl && node --import tsx scripts/generate-reference.ts --check)
+    git diff --check
+    git diff --cached --check
+
+# Run the Linear fixture tests by exact path (`--list` prints them, `--only FILE` narrows; only a few vitest options pass).
+linear-test *args:
+    node scripts/linear-tests.mjs "$@"
+
+# Check Linear changes; include committed changes since a common ancestor with `just linear-check origin/develop`.
+linear-check base='':
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd ../..
+    base=${1:-}
+    if [[ -n "$base" ]]; then
+        resolvedBase=$(git rev-parse --verify --end-of-options "$base^{commit}")
+        git merge-base "$resolvedBase" HEAD >/dev/null || { echo 'No merge base with HEAD' >&2; exit 1; }
+        git diff --check "$resolvedBase...HEAD" --
+    fi
+    for project in packages/wener-client packages/wener-common packages/common apps/woctl; do
+        echo "tsc $project"
+        node node_modules/typescript/bin/tsc --noEmit -p "$project/tsconfig.json"
+    done
+    # Union the local and optional committed changes before filtering to existing non-generated source files.
+    changed() {
+        {
+            git ls-files -z -m -o --exclude-standard -- "$@"
+            git diff -z --cached --name-only --diff-filter=ACMR -- "$@"
+            if [[ -n "$base" ]]; then
+                git diff -z --name-only --diff-filter=ACMR "$resolvedBase...HEAD" -- "$@"
+            fi
+        } | sort -zu | while IFS= read -r -d '' file; do
+            if [[ -f "$file" && "$file" =~ \.(ts|mjs)$ && "$file" != */generated/* && "$file" != *.gen.ts ]]; then
+                printf '%s\0' "$file"
+            fi
+        done
+    }
+    manifests=$(mktemp -d)
+    trap 'rm -f -- "$manifests/lint" "$manifests/format"; rmdir -- "$manifests"' EXIT
+    changed packages/wener-client/src/linear packages/wener-common/src/service/linear packages/wener-common/scripts apps/woctl/src apps/woctl/scripts > "$manifests/lint"
+    changed packages/wener-client/src/linear packages/wener-common/src/service/linear packages/wener-common/scripts apps/woctl/scripts > "$manifests/format"
+    lint=()
+    while IFS= read -r -d '' file; do lint+=("$file"); done < "$manifests/lint"
+    format=()
+    while IFS= read -r -d '' file; do format+=("$file"); done < "$manifests/format"
+    if ((${#lint[@]})); then
+        echo "biome lint ${#lint[@]} changed files"
+        node node_modules/@biomejs/biome/bin/biome lint "${lint[@]}"
+    fi
+    if ((${#format[@]})); then
+        echo "biome format ${#format[@]} changed files"
+        node node_modules/@biomejs/biome/bin/biome format "${format[@]}"
+    fi
+    if [[ -f packages/wener-common/scripts/generate-linear-spec.ts ]]; then
+        node --import tsx packages/wener-common/scripts/generate-linear-spec.ts --check
+    fi
+    (cd apps/woctl && node --import tsx scripts/generate-reference.ts --check)
+    git diff --check
+    git diff --cached --check
+
+# Run the local live smoke (real Feishu calls, read-only unless --write) when its ignored script exists.
+feishu-live *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    script=.agents/scripts/feishu-live-smoke.mjs
+    if [[ ! -f "$script" ]]; then
+        echo "No live smoke script at apps/woctl/$script; it is local and ignored by Git." >&2
+        exit 1
+    fi
+    # The script validates its arguments, prints usage for --help and only writes with --write.
+    node "$script" "$@"

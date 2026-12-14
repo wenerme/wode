@@ -93,6 +93,7 @@ const commands: Operation[] = [
 	},
 	write('zone', 'create', 'Create a DNS zone; requires --yes unless --dry-run is set', {
 		argument: 'zone',
+		dryRunTools: ['createZone'],
 		options: [
 			{ name: 'kind', description: 'Supplier zone kind, for example Native for PowerDNS' },
 			{ name: 'nameserver', description: 'Apex NS name; repeatable', repeatable: true },
@@ -104,7 +105,9 @@ const commands: Operation[] = [
 		const input = { zone: arg(context, 0, 'zone'), ...(kind ? { kind } : {}), ...(nameservers ? { nameservers } : {}), ...flag(context) };
 		return (service, options) => service.createZone(input, options);
 	}),
-	write('zone', 'delete', 'Delete a DNS zone and all its records; requires --yes unless --dry-run is set', { argument: 'zone', aliases: ['rm'] }, (context) => {
+	write('zone', 'delete', 'Delete a DNS zone and all its records; requires --yes unless --dry-run is set', {
+		argument: 'zone', aliases: ['rm'], dryRunTools: ['deleteZone'],
+	}, (context) => {
 		const input = { zone: arg(context, 0, 'zone'), ...flag(context) };
 		return (service, options) => service.deleteZone(input, options);
 	}),
@@ -122,6 +125,7 @@ const commands: Operation[] = [
 	},
 	write('record', 'set', 'Replace the whole RRSet for a name and type with the given enabled values in zone-file format; disabled records are removed; requires --yes unless --dry-run is set', {
 		arguments: '<zone> <name> <type> <value...>',
+		dryRunTools: ['setRecord'],
 		options: [{ name: 'ttl', description: 'TTL in seconds (default 300)' }],
 		examples: [{ command: 'woctl dns record set example.com @ TXT \'"v=spf1 -all"\' --yes', description: 'Values use zone-file format; TXT must be quoted' }],
 	}, (context) => {
@@ -135,6 +139,7 @@ const commands: Operation[] = [
 	}),
 	write('record', 'delete', 'Delete the RRSet for a name and type; requires --yes unless --dry-run is set', {
 		arguments: '<zone> <name> <type>', aliases: ['rm'],
+		dryRunTools: ['deleteRecord'],
 	}, (context) => {
 		const input = { zone: arg(context, 0, 'zone'), name: arg(context, 1, 'record name', true), type: arg(context, 2, 'record type'), ...flag(context) };
 		return (service, options) => service.deleteRecord(input, options);

@@ -1,13 +1,15 @@
 export { Cli, type CliContext } from './Cli';
 export {
+	applyCliOutputDefaults,
 	type CliCommand,
 	type CliCommandDefinition,
-	type CliExample,
 	type CliCommandHandler,
 	type CliCommandResult,
+	type CliExample,
 	type CliInput,
 	type CliOption,
 	type CliOptions,
+	type CliOutputDefaults,
 	CliOutputOptions,
 	CliUsageError,
 	defineCommand,
@@ -33,3 +35,11 @@ export { renderCliTable } from './render/renderCliTable';
 export { renderCliHelp } from './renderCliHelp';
 export { renderCliOverview } from './renderCliOverview';
 export { splitCliCommandLine } from './splitCliCommandLine';
+export {
+	detectTerminalCapabilities,
+	supportsTerminalColor,
+	type TerminalCapabilities,
+	type TerminalDetectionOptions,
+	type TerminalImageProtocol,
+	type TerminalMultiplexer,
+} from './terminalCapabilities';

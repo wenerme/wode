@@ -1,5 +1,5 @@
 import { IntoKind, NodeType, SchemaObject, StatementType, TableExprType } from './ast/const';
-import { parseMysql, type ParseMysqlOptions } from './ast/parseMysql';
+import { type ParseMysqlOptions, parseMysql } from './ast/parseMysql';
 import type { MysqlScript, Node, QualifiedName, QueryStatement, Statement, TableExpr, TableName } from './ast/types';
 
 export const MysqlTableAccessMode = {
@@ -119,7 +119,8 @@ function analyzeStatement(statement: Statement): MysqlStatementAnalysis {
 			if (statement.targets) {
 				for (const target of statement.targets) {
 					const n = keyOf(target);
-					const found = refs.find((t) => (!target.db && t.alias?.toLowerCase() === n) || keyOf(t) === n);
+					const alias = target.catalog || target.db ? undefined : target.name.toLowerCase();
+					const found = refs.find((t) => (alias !== undefined && t.alias?.toLowerCase() === alias) || keyOf(t) === n);
 					if (found) writes.add(found);
 					else add(target, MysqlTableAccessMode.Write);
 				}
@@ -134,6 +135,10 @@ function analyzeStatement(statement: Statement): MysqlStatementAnalysis {
 			if (statement.object !== SchemaObject.Database)
 				for (const n of statement.names) add(n, MysqlTableAccessMode.Write);
 			break;
+		case StatementType.DropIndex:
+			add(statement.table, MysqlTableAccessMode.Write);
+			risks.add(MysqlRisk.Drop);
+			break;
 		case StatementType.Truncate:
 			risks.add(MysqlRisk.Truncate);
 			writes.add(statement.table);
@@ -146,6 +151,10 @@ function analyzeStatement(statement: Statement): MysqlStatementAnalysis {
 			break;
 		case StatementType.CreateIndex:
 			add(statement.table, MysqlTableAccessMode.Write);
+			risks.add(MysqlRisk.Ddl);
+			break;
+		case StatementType.Alter:
+			if (statement.object === SchemaObject.View) add(statement.name, MysqlTableAccessMode.Write);
 			risks.add(MysqlRisk.Ddl);
 			break;
 		case StatementType.AlterTable:
@@ -248,7 +257,8 @@ function analyzeStatement(statement: Statement): MysqlStatementAnalysis {
 }
 
 function keyOf({ catalog, db, name }: QualifiedName) {
-	return [catalog, db, name].filter(Boolean).join('.').toLowerCase();
+	// A dot inside one quoted identifier does not qualify it with a database.
+	return JSON.stringify([catalog?.toLowerCase(), db?.toLowerCase(), name.toLowerCase()]);
 }
 
 function collectTables(refs: TableExpr[]): TableName[] {

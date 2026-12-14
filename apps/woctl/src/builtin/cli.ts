@@ -19,6 +19,8 @@ import { SQLCliDefinition } from '@wener/common/service/sql/cli';
 import { createSqlServiceToolClient } from '@wener/common/service/sql/client';
 import { LinearServiceCliBinding } from '@wener/common/service/linear/cli';
 import { FeishuServiceCliBinding } from '@wener/common/service/feishu/cli';
+import type { CliHostExtension } from '../createCli';
+import { createFeishuHostExtension } from '../commands/feishu-host';
 import { DnsCliDefinition } from '@wener/common/service/dns/cli';
 import { FsServiceProvider } from '@wener/common/service/fs';
 import { FsCliDefinition } from '@wener/common/service/fs/cli';
@@ -29,9 +31,9 @@ import { GoogleAnalyticsServiceProvider } from '@wener/common/service/google-ana
 import { GoogleAnalyticsCliDefinition } from '@wener/common/service/google-analytics/cli';
 import { createGoogleAnalyticsServiceToolClient } from '@wener/common/service/google-analytics/client';
 import { PowerDnsServiceProvider } from '@wener/common/service/provider/powerdns';
-import { TelegramServiceProvider } from '@wener/common/service/telegram';
-import { TelegramCliDefinition } from '@wener/common/service/telegram/cli';
-import { createTelegramServiceToolClient } from '@wener/common/service/telegram/client';
+import { TelegramBotServiceProvider } from '@wener/common/service/telegram-bot';
+import { TelegramBotCliDefinition } from '@wener/common/service/telegram-bot/cli';
+import { createTelegramBotServiceToolClient } from '@wener/common/service/telegram-bot/client';
 
 function withCommandExample<S>(definition: ServiceCliDefinition<S>, command: string, group: string | undefined, example: string): ServiceCliDefinition<S> {
 	return {
@@ -164,23 +166,23 @@ export const BuiltinServiceCliBindings: readonly ServiceCliBinding[] = Object.fr
 		createClient: (runtime, service, { signal }) => createTencentClsServiceToolClient(runtime, service, { signal }),
 	}),
 	defineServiceCliBinding({
-		provider: TelegramServiceProvider,
+		provider: TelegramBotServiceProvider,
 		definition: {
-			...TelegramCliDefinition,
+			...TelegramBotCliDefinition,
 			examples: [
-				{ command: 'woctl telegram whoami', description: 'Check the configured bot identity' },
-				{ command: 'woctl telegram send --chat 123456789 --text "hello" --yes', description: 'Send a message' },
+				{ command: 'woctl telegram-bot whoami', description: 'Check the configured bot identity' },
+				{ command: 'woctl telegram-bot send --chat 123456789 --text "hello" --yes', description: 'Send a message' },
 			],
-			commands: TelegramCliDefinition.commands.map((operation) =>
+			commands: TelegramBotCliDefinition.commands.map((operation) =>
 				operation.name === 'send'
 					? {
 							...operation,
-							examples: [{ command: 'woctl telegram send --chat 123456789 --text "hello" --yes' }],
+							examples: [{ command: 'woctl telegram-bot send --chat 123456789 --text "hello" --yes' }],
 						}
 					: operation,
 			),
 		},
-		createClient: (runtime, service, { signal, readOnly }) => createTelegramServiceToolClient(runtime, service, { signal, readOnly }),
+		createClient: (runtime, service, { signal, readOnly }) => createTelegramBotServiceToolClient(runtime, service, { signal, readOnly }),
 	}),
 	defineServiceCliBinding({
 		provider: GoogleAnalyticsServiceProvider,
@@ -223,3 +225,6 @@ export const BuiltinServiceCliBindings: readonly ServiceCliBinding[] = Object.fr
 		createClient: (runtime, service, { signal, readOnly }) => createFsServiceToolClient(runtime, service, { signal, readOnly }),
 	}),
 ]);
+
+/** Host extensions every host gets; their commands are listed even without native ports. */
+export const BuiltinHostExtensions: readonly CliHostExtension[] = Object.freeze([createFeishuHostExtension()]);

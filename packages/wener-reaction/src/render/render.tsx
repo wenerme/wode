@@ -7,118 +7,6 @@ import {
 	DiscreteEventPriority,
 } from 'react-reconciler/constants.js';
 
-// TODO: upstream to DefinitelyTyped for React 19
-
-// TODO: upstream to DefinitelyTyped for React 19
-// https://github.com/facebook/react/issues/28956
-type EventPriority = number;
-
-function createReconciler<
-	Type,
-	Props,
-	Container,
-	Instance,
-	TextInstance,
-	SuspenseInstance,
-	HydratableInstance,
-	FormInstance,
-	PublicInstance,
-	HostContext,
-	ChildSet,
-	TimeoutHandle,
-	NoTimeout,
-	TransitionStatus,
->(
-	config: Omit<
-		Reconciler.HostConfig<
-			Type,
-			Props,
-			Container,
-			Instance,
-			TextInstance,
-			SuspenseInstance,
-			HydratableInstance,
-			PublicInstance,
-			HostContext,
-			null, // updatePayload
-			ChildSet,
-			TimeoutHandle,
-			NoTimeout,
-			TransitionStatus
-		>,
-		'getCurrentEventPriority' | 'prepareUpdate' | 'commitUpdate'
-	> & {
-		/**
-		 * This method should mutate the `instance` and perform prop diffing if needed.
-		 *
-		 * The `internalHandle` data structure is meant to be opaque. If you bend the rules and rely on its internal fields, be aware that it may change significantly between versions. You're taking on additional maintenance risk by reading from it, and giving up all guarantees if you write something to it.
-		 */
-		commitUpdate?(
-			instance: Instance,
-			type: Type,
-			prevProps: Props,
-			nextProps: Props,
-			internalHandle: Reconciler.OpaqueHandle,
-		): void;
-
-		// Undocumented
-		// https://github.com/facebook/react/pull/26722
-		NotPendingTransition: TransitionStatus | null;
-		HostTransitionContext: React.Context<TransitionStatus>;
-		// https://github.com/facebook/react/pull/28751
-		setCurrentUpdatePriority(newPriority: EventPriority): void;
-		getCurrentUpdatePriority(): EventPriority;
-		resolveUpdatePriority(): EventPriority;
-		// https://github.com/facebook/react/pull/28804
-		resetFormInstance(form: FormInstance): void;
-		// https://github.com/facebook/react/pull/25105
-		requestPostPaintCallback(callback: (time: number) => void): void;
-		// https://github.com/facebook/react/pull/26025
-		shouldAttemptEagerTransition(): boolean;
-		// https://github.com/facebook/react/pull/31528
-		trackSchedulerEvent(): void;
-		// https://github.com/facebook/react/pull/31008
-		resolveEventType(): null | string;
-		resolveEventTimeStamp(): number;
-
-		/**
-		 * This method is called during render to determine if the Host Component type and props require some kind of loading process to complete before committing an update.
-		 */
-		maySuspendCommit(type: Type, props: Props): boolean;
-		/**
-		 * This method may be called during render if the Host Component type and props might suspend a commit. It can be used to initiate any work that might shorten the duration of a suspended commit.
-		 */
-		preloadInstance(type: Type, props: Props): boolean;
-		/**
-		 * This method is called just before the commit phase. Use it to set up any necessary state while any Host Components that might suspend this commit are evaluated to determine if the commit must be suspended.
-		 */
-		startSuspendingCommit(): void;
-		/**
-		 * This method is called after `startSuspendingCommit` for each Host Component that indicated it might suspend a commit.
-		 */
-		suspendInstance(type: Type, props: Props): void;
-		/**
-		 * This method is called after all `suspendInstance` calls are complete.
-		 *
-		 * Return `null` if the commit can happen immediately.
-		 *
-		 * Return `(initiateCommit: Function) => Function` if the commit must be suspended. The argument to this callback will initiate the commit when called. The return value is a cancellation function that the Reconciler can use to abort the commit.
-		 *
-		 */
-		waitForCommitToBeReady(): ((initiateCommit: Function) => Function) | null;
-	},
-): Reconciler.Reconciler<Container, Instance, TextInstance, SuspenseInstance, FormInstance, PublicInstance> {
-	const reconciler = Reconciler(config as any);
-
-	reconciler.injectIntoDevTools({
-		bundleType: typeof process !== 'undefined' && process.env.NODE_ENV !== 'production' ? 1 : 0,
-		rendererPackageName: 'react-nil',
-		version: React.version,
-	});
-
-	return reconciler as any;
-}
-
 const NoEventPriority = 0;
 
 export interface NilNode<P = Record<string, unknown>> {
@@ -143,7 +31,7 @@ interface HostConfig {
 	formInstance: never;
 	hostContext: null;
 	childSet: never;
-	timeoutHandle: number;
+	timeoutHandle: ReturnType<typeof setTimeout>;
 	noTimeout: -1;
 	TransitionStatus: null;
 }
@@ -164,12 +52,13 @@ const NO_CONTEXT: HostConfig['hostContext'] = null;
 
 let currentUpdatePriority: number = NoEventPriority;
 
-const reconciler = /* @__PURE__ */ createReconciler<
+const reconciler = /* @__PURE__ */ Reconciler<
 	HostConfig['type'],
 	HostConfig['props'],
 	HostConfig['container'],
 	HostConfig['instance'],
 	HostConfig['textInstance'],
+	never, // ActivityInstance
 	HostConfig['suspenseInstance'],
 	HostConfig['hydratableInstance'],
 	HostConfig['formInstance'],
@@ -178,8 +67,17 @@ const reconciler = /* @__PURE__ */ createReconciler<
 	HostConfig['childSet'],
 	HostConfig['timeoutHandle'],
 	HostConfig['noTimeout'],
-	HostConfig['TransitionStatus']
+	HostConfig['TransitionStatus'],
+	undefined, // SuspendedState
+	never, // RendererInspectionConfig
+	never, // FormStateMarkerInstance
+	never, // HoistableRoot
+	never // Resource
 >({
+	rendererVersion: React.version,
+	rendererPackageName: 'react-nil',
+	extraDevToolsConfig: null,
+	bindToConsole: (methodName, args) => () => Reflect.apply(Reflect.get(console, methodName), console, args),
 	isPrimaryRenderer: false,
 	warnsIfNotActing: false,
 	supportsMutation: true,
@@ -223,14 +121,16 @@ const reconciler = /* @__PURE__ */ createReconciler<
 	resolveEventTimeStamp: () => -1.1,
 	requestPostPaintCallback() {},
 	maySuspendCommit: () => false,
+	maySuspendCommitOnUpdate: () => false,
+	maySuspendCommitInSyncRender: () => false,
 	preloadInstance: () => true, // true indicates already loaded
-	startSuspendingCommit() {},
+	startSuspendingCommit: () => undefined,
 	suspendInstance() {},
+	suspendOnActiveViewTransition() {},
 	waitForCommitToBeReady: () => null,
+	getSuspendedCommitReason: () => null,
 	NotPendingTransition: null,
-	// React reconciler expects internal ReactContext type with private properties
-	// eslint-disable-next-line @typescript-eslint/no-explicit-any
-	HostTransitionContext: /* @__PURE__ */ React.createContext<HostConfig['TransitionStatus']>(null) as any,
+	HostTransitionContext: /* @__PURE__ */ React.createContext<HostConfig['TransitionStatus']>(null),
 	setCurrentUpdatePriority(newPriority: number) {
 		currentUpdatePriority = newPriority;
 	},
@@ -262,9 +162,11 @@ const reconciler = /* @__PURE__ */ createReconciler<
 	resetFormInstance() {},
 });
 
+reconciler.injectIntoDevTools();
+
 // Report when an error was detected in a previous render
 // https://github.com/facebook/react/pull/23207
-function logRecoverableError(error: any): void {
+function logRecoverableError(error: unknown): void {
 	// In modern browsers, reportError will dispatch an error event,
 	// emulating an uncaught JavaScript error.
 	if (typeof reportError === 'function') {
@@ -276,7 +178,7 @@ function logRecoverableError(error: any): void {
 }
 
 const container: HostContainer = { head: null };
-const root = /* @__PURE__ */ (reconciler as any).createContainer(
+const root = /* @__PURE__ */ reconciler.createContainer(
 	container, // containerInfo
 	ConcurrentRoot, // tag
 	null, // hydrationCallbacks
@@ -286,6 +188,7 @@ const root = /* @__PURE__ */ (reconciler as any).createContainer(
 	logRecoverableError, // onUncaughtError
 	logRecoverableError, // onCaughtError
 	logRecoverableError, // onRecoverableError
+	() => {}, // onDefaultTransitionIndicator
 	null, // transitionCallbacks
 );
 

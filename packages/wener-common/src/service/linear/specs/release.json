@@ -1,0 +1,252 @@
+{
+	"domain": "release",
+	"description": "Linear releases and release pipelines.",
+	"operations": [
+		{
+			"name": "listReleases",
+			"description": "List releases with cursor pagination and optional archived releases.",
+			"risk": "read",
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearReleases",
+				"rootField": "releases",
+				"variables": {
+					"first": "Int!",
+					"after": "String",
+					"includeArchived": "Boolean!"
+				},
+				"args": {
+					"first": "$first",
+					"after": "$after",
+					"includeArchived": "$includeArchived"
+				},
+				"extraArgs": {
+					"orderBy": "updatedAt"
+				},
+				"selection": "nodes { ...release } pageInfo { hasNextPage endCursor }",
+				"unwrap": { "path": "releases" },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "listReleases", "defaultPage": true },
+			"output": "LinearReleaseConnectionSchema",
+			"cli": {
+				"group": "release",
+				"name": "list",
+				"aliases": ["ls"],
+				"description": "List releases",
+				"examples": [{ "command": "woctl linear release list --limit 20", "description": "List recent releases." }],
+				"table": "releases",
+				"pagination": true,
+				"includeArchived": true
+			}
+		},
+		{
+			"name": "getRelease",
+			"description": "Get a single release by ID.",
+			"risk": "read",
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearRelease",
+				"rootField": "release",
+				"variables": { "id": "String!" },
+				"args": { "id": "$id" },
+				"selection": "...release",
+				"unwrap": { "path": "release" },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "getRelease" },
+			"output": "LinearReleaseSchema",
+			"cli": {
+				"group": "release",
+				"name": "get",
+				"aliases": ["view"],
+				"description": "Get one release",
+				"argument": "id",
+				"table": "release",
+				"args": [{ "field": "id", "label": "Release ID", "required": true }]
+			}
+		},
+		{
+			"name": "createRelease",
+			"description": "Create a release in a release pipeline; requires a writable service.",
+			"risk": "write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearReleaseCreate",
+				"rootField": "releaseCreate",
+				"variables": { "input": "ReleaseCreateInput!" },
+				"args": { "input": "$input" },
+				"selection": "success release { ...release }",
+				"unwrap": { "path": "releaseCreate.release", "requireSuccess": true },
+				"variablesBuilder": "mutationInput"
+			},
+			"input": { "ref": "createRelease" },
+			"output": "LinearReleaseSchema",
+			"cli": {
+				"group": "release",
+				"name": "create",
+				"description": "Create a release",
+				"argument": "name",
+				"examples": [
+					{
+						"command": "woctl linear release create \"v1.2.0\" --pipeline PIPELINE_ID --version 1.2.0 --yes",
+						"description": "Create a release in a pipeline."
+					}
+				],
+				"table": "release",
+				"args": [{ "field": "name", "label": "Release name", "required": true }],
+				"options": [
+					{
+						"name": "pipeline",
+						"field": "pipelineId",
+						"description": "Release pipeline ID",
+						"parser": "requiredString",
+						"required": true
+					},
+					{ "name": "stage", "field": "stageId", "description": "Release stage ID" },
+					{ "name": "version", "field": "version", "description": "Release version label" },
+					{ "name": "commit-sha", "field": "commitSha", "description": "Git commit SHA" },
+					{
+						"name": "issue",
+						"field": "issueIdentifiers",
+						"description": "Issue identifier to include; repeatable",
+						"repeatable": true
+					}
+				]
+			}
+		},
+		{
+			"name": "updateRelease",
+			"description": "Update release fields; requires a writable service and at least one change.",
+			"risk": "write",
+			"destructiveHint": true,
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearReleaseUpdate",
+				"rootField": "releaseUpdate",
+				"variables": { "id": "String!", "input": "ReleaseUpdateInput!" },
+				"args": { "id": "$id", "input": "$input" },
+				"selection": "success release { ...release }",
+				"unwrap": { "path": "releaseUpdate.release", "requireSuccess": true },
+				"variablesBuilder": "updateById"
+			},
+			"input": { "ref": "updateRelease", "requireChangeExcluding": ["id", "dryRun"] },
+			"output": "LinearReleaseSchema",
+			"cli": {
+				"group": "release",
+				"name": "update",
+				"description": "Update a release",
+				"argument": "id",
+				"table": "release",
+				"args": [{ "field": "id", "label": "Release ID", "required": true }],
+				"options": [
+					{ "name": "name", "field": "name", "description": "Release name" },
+					{ "name": "pipeline", "field": "pipelineId", "description": "Release pipeline ID" },
+					{ "name": "stage", "field": "stageId", "description": "Release stage ID" },
+					{
+						"name": "version",
+						"field": "version",
+						"description": "Release version label",
+						"clearOption": "clear-version",
+						"clearDescription": "Clear release version"
+					},
+					{
+						"name": "commit-sha",
+						"field": "commitSha",
+						"description": "Git commit SHA",
+						"clearOption": "clear-commit-sha",
+						"clearDescription": "Clear commit SHA"
+					}
+				]
+			}
+		},
+		{
+			"name": "archiveRelease",
+			"description": "Archive a release; high-risk write requiring confirmation.",
+			"risk": "high-risk-write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearReleaseArchive",
+				"rootField": "releaseArchive",
+				"variables": { "id": "String!" },
+				"args": { "id": "$id" },
+				"selection": "success entity { ...release }",
+				"unwrap": { "path": "releaseArchive", "requireSuccess": true },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "archiveRelease" },
+			"output": "LinearReleaseArchiveResultSchema",
+			"cli": {
+				"group": "release",
+				"name": "archive",
+				"description": "Archive a release",
+				"argument": "id",
+				"table": "archiveResult",
+				"args": [{ "field": "id", "label": "Release ID", "required": true }]
+			}
+		},
+		{
+			"name": "listReleasePipelines",
+			"description": "List release pipelines with cursor pagination and stage definitions.",
+			"risk": "read",
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearReleasePipelines",
+				"rootField": "releasePipelines",
+				"variables": {
+					"first": "Int!",
+					"after": "String",
+					"includeArchived": "Boolean!"
+				},
+				"args": {
+					"first": "$first",
+					"after": "$after",
+					"includeArchived": "$includeArchived"
+				},
+				"extraArgs": {
+					"orderBy": "updatedAt"
+				},
+				"selection": "nodes { ...releasePipeline } pageInfo { hasNextPage endCursor }",
+				"unwrap": { "path": "releasePipelines" },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "listReleasePipelines", "defaultPage": true },
+			"output": "LinearReleasePipelineConnectionSchema",
+			"cli": {
+				"group": "release-pipeline",
+				"name": "list",
+				"aliases": ["ls"],
+				"description": "List release pipelines",
+				"table": "releasePipelines",
+				"pagination": true,
+				"includeArchived": true
+			}
+		},
+		{
+			"name": "getReleasePipeline",
+			"description": "Get a single release pipeline by ID.",
+			"risk": "read",
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearReleasePipeline",
+				"rootField": "releasePipeline",
+				"variables": { "id": "String!" },
+				"args": { "id": "$id" },
+				"selection": "...releasePipeline",
+				"unwrap": { "path": "releasePipeline" },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "getReleasePipeline" },
+			"output": "LinearReleasePipelineSchema",
+			"cli": {
+				"group": "release-pipeline",
+				"name": "get",
+				"aliases": ["view"],
+				"description": "Get one release pipeline",
+				"argument": "id",
+				"table": "releasePipeline",
+				"args": [{ "field": "id", "label": "Release pipeline ID", "required": true }]
+			}
+		}
+	]
+}

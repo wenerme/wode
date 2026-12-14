@@ -4,7 +4,8 @@ import type {
 	GenerateMessageResponse,
 	GenerateMessageStreamEvent,
 	GenerateMessageUsage,
-} from '../../api/generate-message';
+} from '../../api/generate-message/adapter/types';
+import { trackChatStreamCompletion } from '../chatStreamCompletion';
 
 import { prepareMessageGenerationExchange } from './request';
 import { readSse } from './sse';
@@ -124,7 +125,8 @@ export async function generateMessage(
 	let usage: GenerateMessageUsage | undefined;
 	let providerError: string | undefined;
 	let ended = false;
-	let done = false;
+	let messageStopped = false;
+	const chat = input.target.api === 'openai' ? trackChatStreamCompletion() : undefined;
 	const finished = new Set<number>();
 	const choice = (index: number): ChoiceState => {
 		let state = choices.get(index);
@@ -165,7 +167,7 @@ export async function generateMessage(
 				}
 				case 'finish':
 					choice(event.choice).finishReason = event.finishReason;
-					if (!ended) finished.add(event.choice);
+					if (!ended && (input.target.api !== 'anthropic' || event.finishReason)) finished.add(event.choice);
 					break;
 				case 'usage':
 					usage = {
@@ -187,12 +189,15 @@ export async function generateMessage(
 	try {
 		for await (const frame of readSse(response.body, options.signal)) {
 			if (options.signal?.aborted) throw abortError();
-			if (frame.data === '[DONE]') {
-				done = true;
-				break;
-			}
+			if (frame.data === '[DONE]') break;
 			try {
-				apply(decoder.push(asEvent(frame.data, frame.event)));
+				const event = asEvent(frame.data, frame.event);
+				chat?.observe(event);
+				if (input.target.api === 'anthropic' && event && typeof event === 'object' && 'type' in event && event.type === 'message_stop') {
+					if (!finished.has(0)) throw new Error('Unexpected message_stop before stop reason');
+					messageStopped = true;
+				}
+				apply(decoder.push(event));
 			} catch {
 				throw new Error('Message generation provider returned invalid stream data');
 			}
@@ -206,7 +211,12 @@ export async function generateMessage(
 	}
 	if (options.signal?.aborted) throw abortError();
 	if (providerError) throw new Error(`Message generation stream failed (${providerError})`);
-	if (!choices.size || (!done && [...choices.keys()].some((index) => !finished.has(index))))
+	if (
+		!choices.size ||
+		chat?.complete === false ||
+		[...choices.keys()].some((index) => !finished.has(index)) ||
+		(input.target.api === 'anthropic' && !messageStopped)
+	)
 		throw new Error('Message generation provider stream ended before completion');
 	const decoded: GenerateMessageResponse = {
 		...(id === undefined ? {} : { id }),

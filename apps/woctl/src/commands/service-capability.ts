@@ -1,4 +1,4 @@
-import { type CliOption, type CliOptions, CliUsageError, renderCliOutput } from '@wener/common/cli';
+import { applyCliOutputDefaults, type CliOption, type CliOptions, CliUsageError, renderCliOutput, resolveCliOutputSelection } from '@wener/common/cli';
 import type { CliOutputMode } from '@wener/common/cli/format/types';
 import type { ResolvedCliContext } from 'common/context';
 import { optionString, writeCommandOutput } from '../command-utils';
@@ -84,13 +84,13 @@ export function listCapabilityServices(context: CliExecution, options: CliOption
 	}
 	writeCommandOutput(
 		candidates.map((item) => ({ ...item, default: item.name === selected })),
-		options,
+		applyCliOutputDefaults(options, context.outputDefaults),
 		context,
 	);
 }
 
 export function capabilityOutputMode(options: CliOptions): CliOutputMode {
-	const mode = options.json ? 'json' : (optionString(options, 'output') ?? 'md');
+	const { format: mode } = resolveCliOutputSelection(options, 'md');
 	if (!['md', 'markdown', 'json', 'yaml', 'yml', 'table', 'wide', 'csv', 'name', 'value', 'jsonl'].includes(mode))
 		throw new CliUsageError('Output must be md, json, yaml, table, wide, csv, name, value or jsonl');
 	if (options.raw && !['json', 'yaml', 'yml'].includes(mode))
@@ -98,9 +98,9 @@ export function capabilityOutputMode(options: CliOptions): CliOutputMode {
 	return mode as CliOutputMode;
 }
 
-export function capabilityDataOutput(value: unknown, mode: CliOutputMode, context: CliExecution): void {
+export function capabilityDataOutput(value: unknown, mode: CliOutputMode, context: CliExecution, options: CliOptions): void {
 	context.signal.throwIfAborted();
-	context.stdout(renderCliOutput(value, { format: mode, columns: context.columns }));
+	context.stdout(renderCliOutput(value, { ...resolveCliOutputSelection(options, mode), columns: context.columns, compact: options.compact === true }));
 }
 
 export function booleanOption(options: CliOptions, key: string, fallback?: boolean): boolean | undefined {

@@ -1,3 +1,5 @@
+import * as publicAdapter from '@wener/client/api/generate-message/adapter';
+import { AnthropicMessagesCodec } from '@wener/client/api/generate-message/adapter/anthropic-messages';
 import { describe, expect, it } from 'vitest';
 import { ApiType } from '../../schema/ApiType';
 import { createGenerateMessageAdapter } from './adapter';
@@ -10,6 +12,11 @@ import {
 } from './processor';
 import type { GenerateMessageStreamEvent } from './types';
 import { applyExtensions, pickExtensions } from './utils';
+
+it('通过独立的协议子路径访问 codec，adapter 入口不转发具体实现', () => {
+	expect(publicAdapter.getGenerateMessageCodec(ApiType.AnthropicMessages)).toBe(AnthropicMessagesCodec);
+	expect(publicAdapter).not.toHaveProperty('AnthropicMessagesCodec');
+});
 
 type FakeRequest = { model?: string; max?: number; messages: { role: string; text: string }[]; [key: string]: unknown };
 type FakeResponse = { text: string; [key: string]: unknown };
@@ -282,7 +289,7 @@ describe('createGenerateMessageAdapter', () => {
 	});
 
 	it('requires codecs for both protocols', () => {
-		expect(() => createGenerateMessageAdapter({ source: ApiType.Rerank, target: B, getCodec })).toThrow(
+		expect(() => createGenerateMessageAdapter({ source: ApiType.JinaRerank, target: B, getCodec })).toThrow(
 			/No GenerateMessage codec/,
 		);
 	});

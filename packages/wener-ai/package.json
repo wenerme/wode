@@ -85,26 +85,26 @@
 		}
 	},
 	"dependencies": {
-		"@modelcontextprotocol/client": "2.3.1",
-		"@modelcontextprotocol/core": "2.3.1",
-		"@modelcontextprotocol/server": "2.3.1",
+		"@modelcontextprotocol/client": "2.4.0",
+		"@modelcontextprotocol/core": "2.4.0",
+		"@modelcontextprotocol/server": "2.4.0",
 		"@wener/client": "workspace:^1.0.29",
 		"@wener/common": "workspace:^3.0.0",
-		"better-sqlite3": "^13.0.3",
+		"better-sqlite3": "^13.2.0",
 		"consola": "^3.4.2",
 		"zod": "^4.6.7"
 	},
 	"devDependencies": {
+		"@ai-sdk/google": "^4.0.133",
+		"@clickhouse/client": "^1.25.0",
 		"@types/better-sqlite3": "^9.6.0",
-		"@ai-sdk/google": "^4.0.112",
-		"@clickhouse/client": "^1.24.1",
 		"@types/pg": "^8.23.1",
-		"ai": "^7.0.163",
-		"kysely": "^0.29.8",
-		"mysql2": "^3.24.6",
-		"pg": "^8.23.0",
+		"ai": "^7.1.1",
+		"kysely": "^0.29.9",
+		"mysql2": "^3.26.1",
+		"pg": "^8.23.1",
 		"tarn": "^3.1.2",
-		"tedious": "^20.3.8"
+		"tedious": "^20.4.3"
 	},
 	"publishConfig": {
 		"exports": {

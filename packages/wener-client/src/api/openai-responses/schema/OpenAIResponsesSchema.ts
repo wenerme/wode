@@ -175,6 +175,18 @@ export const OpenAIResponseToolChoiceSchema = z.union([
 	z.looseObject({ type: z.string() }),
 ]);
 
+const PromptCacheMode = z.enum(['implicit', 'explicit']);
+const PromptCacheTtl = z.enum(['30m', '12h']);
+const PromptCacheComparison = z.string().nullish().describe('Response identifier for cache comparison');
+
+export const OpenAIResponseImageRequestOptionsSchema = z.looseObject({
+	context_compression: z.enum(['auto', 'enabled', 'disabled']).optional(),
+});
+
+export const OpenAIResponseImageOptionsSchema = z.looseObject({
+	context_compression: z.enum(['enabled', 'disabled']),
+});
+
 export const OpenAIResponsesRequestSchema = z.looseObject({
 	model: z.string().optional().describe('Model identifier'),
 	input: z
@@ -182,6 +194,17 @@ export const OpenAIResponsesRequestSchema = z.looseObject({
 		.nullish()
 		.describe('Text or input items'),
 	previous_response_id: z.string().nullish().describe('Previous response identifier'),
+	prompt_cache_key: z.string().nullish().describe('Prompt cache key'),
+	prompt_cache_options: z
+		.looseObject({
+			comparison_response_id: PromptCacheComparison,
+			mode: PromptCacheMode.optional(),
+			prewarm: z.boolean().optional(),
+			ttl: PromptCacheTtl.optional(),
+		})
+		.optional()
+		.describe('Requested prompt caching options'),
+	image: OpenAIResponseImageRequestOptionsSchema.optional().describe('Request-level image options'),
 	instructions: z.string().nullish().describe('System instructions'),
 	tools: z.array(OpenAIResponseToolSchema).optional().describe('Available tools'),
 	tool_choice: OpenAIResponseToolChoiceSchema.optional().describe('Tool choice strategy'),
@@ -244,6 +267,12 @@ export const OpenAIResponsesResponseSchema = z.looseObject({
 	model: z.string().describe('Model identifier'),
 	status: z.string().optional().describe('Response status'),
 	output: z.array(OpenAIResponseItemSchema).describe('Output items'),
+	prompt_cache_key: z.string().nullish().describe('Prompt cache key'),
+	prompt_cache_options: z
+		.looseObject({ comparison_response_id: PromptCacheComparison, mode: PromptCacheMode, ttl: PromptCacheTtl })
+		.optional()
+		.describe('Effective prompt caching options'),
+	image: OpenAIResponseImageOptionsSchema.optional().describe('Effective image options'),
 	usage: OpenAIResponseUsageSchema.nullable().optional().describe('Token usage'),
 	error: OpenAIResponseErrorSchema.nullable().optional().describe('Request error'),
 	incomplete_details: z.looseObject({}).nullable().optional().describe('Incomplete response reason'),

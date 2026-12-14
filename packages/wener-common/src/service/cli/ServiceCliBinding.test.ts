@@ -2,8 +2,13 @@ import { expect, it, vi } from 'vitest';
 import { Cli, type CliContext } from '../../cli';
 import type { ServiceRuntimeClient } from '../runtime/types';
 import { createServiceCliCommand } from './createServiceCliCommand';
-import { defineServiceCliBinding, type ServiceCliBinding } from './ServiceCliBinding';
-import type { ServiceCliDefinition } from './ServiceCliDefinition';
+import {
+	defineServiceCliBinding,
+	SERVICE_CLI_OPERATION_FIELDS,
+	type ServiceCliBinding,
+	snapshotOperation,
+} from './ServiceCliBinding';
+import type { ServiceCliDefinition, ServiceCliOperation } from './ServiceCliDefinition';
 
 interface TextClient {
 	read(): Promise<string>;
@@ -74,7 +79,18 @@ it('exports only static metadata and snapshots nested options and examples', () 
 		...definition,
 		examples: [example],
 		options: [option],
-		commands: [{ ...definition.commands[0]!, examples: [example], options: [option], mutating: false, supportsDryRun: true }],
+		commands: [
+			{
+				...definition.commands[0]!,
+				examples: [example],
+				options: [option],
+				mutating: false,
+				supportsDryRun: true,
+				localOptions: ['dry-run'],
+				optionTools: { wait: ['checkTask'] },
+				listItems: 'items',
+			},
+		],
 		extra: () => undefined,
 	};
 	const binding = defineServiceCliBinding({
@@ -90,6 +106,12 @@ it('exports only static metadata and snapshots nested options and examples', () 
 	expect(metadata.definition.commands[0]).not.toHaveProperty('prepare');
 	expect(metadata.definition.commands[0]).not.toHaveProperty('table');
 	expect(metadata.definition.commands[0]?.supportsDryRun).toBe(true);
+	// Host-facing declarations survive the snapshot; losing them would silently skip the host behavior.
+	expect(metadata.definition.commands[0]).toMatchObject({
+		localOptions: ['dry-run'],
+		optionTools: { wait: ['checkTask'] },
+		listItems: 'items',
+	});
 	expect(metadata.definition.examples?.[0]).not.toHaveProperty('extra');
 	expect(metadata.definition.options?.[0]).not.toHaveProperty('extra');
 	example.command = 'changed';
@@ -100,28 +122,39 @@ it('exports only static metadata and snapshots nested options and examples', () 
 });
 
 it('uses one immutable definition for metadata, registration and later execution', async () => {
-	const operation = { name: 'read', description: 'Original operation', mutating: false, prepare: () => (client: TextClient) => client.read() };
+	const operation = {
+		name: 'read',
+		description: 'Original operation',
+		mutating: false,
+		prepare: () => (client: TextClient) => client.read(),
+	};
 	const source = { name: 'original', description: 'Original definition', commands: [operation] };
-	const binding = defineServiceCliBinding({ provider: { name: 'text', provides: ['text'] }, definition: source, createClient: async () => ({ read: async () => 'original' }) });
+	const binding = defineServiceCliBinding({
+		provider: { name: 'text', provides: ['text'] },
+		definition: source,
+		createClient: async () => ({ read: async () => 'original' }),
+	});
 	source.name = 'changed';
 	operation.mutating = true;
 	operation.prepare = () => async () => 'changed';
 	const runtime: ServiceRuntimeClient = { getSchema: async () => ({ tools: {} }), call: async () => undefined };
 	const cli = new Cli<CliContext>('test');
-	cli.add(binding.register((definition, _provider, factory) => {
-		expect(definition.name).toBe(binding.metadata.definition.name);
-		expect(definition.commands[0]?.mutating).toBe(false);
-		expect(Reflect.set(definition.commands[0]!, 'mutating', true)).toBe(false);
-		return createServiceCliCommand(definition, {
-			readText: async (value) => value,
-			async run(operation, _options, context: CliContext, prepare) {
-				expect(operation.mutating).toBe(false);
-				const invoke = await prepare();
-				const client = await factory!(runtime, 'fixture', { readOnly: true, signal: context.signal });
-				context.stdout(String(await invoke(client, { signal: context.signal })));
-			},
-		});
-	}));
+	cli.add(
+		binding.register((definition, _provider, factory) => {
+			expect(definition.name).toBe(binding.metadata.definition.name);
+			expect(definition.commands[0]?.mutating).toBe(false);
+			expect(Reflect.set(definition.commands[0]!, 'mutating', true)).toBe(false);
+			return createServiceCliCommand(definition, {
+				readText: async (value) => value,
+				async run(operation, _options, context: CliContext, prepare) {
+					expect(operation.mutating).toBe(false);
+					const invoke = await prepare();
+					const client = await factory!(runtime, 'fixture', { readOnly: true, signal: context.signal });
+					context.stdout(String(await invoke(client, { signal: context.signal })));
+				},
+			});
+		}),
+	);
 	operation.prepare = () => async () => 'changed-after-registration';
 	const stdout = vi.fn();
 	await cli.execute(['original', 'read'], { stdout, signal: new AbortController().signal });
@@ -139,7 +172,10 @@ it('allows the host to supply its default client factory', () => {
 it('keeps the ad hoc resolver in the execution snapshot and out of static metadata', () => {
 	const create = vi.fn(() => ({ readOnly: true, options: { endpoint: 'https://example.com' } }));
 	const adHoc = { options: ['url'], create };
-	const binding = defineServiceCliBinding({ provider: { name: 'text', provides: ['text'] }, definition: { ...definition, adHoc } });
+	const binding = defineServiceCliBinding({
+		provider: { name: 'text', provides: ['text'] },
+		definition: { ...definition, adHoc },
+	});
 	adHoc.options.push('changed');
 	adHoc.create = vi.fn();
 	expect(binding.metadata.definition).not.toHaveProperty('adHoc');
@@ -158,4 +194,38 @@ it('rejects a client factory with the wrong service type at compile time', () =>
 		// @ts-expect-error The definition requires TextClient, not a counter client.
 		createClient: async () => ({ count: async () => 42 }),
 	});
+});
+
+it('snapshots every metadata field of an operation and nothing else', () => {
+	// `Required<…>` makes a new operation field fail here until the sample, and so the snapshot, covers it.
+	const sample = {
+		name: 'run',
+		description: 'Run',
+		output: 'fixed',
+		group: 'group',
+		variadic: true,
+		mutating: true,
+		supportsDryRun: true,
+		dryRunTools: ['apply'],
+		localOptions: ['dry-run'],
+		optionTools: { wait: ['checkTask'] },
+		listItems: 'items',
+		requires: [{ when: ['out'], ports: ['writeBytes'], writePolicies: ['refuse'] }],
+		aliases: ['r'],
+		examples: [{ command: 'test group run' }],
+		argument: 'id',
+		arguments: '<id>',
+		options: [{ name: 'flag', description: 'Flag' }],
+		table: () => ({ headers: [], rows: [] }),
+		exitCode: () => 0,
+		moreResults: () => undefined,
+		prepare: () => async () => 'ok',
+	} satisfies Required<ServiceCliOperation<unknown>>;
+	const snapshot = snapshotOperation(sample);
+	const { prepare: _prepare, table: _table, exitCode: _exitCode, moreResults: _more, ...metadata } = sample;
+	expect(Object.keys(snapshot).sort()).toEqual(Object.keys(metadata).sort());
+	expect([...SERVICE_CLI_OPERATION_FIELDS].sort()).toEqual(Object.keys(metadata).sort());
+	expect(snapshot).toEqual(metadata);
+	expect(Object.isFrozen(snapshot.optionTools?.wait)).toBe(true);
+	expect(Object.isFrozen(snapshot.requires?.[0]?.writePolicies)).toBe(true);
 });

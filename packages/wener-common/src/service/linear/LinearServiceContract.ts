@@ -1,77 +1,130 @@
-import { oc, type ContractRouterClient, type InferContractRouterInputs, type InferContractRouterOutputs } from '@orpc/contract';
-import { z } from 'zod/v4';
+import type { ContractRouterClient, InferContractRouterInputs, InferContractRouterOutputs } from '@orpc/contract';
 import { toJsonSchema } from '../../schema';
-import type { ServiceToolMeta } from '../runtime/contract';
 import type { ServiceContract, ServiceTool } from '../runtime/types';
-import * as s from './schema';
+import { LinearAttachmentContract } from './contract/attachment.gen';
+import { LinearCommentContract } from './contract/comment.gen';
+import { LinearCommentWriteContract } from './contract/comment-write.gen';
+import { LinearCoreContract } from './contract/core.gen';
+import { LinearCycleContract } from './contract/cycle.gen';
+import { LinearDocumentContract } from './contract/document.gen';
+import { LinearGovernanceContract } from './contract/governance.gen';
+import { LinearGraphqlContract } from './contract/graphql';
+import { LinearInitiativeContract } from './contract/initiative.gen';
+import { LinearIssueContract } from './contract/issue.gen';
+import { LinearIssueWriteContract } from './contract/issue-write.gen';
+import { LinearLabelContract } from './contract/label.gen';
+import type { LinearRisk, LinearToolMeta } from './contract/meta';
+import { LinearMilestoneContract } from './contract/milestone.gen';
+import { LinearOpsContract } from './contract/ops.gen';
+import { LinearOrgContract } from './contract/org.gen';
+import { LinearProjectContract } from './contract/project.gen';
+import { LinearProjectUpdateContract } from './contract/project-update.gen';
+import { LinearReadExtContract } from './contract/read-ext.gen';
+import { LinearRelationContract } from './contract/relation.gen';
+import { LinearReleaseContract } from './contract/release.gen';
+import { LinearUploadContract } from './contract/upload.gen';
+import { LinearAttachmentMethodInputs, LinearAttachmentMethodOutputs } from './schema/attachment.gen';
+import { LinearCommentMethodInputs, LinearCommentMethodOutputs } from './schema/comment.gen';
+import { LinearCommentWriteMethodInputs, LinearCommentWriteMethodOutputs } from './schema/comment-write.gen';
+import { LinearCoreMethodInputs, LinearCoreMethodOutputs } from './schema/core.gen';
+import { LinearCycleMethodInputs, LinearCycleMethodOutputs } from './schema/cycle.gen';
+import { LinearDocumentMethodInputs, LinearDocumentMethodOutputs } from './schema/document.gen';
+import { LinearGovernanceMethodInputs, LinearGovernanceMethodOutputs } from './schema/governance.gen';
+import { LinearGraphqlMethodInputs, LinearGraphqlMethodOutputs } from './schema/graphql';
+import { LinearInitiativeMethodInputs, LinearInitiativeMethodOutputs } from './schema/initiative.gen';
+import { LinearIssueMethodInputs, LinearIssueMethodOutputs } from './schema/issue.gen';
+import { LinearIssueWriteMethodInputs, LinearIssueWriteMethodOutputs } from './schema/issue-write.gen';
+import { LinearLabelMethodInputs, LinearLabelMethodOutputs } from './schema/label.gen';
+import { LinearMilestoneMethodInputs, LinearMilestoneMethodOutputs } from './schema/milestone.gen';
+import { LinearOpsMethodInputs, LinearOpsMethodOutputs } from './schema/ops.gen';
+import { LinearOrgMethodInputs, LinearOrgMethodOutputs } from './schema/org.gen';
+import { LinearProjectMethodInputs, LinearProjectMethodOutputs } from './schema/project.gen';
+import { LinearProjectUpdateMethodInputs, LinearProjectUpdateMethodOutputs } from './schema/project-update.gen';
+import { LinearReadExtMethodInputs, LinearReadExtMethodOutputs } from './schema/read-ext.gen';
+import { LinearRelationMethodInputs, LinearRelationMethodOutputs } from './schema/relation.gen';
+import { LinearReleaseMethodInputs, LinearReleaseMethodOutputs } from './schema/release.gen';
+import { LinearUploadMethodInputs, LinearUploadMethodOutputs } from './schema/upload.gen';
 
-// The shared bridge exports schemas in output mode and rewrites optional fields as nullable.
-// Carry the native input JSON Schema as metadata so discovery retains the DTO's input rules.
-function inputSchema<T extends z.ZodType>(schema: T): T {
-	const jsonSchema = z.toJSONSchema(schema, { io: 'input' });
-	return schema.meta({ ...jsonSchema, required: jsonSchema.required ?? [] });
-}
+export type { LinearRisk, LinearToolMeta };
 
 export const LinearMethodInputs = {
-	getViewer: inputSchema(s.LinearEmptyInputSchema.default({})),
-	listTeam: inputSchema(s.LinearListTeamInputSchema.default({ first: 50, includeArchived: false })),
-	listIssueState: inputSchema(s.LinearListIssueStateInputSchema),
-	listUser: inputSchema(s.LinearListUserInputSchema.default({ first: 50, includeArchived: false })),
-	listProject: inputSchema(s.LinearListProjectInputSchema.default({ first: 50, includeArchived: false })),
-	listIssue: inputSchema(s.LinearListIssueInputSchema.default({ first: 50, includeArchived: false })),
-	getIssue: inputSchema(s.LinearGetIssueInputSchema),
-	createIssue: inputSchema(s.LinearCreateIssueInputSchema),
-	updateIssue: inputSchema(s.LinearUpdateIssueInputSchema.meta({
-		anyOf: Object.keys(s.LinearUpdateIssueInputSchema.shape).filter((key) => key !== 'id').map((key) => ({ required: [key] })),
-	})),
-	listComment: inputSchema(s.LinearListCommentInputSchema),
-	createComment: inputSchema(s.LinearCreateCommentInputSchema),
+	...LinearCoreMethodInputs,
+	...LinearIssueMethodInputs,
+	...LinearIssueWriteMethodInputs,
+	...LinearCommentMethodInputs,
+	...LinearCommentWriteMethodInputs,
+	...LinearAttachmentMethodInputs,
+	...LinearRelationMethodInputs,
+	...LinearGraphqlMethodInputs,
+	...LinearReadExtMethodInputs,
+	...LinearDocumentMethodInputs,
+	...LinearInitiativeMethodInputs,
+	...LinearReleaseMethodInputs,
+	...LinearOrgMethodInputs,
+	...LinearProjectMethodInputs,
+	...LinearProjectUpdateMethodInputs,
+	...LinearMilestoneMethodInputs,
+	...LinearCycleMethodInputs,
+	...LinearLabelMethodInputs,
+	...LinearUploadMethodInputs,
+	...LinearOpsMethodInputs,
+	...LinearGovernanceMethodInputs,
 };
-export const LinearMethodOutputs = {
-	getViewer: s.LinearViewerSchema,
-	listTeam: s.LinearTeamConnectionSchema,
-	listIssueState: s.LinearIssueStateConnectionSchema,
-	listUser: s.LinearUserConnectionSchema,
-	listProject: s.LinearProjectConnectionSchema,
-	listIssue: s.LinearIssueConnectionSchema,
-	getIssue: s.LinearIssueSchema,
-	createIssue: s.LinearIssueSchema,
-	updateIssue: s.LinearIssueSchema,
-	listComment: s.LinearCommentConnectionSchema,
-	createComment: s.LinearCommentSchema,
-};
-const descriptions = {
-	getViewer: 'Get the authenticated Linear user.',
-	listTeam: 'List teams with cursor pagination and optional archived teams.',
-	listIssueState: 'List workflow states for a team with cursor pagination.',
-	listUser: 'List users, optionally filtered by name or email.',
-	listProject: 'List projects, optionally filtered by team and name.',
-	listIssue: 'List issues with cursor pagination, field filters, text search and nested GraphQL filters.',
-	getIssue: 'Get an issue by ID or identifier.',
-	createIssue: 'Create an issue; requires a writable service.',
-	updateIssue: 'Update issue fields; requires a writable service and at least one change.',
-	listComment: 'List comments for an issue with cursor pagination.',
-	createComment: 'Create a comment on an issue; requires a writable service.',
-};
-export type LinearOperationName = keyof typeof LinearMethodInputs;
-const linear = oc.$meta<ServiceToolMeta>({});
-const read: ServiceToolMeta = { readOnlyHint: true, destructiveHint: false };
-const write: ServiceToolMeta = { readOnlyHint: false, destructiveHint: false };
 
-/** Canonical oRPC procedures; DTO envelopes and pagination stay shared with the adapter. */
-export const LinearServiceContract = {
-	getViewer: linear.input(LinearMethodInputs.getViewer).output(LinearMethodOutputs.getViewer).meta({ ...read, description: descriptions.getViewer }),
-	listTeam: linear.input(LinearMethodInputs.listTeam).output(LinearMethodOutputs.listTeam).meta({ ...read, description: descriptions.listTeam }),
-	listIssueState: linear.input(LinearMethodInputs.listIssueState).output(LinearMethodOutputs.listIssueState).meta({ ...read, description: descriptions.listIssueState }),
-	listUser: linear.input(LinearMethodInputs.listUser).output(LinearMethodOutputs.listUser).meta({ ...read, description: descriptions.listUser }),
-	listProject: linear.input(LinearMethodInputs.listProject).output(LinearMethodOutputs.listProject).meta({ ...read, description: descriptions.listProject }),
-	listIssue: linear.input(LinearMethodInputs.listIssue).output(LinearMethodOutputs.listIssue).meta({ ...read, description: descriptions.listIssue }),
-	getIssue: linear.input(LinearMethodInputs.getIssue).output(LinearMethodOutputs.getIssue).meta({ ...read, description: descriptions.getIssue }),
-	createIssue: linear.input(LinearMethodInputs.createIssue).output(LinearMethodOutputs.createIssue).meta({ ...write, description: descriptions.createIssue }),
-	updateIssue: linear.input(LinearMethodInputs.updateIssue).output(LinearMethodOutputs.updateIssue).meta({ ...write, destructiveHint: true, description: descriptions.updateIssue }),
-	listComment: linear.input(LinearMethodInputs.listComment).output(LinearMethodOutputs.listComment).meta({ ...read, description: descriptions.listComment }),
-	createComment: linear.input(LinearMethodInputs.createComment).output(LinearMethodOutputs.createComment).meta({ ...write, description: descriptions.createComment }),
+export const LinearMethodOutputs = {
+	...LinearCoreMethodOutputs,
+	...LinearIssueMethodOutputs,
+	...LinearIssueWriteMethodOutputs,
+	...LinearCommentMethodOutputs,
+	...LinearCommentWriteMethodOutputs,
+	...LinearAttachmentMethodOutputs,
+	...LinearRelationMethodOutputs,
+	...LinearGraphqlMethodOutputs,
+	...LinearReadExtMethodOutputs,
+	...LinearDocumentMethodOutputs,
+	...LinearInitiativeMethodOutputs,
+	...LinearReleaseMethodOutputs,
+	...LinearOrgMethodOutputs,
+	...LinearProjectMethodOutputs,
+	...LinearProjectUpdateMethodOutputs,
+	...LinearMilestoneMethodOutputs,
+	...LinearCycleMethodOutputs,
+	...LinearLabelMethodOutputs,
+	...LinearUploadMethodOutputs,
+	...LinearOpsMethodOutputs,
+	...LinearGovernanceMethodOutputs,
 };
+
+export type LinearOperationName = keyof typeof LinearMethodInputs;
+
+/** Canonical oRPC procedures composed from generated domain contracts. */
+export const LinearServiceContract = {
+	...LinearCoreContract,
+	...LinearIssueContract,
+	...LinearIssueWriteContract,
+	...LinearCommentContract,
+	...LinearCommentWriteContract,
+	...LinearAttachmentContract,
+	...LinearRelationContract,
+	...LinearGraphqlContract,
+	...LinearReadExtContract,
+	...LinearDocumentContract,
+	...LinearInitiativeContract,
+	...LinearReleaseContract,
+	...LinearOrgContract,
+	...LinearProjectContract,
+	...LinearProjectUpdateContract,
+	...LinearMilestoneContract,
+	...LinearCycleContract,
+	...LinearLabelContract,
+	...LinearUploadContract,
+	...LinearOpsContract,
+	...LinearGovernanceContract,
+};
+
+export function linearOperationMeta(name: LinearOperationName): LinearToolMeta {
+	return LinearServiceContract[name]['~orpc'].meta;
+}
 
 export type LinearServiceInputs = InferContractRouterInputs<typeof LinearServiceContract>;
 export type LinearServiceOutputs = InferContractRouterOutputs<typeof LinearServiceContract>;
@@ -80,7 +133,14 @@ export type LinearServiceClientContext = Record<string, never>;
 export type ILinearServiceContract = ContractRouterClient<typeof LinearServiceContract, LinearServiceClientContext>;
 export type LinearServiceCallOptions = NonNullable<Parameters<ILinearServiceContract['getIssue']>[1]>;
 export const LinearWriteOperations: ReadonlySet<string> = new Set(
-	Object.entries(LinearServiceContract).filter(([, procedure]) => procedure['~orpc'].meta.readOnlyHint !== true).map(([name]) => name),
+	Object.entries(LinearServiceContract)
+		.filter(([, procedure]) => procedure['~orpc'].meta.risk !== 'read')
+		.map(([name]) => name),
+);
+export const LinearHighRiskOperations: ReadonlySet<string> = new Set(
+	Object.entries(LinearServiceContract)
+		.filter(([, procedure]) => procedure['~orpc'].meta.risk === 'high-risk-write')
+		.map(([name]) => name),
 );
 
 /** Compatibility exports for schema/tool consumers; metadata is derived from the procedures. */
@@ -91,19 +151,28 @@ function tool(name: LinearOperationName): ServiceTool {
 		description: meta.description,
 		inputSchema: toJsonSchema(inputSchema!) as Record<string, unknown>,
 		outputSchema: toJsonSchema(outputSchema!) as Record<string, unknown>,
-		annotations: { readOnlyHint: meta.readOnlyHint, destructiveHint: meta.destructiveHint, supportsDryRun: meta.supportsDryRun },
+		annotations: {
+			readOnlyHint: meta.readOnlyHint,
+			destructiveHint: meta.destructiveHint,
+			supportsDryRun: meta.supportsDryRun,
+		},
 	};
 }
-export const LinearTools = {
-	getViewer: tool('getViewer'), listTeam: tool('listTeam'), listIssueState: tool('listIssueState'),
-	listUser: tool('listUser'), listProject: tool('listProject'), listIssue: tool('listIssue'),
-	getIssue: tool('getIssue'), createIssue: tool('createIssue'), updateIssue: tool('updateIssue'),
-	listComment: tool('listComment'), createComment: tool('createComment'),
-};
+
+export const LinearTools = Object.fromEntries(
+	(Object.keys(LinearServiceContract) as LinearOperationName[]).map((name) => [name, tool(name)]),
+) as Record<LinearOperationName, ServiceTool>;
 
 /** Static projection required by the current provider/catalog boundary. */
 export const LinearStaticServiceContract = {
-	methods: Object.fromEntries(Object.entries(LinearTools).map(([name, item]) => [name, {
-		description: item.description, inputSchema: item.inputSchema, outputSchema: item.outputSchema,
-	}])),
+	methods: Object.fromEntries(
+		Object.entries(LinearTools).map(([name, item]) => [
+			name,
+			{
+				description: item.description,
+				inputSchema: item.inputSchema,
+				outputSchema: item.outputSchema,
+			},
+		]),
+	),
 } satisfies ServiceContract;

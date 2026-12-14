@@ -114,8 +114,11 @@ plain-object/discriminated-node design pattern.
   function compact(s) {
     const out = [];
     let pendingSpace = false;
+    let pendingLineBreak = false;
     const push = (value) => {
-      if (pendingSpace && out.length) out.push(" ");
+      if (out.length && pendingLineBreak) out.push("\n");
+      else if (out.length && pendingSpace) out.push(" ");
+      pendingLineBreak = false;
       pendingSpace = false;
       out.push(value);
     };
@@ -132,23 +135,27 @@ plain-object/discriminated-node design pattern.
         push(s.slice(start, i));
         continue;
       }
-      if ((c === "/" && s[i + 1] === "*") || (c === "-" && s[i + 1] === "-" && /[ \t]/.test(s[i + 2] || "")) || c === "#") {
+      const block = c === "/" && s[i + 1] === "*";
+      const line = c === "#" || (c === "-" && s[i + 1] === "-" && (i + 2 === s.length || /[\x00-\x20]/.test(s[i + 2])));
+      if (block || line) {
         const start = i;
-        if (c === "/") {
+        if (block) {
           i += 2;
           while (i < s.length && !(s[i] === "*" && s[i + 1] === "/")) i++;
           if (i < s.length) i += 2;
         } else {
-          while (i < s.length && s[i] !== "\n") i++;
+          while (i < s.length && s[i] !== "\n" && s[i] !== "\r") i++;
         }
         push(s.slice(start, i));
+        // Later tokens may come from another fragment joined by the formatter.
+        pendingLineBreak = line;
         continue;
       }
       if (/\s/.test(c)) { pendingSpace = true; i++; continue; }
       push(c);
       i++;
     }
-    return out.join("").trim();
+    return out.join("").trim() + (pendingLineBreak ? "\n" : "");
   }
 }}
 
@@ -458,9 +465,11 @@ Statement0
   / ExplainStatement
   / UseStatement
   / SetStatement
+  / DropIndexStatement
   / DropStatement
   / TruncateStatement
   / CreateStatement
+  / AlterSchemaStatement
   / AlterTableStatement
   / LoadDataStatement
   / RenameStatement
@@ -980,7 +989,17 @@ SetStatement
   = SET __ head:SetAssignment tail:(_ "," _ SetAssignment)* { return { type: "Set", assignments: list(head, tail) }; }
 
 SetAssignment
-  = target:SetTarget _ (":=" / "=") _ value:SetValue { return { target, value }; }
+  = &{ return !doris; } @SetNamesAssignment
+  / !(&{ return !doris; } NAMES) target:SetTarget _ (":=" / "=") _ value:SetValue { return { target, value }; }
+
+SetNamesAssignment
+  = NAMES __ DEFAULT { return { names: { default: true } }; }
+  / NAMES __ charset:SetCharsetName collation:(__ COLLATE __ @SetCharsetName)? {
+      return { names: opt({ charset, collation }) };
+    }
+
+SetCharsetName = !DEFAULT @(string_value / ("BINARY"i !ident_part { return text(); }) / ident)
+NAMES = "NAMES"i !ident_part
 
 SetTarget
   = Var
@@ -1002,6 +1021,21 @@ DropStatement
         return name.db ? { catalog: name.db, name: name.name } : { name: name.name };
       });
       return opt({ type: "Drop", object: obj, temporary: !!tmp, ifExists: !!ie, names, force: f?.toUpperCase() === "FORCE" });
+    }
+
+DropIndexStatement
+  = &{ return !doris; } DROP __ "INDEX"i !ident_part __ index:ident __ ON __ target:TableIdent
+    options:(_ @DropIndexOption)*
+    &{ return options.length === Object.keys(Object.assign({}, ...options)).length; } {
+      return { type: "DropIndex", index, table: { type: "Table", ...qname(target) }, ...Object.assign({}, ...options) };
+    }
+
+DropIndexOption
+  = "ALGORITHM"i !ident_part _ "="? _ algorithm:$( ("DEFAULT"i / "INPLACE"i / "INSTANT"i / "COPY"i) !ident_part ) {
+      return { algorithm: algorithm.toUpperCase() };
+    }
+  / LOCK _ "="? _ lock:$( ("DEFAULT"i / "NONE"i / "SHARED"i / "EXCLUSIVE"i) !ident_part ) {
+      return { lock: lock.toUpperCase() };
     }
 
 DropObject
@@ -1044,7 +1078,9 @@ CreateTableBody
 
 CreateViewStatement
   = CREATE __ replace:(OR __ REPLACE __)? algorithm:ViewAlgorithm? definer:ViewDefinerPrefix? security:ViewSecurityPrefix? VIEW ie:(__ IF __ NOT __ EXISTS __)? _ name:TableIdent cols:(_ @IdentParenList)? _ AS _ query:QueryStatement check:(_ @ViewCheckOption)? {
-      return opt({ type: "Create", object: "VIEW", name: qname(name), replace: !!replace, ifNotExists: !!ie, options: compact([algorithm, definer, security].filter(Boolean).join(" ")) || undefined, query, definition: cols ? `(${cols.join(", ")})` : undefined, withCheckOption: check });
+      // Keep the boundaries of even quoted names that contain commas or dots.
+      const definition = cols ? `(${cols.map(col => `\`${col.replaceAll("`", "``")}\``).join(", ")})` : undefined;
+      return opt({ type: "Create", object: "VIEW", name: qname(name), replace: !!replace, ifNotExists: !!ie, options: compact([algorithm, definer, security].filter(Boolean).join(" ")) || undefined, query, definition, withCheckOption: check });
     }
 
 CreateDatabaseStatement
@@ -1067,6 +1103,32 @@ CreateIndexStatement
         prefix,
         options,
       });
+    }
+
+AlterSchemaStatement
+  = &{ return !doris; } ALTER __ @(AlterView / AlterDatabase)
+
+AlterView
+  = algorithm:ViewAlgorithm? definer:ViewDefinerPrefix? security:ViewSecurityPrefix? VIEW _ name:TableIdent
+    columns:(_ @IdentParenList)? _ AS _ query:QueryStatement check:(_ @ViewCheckOption)? {
+      const options = compact([algorithm, definer, security].filter(Boolean).join(" "));
+      return opt({ type: "Alter", object: "VIEW", name: qname(name), columns, options: options || undefined,
+        query: subquery(query), withCheckOption: check });
+    }
+
+AlterDatabase
+  = (DATABASE / SCHEMA) __ name:(!DatabaseAlterOption @ident __)? options:DatabaseAlterOption|1.., __| {
+      return opt({ type: "Alter", object: "DATABASE", name, options });
+    }
+
+DatabaseAlterOption
+  = (DEFAULT __)? ("CHARACTER"i __ SET / "CHARSET"i !ident_part) _ "="? _ value:SetCharsetName { return { kind: "charset", value }; }
+  / (DEFAULT __)? COLLATE _ "="? _ value:SetCharsetName { return { kind: "collation", value }; }
+  / (DEFAULT __)? "ENCRYPTION"i !ident_part _ "="? _ value:string_value &{ return /^[YN]$/i.test(value); } {
+      return { kind: "encryption", value: value.toUpperCase() === "Y" };
+    }
+  / "READ"i !ident_part __ "ONLY"i !ident_part _ "="? _ value:(DEFAULT { return "DEFAULT"; } / n:[01] !ident_part { return Number(n); }) {
+      return { kind: "readOnly", value };
     }
 
 AlterTableStatement
@@ -1198,14 +1260,15 @@ ViewDefiner
   = head:("CURRENT_USER"i _ "(" _ ")" / "CURRENT_USER"i / string_value / backtick_ident / bare_word) tail:(_ "@" _ (string_value / backtick_ident / bare_word))?
 
 ViewCheckOption
-  = WITH __ ("CASCADED"i / "LOCAL"i)? _ "CHECK"i __ "OPTION"i { return compact(text()); }
+  = WITH __ (("CASCADED"i / "LOCAL"i) __)? "CHECK"i __ "OPTION"i !ident_part { return compact(text()); }
 
 DdlParenthesized
-  = "(" (DdlParenthesized / string_part / backtick_ident / [^()'"`])* ")" { return text(); }
+  = "(" (DdlParenthesized / Comment / string_part / backtick_ident / [^()'"`])* ")" { return text(); }
 
 // Fallback for statements not modeled yet. Query/DML keywords are excluded so real syntax errors surface.
 UnknownStatement
-  = !(SELECT / WITH / INSERT / REPLACE / UPDATE / DELETE / EXPLAIN / USE / DROP / TRUNCATE / CREATE / ALTER / LOAD / RENAME / LOCK / "(") k:bare_word (_ raw_token)* {
+  = !(SELECT / WITH / INSERT / REPLACE / UPDATE / DELETE / EXPLAIN / USE / DROP / TRUNCATE / CREATE / ALTER / LOAD / RENAME / LOCK / "(")
+    !(&{ return !doris; } SET __ NAMES) k:bare_word (_ raw_token)* {
       return { type: "Unknown", keyword: k.toUpperCase(), text: text().trim() };
     }
 

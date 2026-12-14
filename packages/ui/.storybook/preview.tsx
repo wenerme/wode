@@ -5,11 +5,15 @@ import '../src/global.css';
 const themes = [
 	{ value: 'light', title: 'Light' },
 	{ value: 'dark', title: 'Dark' },
-] as const;
+];
 
 function ThemeSync({ theme }: { theme: string }) {
 	useLayoutEffect(() => {
-		document.documentElement.dataset.theme = theme === 'dark' ? 'dark' : 'light';
+		if (theme === 'system') {
+			delete document.documentElement.dataset.theme;
+		} else {
+			document.documentElement.dataset.theme = theme === 'dark' ? 'dark' : 'light';
+		}
 	}, [theme]);
 	return null;
 }

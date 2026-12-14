@@ -1,5 +1,6 @@
+export type { IModelAdminService } from './IModelAdminService';
 export type { IModelRegistry } from './IModelRegistry';
-export type { IModelService } from './IModelService';
+export type * from '../IModelService';
 export {
 	MessageGenerationModelService,
 	type MessageGenerationModelServiceOptions,

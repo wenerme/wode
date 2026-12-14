@@ -37,14 +37,25 @@ export function createServiceProviderAdapter(definition: ServiceProviderDefiniti
 		deferConfigResolution: true,
 		aliases: definition.aliases,
 		capabilities: definition.provides,
+		...(definition.identities ? { identities: [...definition.identities] } : {}),
+		...(definition.principalBinding ? { principalBinding: true } : {}),
 		optionsSchema: definition.optionsSchema === undefined ? undefined : {
 			safeParse: definition.optionsSchema.safeParse.bind(definition.optionsSchema),
 			jsonSchema: getServiceOptionsJsonSchema(definition.optionsSchema),
 		},
 		contract: definition.contract,
 		tools: structuredClone(staticTools),
-		create({ name, config, fetch, sqlDriver, redisDriver, edgeTtsSocketFactory, createLocalFileSystem, getEnv }) {
-			const registry = new ServiceRegistry({ context: { services: { [name]: config } }, fetch, sqlDriver, redisDriver, edgeTtsSocketFactory, createLocalFileSystem, getEnv });
+		create({ name, config, fetch, sqlDriver, redisDriver, edgeTtsSocketFactory, createLocalFileSystem, getEnv, hostPorts }) {
+			const registry = new ServiceRegistry({
+				context: { services: { [name]: config } },
+				fetch,
+				sqlDriver,
+				redisDriver,
+				edgeTtsSocketFactory,
+				createLocalFileSystem,
+				getEnv,
+				providerPorts: hostPorts ? { [definition.name]: hostPorts } : undefined,
+			});
 			registry.register(definition);
 			return {
 				async getSchema() {

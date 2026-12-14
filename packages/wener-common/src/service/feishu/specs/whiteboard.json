@@ -1,0 +1,173 @@
+{
+	"domain": "whiteboard",
+	"className": "FeishuWhiteboardApi",
+	"clientProperty": "whiteboard",
+	"description": "Board v1 whiteboards: read nodes, insert raw nodes or PlantUML/Mermaid/SVG diagrams, and export SVG.",
+	"userScopes": [
+		{ "scope": "board:whiteboard:node:read", "reason": "List whiteboard nodes and export whiteboard SVG (lark-cli whiteboard +export)." },
+		{ "scope": "board:whiteboard:node:create", "reason": "Create whiteboard nodes and diagrams (lark-cli whiteboard +update)." }
+	],
+	"outputs": {
+		"FeishuWhiteboardNodesOutputSchema": { "fields": { "nodes": "unknown" } },
+		"FeishuWhiteboardCreateNodesOutputSchema": { "fields": { "ids": "unknown" } },
+		"FeishuWhiteboardCreateDiagramOutputSchema": { "fields": { "node_id": "string" } },
+		"FeishuWhiteboardExportSvgOutputSchema": { "fields": { "svg": "string" } }
+	},
+	"operations": [
+		{
+			"name": "listWhiteboardNodes",
+			"description": "List all nodes in a whiteboard.",
+			"endpoint": {
+				"method": "GET",
+				"path": "board/v1/whiteboards/{whiteboard_id}/nodes",
+				"risk": "read",
+				"identities": ["tenant", "user"],
+				"scopes": [["board:whiteboard:node:read"]]
+			},
+			"request": {
+				"path": { "whiteboard_id": "whiteboardId" },
+				"query": { "user_id_type": "userIdType" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"whiteboardId": { "ref": "pathId", "required": true },
+					"userIdType": { "ref": "userIdType" }
+				}
+			},
+			"output": "FeishuWhiteboardNodesOutputSchema",
+			"cli": {
+				"group": "whiteboard node",
+				"name": "list",
+				"argument": "whiteboard-id",
+				"description": "List all nodes in a whiteboard",
+				"examples": [{ "command": "woctl feishu whiteboard node list wb_123" }],
+				"userIdType": true,
+				"args": [{ "field": "whiteboardId", "label": "Whiteboard ID" }]
+			}
+		},
+		{
+			"name": "createWhiteboardNodes",
+			"description": "Create raw nodes in a whiteboard; --overwrite clears all existing whiteboard content in place.",
+			"endpoint": {
+				"method": "POST",
+				"path": "board/v1/whiteboards/{whiteboard_id}/nodes",
+				"risk": "high-risk-write",
+				"identities": ["tenant", "user"],
+				"scopes": [["board:whiteboard:node:create"]]
+			},
+			"request": {
+				"path": { "whiteboard_id": "whiteboardId" },
+				"query": { "client_token": "clientToken" },
+				"body": {
+					"nodes": { "from": "nodes", "transform": "parseJson" },
+					"overwrite": "overwrite"
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"whiteboardId": { "ref": "pathId", "required": true },
+					"nodes": { "ref": "jsonArrayString", "required": true },
+					"overwrite": { "type": "boolean" },
+					"clientToken": { "ref": "clientToken" }
+				}
+			},
+			"output": "FeishuWhiteboardCreateNodesOutputSchema",
+			"cli": {
+				"group": "whiteboard node",
+				"name": "create",
+				"argument": "whiteboard-id",
+				"description": "Create raw nodes in a whiteboard (--overwrite clears existing content)",
+				"examples": [{ "command": "woctl feishu whiteboard node create wb_123 --nodes @nodes.json --yes --confirm-high-risk" }],
+				"args": [{ "field": "whiteboardId", "label": "Whiteboard ID" }],
+				"options": [
+					{ "name": "nodes", "field": "nodes", "description": "Whiteboard nodes JSON array, @file or -", "parser": "textOrFile", "maxBytes": 262144, "required": true },
+					{ "name": "overwrite", "field": "overwrite", "type": "boolean", "description": "Delete existing whiteboard content before inserting" },
+					{ "name": "idempotency-key", "field": "clientToken", "description": "Client token for idempotent updates" }
+				]
+			}
+		},
+		{
+			"name": "createWhiteboardDiagram",
+			"description": "Import a PlantUML, Mermaid or SVG diagram into a whiteboard; --overwrite clears all existing whiteboard content in place.",
+			"endpoint": {
+				"method": "POST",
+				"path": "board/v1/whiteboards/{whiteboard_id}/nodes/plantuml",
+				"risk": "high-risk-write",
+				"identities": ["tenant", "user"],
+				"scopes": [["board:whiteboard:node:create"]]
+			},
+			"request": {
+				"path": { "whiteboard_id": "whiteboardId" },
+				"query": { "client_token": "clientToken" },
+				"body": {
+					"plant_uml_code": "source",
+					"syntax_type": { "from": "format", "transform": "whiteboardSyntaxType" },
+					"diagram_type": { "from": "diagramType", "default": 0 },
+					"parse_mode": { "from": "parseMode", "default": 1 },
+					"overwrite": "overwrite"
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"whiteboardId": { "ref": "pathId", "required": true },
+					"format": { "type": "string", "regex": "^(?:plantuml|mermaid|svg)$", "regexMessage": "must be plantuml, mermaid or svg", "required": true },
+					"source": { "type": "string", "min": 1, "max": 262144, "required": true },
+					"diagramType": { "type": "integer", "min": 0, "max": 10 },
+					"parseMode": { "type": "integer", "min": 0, "max": 10 },
+					"overwrite": { "type": "boolean" },
+					"clientToken": { "ref": "clientToken" }
+				}
+			},
+			"output": "FeishuWhiteboardCreateDiagramOutputSchema",
+			"cli": {
+				"group": "whiteboard node",
+				"name": "create-diagram",
+				"argument": "whiteboard-id",
+				"description": "Import a PlantUML, Mermaid or SVG diagram into a whiteboard (--overwrite clears existing content)",
+				"examples": [{ "command": "woctl feishu whiteboard node create-diagram wb_123 --syntax mermaid --source @flow.mmd --yes --confirm-high-risk" }],
+				"args": [{ "field": "whiteboardId", "label": "Whiteboard ID" }],
+				"options": [
+					{ "name": "syntax", "field": "format", "description": "Diagram syntax: plantuml, mermaid or svg", "required": true },
+					{ "name": "source", "field": "source", "description": "Diagram source text, @file or -", "parser": "textOrFile", "maxBytes": 262144, "required": true },
+					{ "name": "diagram-type", "field": "diagramType", "description": "Diagram type code (0=auto)", "parser": "integer", "min": 0, "max": 10 },
+					{ "name": "parse-mode", "field": "parseMode", "description": "Parse mode (default 1)", "parser": "integer", "min": 0, "max": 10 },
+					{ "name": "overwrite", "field": "overwrite", "type": "boolean", "description": "Delete existing whiteboard content before inserting" },
+					{ "name": "idempotency-key", "field": "clientToken", "description": "Client token for idempotent updates" }
+				]
+			}
+		},
+		{
+			"name": "exportWhiteboardSvg",
+			"description": "Export a whiteboard as SVG via the JSON export API.",
+			"endpoint": {
+				"method": "POST",
+				"path": "board/v1/whiteboards/{whiteboard_id}/export",
+				"risk": "read",
+				"identities": ["tenant", "user"],
+				"scopes": [["board:whiteboard:node:read"]]
+			},
+			"request": {
+				"path": { "whiteboard_id": "whiteboardId" },
+				"body": { "export_type": { "const": "svg" } },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"whiteboardId": { "ref": "pathId", "required": true }
+				}
+			},
+			"output": "FeishuWhiteboardExportSvgOutputSchema",
+			"cli": {
+				"group": "whiteboard",
+				"name": "export-svg",
+				"argument": "whiteboard-id",
+				"description": "Export a whiteboard as SVG",
+				"examples": [{ "command": "woctl feishu whiteboard export-svg wb_123" }],
+				"args": [{ "field": "whiteboardId", "label": "Whiteboard ID" }]
+			}
+		}
+	]
+}

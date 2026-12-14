@@ -11,8 +11,9 @@ import {
 	loadFeishuApiService,
 } from './index';
 
-const metaPath = process.env.FEISHU_OPENAPI_META || '';
-const hasMeta = Boolean(metaPath) && existsSync(metaPath);
+/** lark-cli `internal/registry/catalog`; the source checks run only when it is given. */
+const catalogDir = process.env.FEISHU_OPENAPI_CATALOG ? path.resolve(process.env.FEISHU_OPENAPI_CATALOG) : '';
+const hasCatalog = Boolean(catalogDir) && existsSync(path.join(catalogDir, 'manifest.json'));
 
 describe('Feishu OpenAPI index', () => {
 	it('has unique ids and full paths', () => {
@@ -25,9 +26,13 @@ describe('Feishu OpenAPI index', () => {
 			expect(v.summary).not.toMatch(/\n/);
 		}
 		expect(ids).toContain('im.chat.members.create');
+		// Only the catalog snapshot lark-cli embeds has mindnotes; the old `meta_data.json` did not.
+		expect(FeishuApiServices.map((s) => s.name)).toContain('mindnotes');
 	});
 
-	it('every entry has a loadable definition', async () => {
+	// Imports and builds every generated service module (thousands of zod schemas); on a busy machine this alone
+	// exceeds the 5 s default, so it gets an explicit budget instead of failing as a flake.
+	it('every entry has a loadable definition', { timeout: 30_000 }, async () => {
 		for (const s of FeishuApiServices) {
 			const defs = await loadFeishuApiService(s.name);
 			expect(defs.length).toBe(FeishuApiIndex.filter((v) => v.service === s.name).length);
@@ -38,12 +43,15 @@ describe('Feishu OpenAPI index', () => {
 		await expect(loadFeishuApiService('toString')).rejects.toThrow();
 	});
 
-	it.skipIf(!hasMeta)('counts match metadata', () => {
-		const meta = JSON.parse(readFileSync(metaPath, 'utf8'));
+	it.skipIf(!hasCatalog)('counts match the catalog', () => {
+		const manifest = JSON.parse(readFileSync(path.join(catalogDir, 'manifest.json'), 'utf8'));
 		let n = 0;
-		for (const s of meta.services) for (const r of Object.values<any>(s.resources)) n += Object.keys(r.methods).length;
+		for (const entry of manifest.services) {
+			const service = JSON.parse(readFileSync(path.join(catalogDir, entry.file), 'utf8'));
+			for (const r of Object.values<any>(service.resources)) n += Object.keys(r.methods).length;
+		}
 		expect(FeishuApiIndex.length).toBe(n);
-		expect(FeishuApiServices.length).toBe(meta.services.length);
+		expect(FeishuApiServices.map((s) => s.name)).toEqual(manifest.services.map((s: { name: string }) => s.name));
 	});
 });
 
@@ -115,12 +123,19 @@ describe('buildFeishuApiRequest', () => {
 	});
 });
 
-describe.skipIf(!hasMeta)('generator', () => {
+describe.skipIf(!hasCatalog)('generator', () => {
 	it('--check passes', () => {
 		const root = path.resolve(__dirname, '../../../../..');
 		execFileSync(
 			process.execPath,
-			['--import', 'tsx', 'packages/wener-client/scripts/generate-feishu-openapi.ts', '--meta', metaPath, '--check'],
+			[
+				'--import',
+				'tsx',
+				'packages/wener-client/scripts/generate-feishu-openapi.ts',
+				'--catalog',
+				catalogDir,
+				'--check',
+			],
 			{ cwd: root, stdio: 'pipe' },
 		);
 	}, 60_000);

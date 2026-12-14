@@ -32,6 +32,7 @@ export class SQLiteStorage implements UnpkgStorage<SQLiteStorageOptions> {
 			cache.exec('PRAGMA synchronous = OFF');
 			SQLiteSchemas.forEach((v) => db.exec(v));
 		}
+		cache.exec('CREATE TABLE IF NOT EXISTS archive_indexes (package text primary key)');
 		this.cache = cache;
 		return Promise.resolve(undefined);
 	}
@@ -81,6 +82,14 @@ export class SQLiteStorage implements UnpkgStorage<SQLiteStorageOptions> {
 				)
 				.get(pkg),
 		);
+	}
+
+	isArchiveIndexed(pkg: string) {
+		return Boolean(this.cache.prepare('SELECT 1 FROM archive_indexes WHERE package = ?').get(pkg));
+	}
+
+	markArchiveIndexed(pkg: string) {
+		this.cache.prepare('INSERT OR IGNORE INTO archive_indexes (package) VALUES (?)').run(pkg);
 	}
 
 	savePackageFile(o: PackageFileEntity) {

@@ -7,13 +7,13 @@ import { BuiltinServiceCliBindings } from './cli';
 it('describes built-in bindings without connecting services', () => {
 	const metadata = BuiltinServiceCliBindings.map((binding) => binding.metadata);
 	expect(metadata.map(({ provider }) => provider.name)).toEqual([
-		'sql', 'redis', 'prometheus', 'grafana', 's3', 'linear', 'feishu', 'cls', 'telegram', 'google-analytics', 'powerdns', 'fs',
+		'sql', 'redis', 'prometheus', 'grafana', 's3', 'linear', 'feishu', 'cls', 'telegram-bot', 'google-analytics', 'powerdns', 'fs',
 	]);
 	expect(metadata.map(({ definition }) => definition.name)).toEqual([
-		'sql', 'redis', 'prometheus', 'grafana', 's3', 'linear', 'feishu', 'cls', 'telegram', 'google-analytics', 'dns', 'fs',
+		'sql', 'redis', 'prometheus', 'grafana', 's3', 'linear', 'feishu', 'cls', 'telegram-bot', 'google-analytics', 'dns', 'fs',
 	]);
 	expect(metadata.map(({ provider }) => provider.provides)).toEqual([
-		['sql'], ['redis'], ['prometheus'], ['grafana'], ['s3'], ['linear'], ['feishu'], ['cls'], ['telegram'], ['google-analytics'],
+		['sql'], ['redis'], ['prometheus'], ['grafana'], ['s3'], ['linear'], ['feishu'], ['cls'], ['telegram-bot'], ['google-analytics'],
 		['dns', 'powerdns'], ['fs'],
 	]);
 	expect(metadata.map(({ capability }) => capability)).toEqual([...Array(10).fill(undefined), 'dns', undefined]);
@@ -82,9 +82,9 @@ it('reuses the typed tool clients and forwards the selected service and abort si
 		grafana: { database: 'ok' },
 		s3: [],
 		linear: { id: 'fixture-user', name: 'Fixture User' },
-		feishu: { code: 0, data: { message_id: 'fixture-message' } },
+		feishu: { identity: 'tenant', appId: 'cli_fixture', principalId: 'cli_fixture', principal: 'cli_fixture:cli_fixture' },
 		cls: { Context: '', ListOver: true, RequestId: 'fixture-request', Results: [] },
-		telegram: { ok: true, result: { id: 1, is_bot: true, first_name: 'Fixture' } },
+		'telegram-bot': { ok: true, result: { id: 1, is_bot: true, first_name: 'Fixture' } },
 		'google-analytics': { accountSummaries: [] },
 		dns: { zones: [] },
 		fs: [],
@@ -122,7 +122,7 @@ it('reuses the typed tool clients and forwards the selected service and abort si
 			const operation = definition.commands[0]!;
 			const invoke = await operation.prepare({
 				args: provider === 'sql' ? ['SELECT 1'] : provider === 'prometheus' ? ['up'] : provider === 'cls' ? ['*'] : provider === 's3' ? ['foo.txt'] : [],
-				options: provider === 'feishu' ? { to: 'ou_test', text: 'hi', yes: true } : provider === 'cls' ? { topic: 'my-topic' } : {},
+				options: provider === 'cls' ? { topic: 'my-topic' } : {},
 				readText: async (value) => value,
 			});
 			const client = await createClient(runtime, 'selected-service', { signal, readOnly: provider === 'feishu' ? false : true });

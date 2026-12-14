@@ -172,6 +172,17 @@ describe('ast', () => {
 		expect(formatQuery(parseQuery('-0'))).toBe('-0');
 	});
 
+	test.each(['<@', '<=', '<>', '<'])('distinguishes comparison operator %s from nearby tokens', (op) => {
+		const ast = parseQuery(`a${op}b`);
+		expect(ast).toEqual({
+			type: 'compare',
+			op,
+			left: { type: 'ref', value: ['a'] },
+			right: { type: 'ref', value: ['b'] },
+		});
+		expect(parseQuery(formatQuery(ast))).toEqual(ast);
+	});
+
 	test('parenthesizes comparisons used as operands', () => {
 		const nested = {
 			type: 'compare',

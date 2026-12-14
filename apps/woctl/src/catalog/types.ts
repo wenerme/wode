@@ -47,4 +47,5 @@ export type CliCatalogFormat = 'json' | 'md' | 'typescript' | 'jsonschema';
 export interface RenderWocliCatalogOptions {
 	format: CliCatalogFormat;
 	serviceType?: string;
+	compact?: boolean;
 }

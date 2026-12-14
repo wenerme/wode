@@ -201,6 +201,7 @@ function resourcesCommand(): CliCommand<CliExecution> {
 function readCommand(): CliCommand<CliExecution> {
 	return {
 		name: 'read',
+		output: 'fixed',
 		arguments: '<server> <uri>',
 		description: 'Read an MCP resource',
 		async run({ args, options }, context) {
@@ -251,6 +252,7 @@ function infoCommand(): CliCommand<CliExecution> {
 function callCommand(): CliCommand<CliExecution> {
 	return {
 		name: 'call',
+		output: 'fixed',
 		arguments: '<server> <tool> [input]',
 		options: [{ name: 'input', aliases: ['i'], description: 'JSON, @file, or - to read stdin' }],
 		description: 'Call an MCP tool',

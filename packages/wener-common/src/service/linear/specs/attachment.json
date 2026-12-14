@@ -1,0 +1,115 @@
+{
+	"domain": "attachment",
+	"description": "Linear issue attachments and external links: create/link, update, and delete.",
+	"operations": [
+		{
+			"name": "createAttachment",
+			"description": "Link an external URL, PR/MR, or document to a Linear issue; requires a writable service.",
+			"risk": "write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearAttachmentCreate",
+				"rootField": "attachmentCreate",
+				"variables": { "input": "AttachmentCreateInput!" },
+				"args": { "input": "$input" },
+				"selection": "success attachment { ...attachment }",
+				"unwrap": { "path": "attachmentCreate.attachment", "requireSuccess": true },
+				"variablesBuilder": "attachmentCreate"
+			},
+			"input": {
+				"fields": {
+					"issueId": { "ref": "id", "required": true },
+					"url": { "ref": "url", "required": true },
+					"title": { "type": "string", "trim": true, "min": 1, "max": 512 },
+					"subtitle": { "type": "string", "trim": true, "min": 1, "max": 512 },
+					"iconUrl": { "ref": "url" },
+					"groupBySource": { "type": "boolean" }
+				}
+			},
+			"output": "LinearAttachmentSchema",
+			"cli": {
+				"group": "issue",
+				"name": "link",
+				"description": "Link an external URL, PR, or document to an issue",
+				"arguments": "<issue> <url>",
+				"table": "attachment",
+				"args": [
+					{ "field": "issueId", "label": "Issue ID", "required": true },
+					{ "field": "url", "label": "Attachment URL", "required": true }
+				],
+				"options": [
+					{ "name": "title", "field": "title", "description": "Attachment title (defaults to URL)" },
+					{ "name": "subtitle", "field": "subtitle", "description": "Attachment subtitle" },
+					{ "name": "icon-url", "field": "iconUrl", "description": "Attachment icon URL" }
+				]
+			}
+		},
+		{
+			"name": "updateAttachment",
+			"description": "Update an existing issue attachment; requires a writable service.",
+			"risk": "write",
+			"destructiveHint": true,
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearAttachmentUpdate",
+				"rootField": "attachmentUpdate",
+				"variables": { "id": "String!", "input": "AttachmentUpdateInput!" },
+				"args": { "id": "$id", "input": "$input" },
+				"selection": "success attachment { ...attachment }",
+				"unwrap": { "path": "attachmentUpdate.attachment", "requireSuccess": true },
+				"variablesBuilder": "updateById"
+			},
+			"input": {
+				"fields": {
+					"id": { "ref": "id", "required": true },
+					"title": { "type": "string", "trim": true, "min": 1, "max": 512, "required": true },
+					"subtitle": { "type": "string", "trim": true, "min": 1, "max": 512 },
+					"iconUrl": { "ref": "url" }
+				}
+			},
+			"output": "LinearAttachmentSchema",
+			"cli": {
+				"group": "attachment",
+				"name": "update",
+				"description": "Update an attachment",
+				"argument": "id",
+				"table": "attachment",
+				"args": [{ "field": "id", "label": "Attachment ID", "required": true }],
+				"options": [
+					{ "name": "title", "field": "title", "description": "Attachment title", "required": true },
+					{ "name": "subtitle", "field": "subtitle", "description": "Attachment subtitle" },
+					{ "name": "icon-url", "field": "iconUrl", "description": "Attachment icon URL" }
+				]
+			}
+		},
+		{
+			"name": "deleteAttachment",
+			"description": "Delete an attachment; high-risk write requiring a writable service, --yes, and --confirm-high-risk.",
+			"risk": "high-risk-write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearAttachmentDelete",
+				"rootField": "attachmentDelete",
+				"variables": { "id": "String!" },
+				"args": { "id": "$id" },
+				"selection": "success entityId",
+				"unwrap": { "path": "attachmentDelete", "requireSuccess": true },
+				"variablesBuilder": "plain"
+			},
+			"input": {
+				"fields": {
+					"id": { "ref": "id", "required": true }
+				}
+			},
+			"output": "LinearDeleteResultSchema",
+			"cli": {
+				"group": "attachment",
+				"name": "delete",
+				"description": "Delete an attachment",
+				"argument": "id",
+				"table": "deleteResult",
+				"args": [{ "field": "id", "label": "Attachment ID", "required": true }]
+			}
+		}
+	]
+}

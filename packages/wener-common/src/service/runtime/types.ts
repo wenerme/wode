@@ -55,17 +55,28 @@ export interface ServiceContract {
 }
 export interface ServiceSchema {
 	service?: { id?: string; name?: string; provider?: string; readOnly?: boolean };
+	/** Execution identities the selected service accepts; absent means no identity selection. */
+	identities?: readonly string[];
+	/** The service enforces `ServiceCallOptions.principal` before sending any request. */
+	principalBinding?: true;
 	tools: Record<string, ServiceTool>;
 }
 export interface ServiceCallOptions {
 	signal?: AbortSignal;
+	/** Requested execution identity; the runtime only checks it against the service declaration. */
+	identity?: string;
+	/**
+	 * The caller this call must run as; the provider refuses any other caller before sending a request.
+	 * Opaque to the runtime, which only requires the service to declare principal binding.
+	 */
+	principal?: string;
 }
 
 /** 与 wcli schema/call 的参数结构一致；transport 和认证由宿主提供。 */
 export interface ServiceRuntimeClient {
 	getSchema(input: { params: { service: string } }, options?: ServiceCallOptions): Promise<ServiceSchema>;
 	call(
-		input: { params: { service: string }; body: { toolName: string; input: unknown } },
+		input: { params: { service: string }; body: { toolName: string; input: unknown; identity?: string; principal?: string } },
 		options?: ServiceCallOptions,
 	): Promise<unknown>;
 }
@@ -84,7 +95,29 @@ export interface ServiceProviderContext {
 	edgeTtsSocketFactory?: EdgeTtsSocketFactory;
 	/** Host port for local paths; browser hosts leave it unset. */
 	createLocalFileSystem?: LocalFileSystemFactory;
+	/** Host-owned ports for this provider; never derived from a remote request body. */
+	hostPorts?: ServiceHostPorts;
 	getEnv?(name: string): string | undefined;
+}
+
+/** Provider-specific host data, validated by the provider that reads it. */
+export type ServiceHostPorts = Readonly<Record<string, unknown>>;
+/** Host ports keyed by canonical provider name. */
+export type ServiceProviderPorts = Readonly<Record<string, ServiceHostPorts>>;
+
+/** Fixed message for a requested identity the selected service does not declare. */
+export const SERVICE_IDENTITY_UNSUPPORTED = 'Selected service does not support identity selection';
+/** Fixed message for a principal binding the selected service does not declare. */
+export const SERVICE_PRINCIPAL_UNSUPPORTED = 'Selected service does not support principal binding';
+const SERVICE_OPTION_CONFLICT = 'Conflicting service call context';
+
+/**
+ * Merge a per-call value with the client-wide one. Both may be given only when they agree, so a
+ * caller cannot silently lose the stricter setting.
+ */
+export function mergeServiceCallValue(label: 'identity' | 'principal', base?: string, call?: string): string | undefined {
+	if (base !== undefined && call !== undefined && base !== call) throw new Error(`${SERVICE_OPTION_CONFLICT}: ${label}`);
+	return call ?? base;
 }
 
 /** Creates a filesystem confined to `root`; supplied by hosts with local disk access. */
@@ -95,6 +128,10 @@ export interface ServiceProvider extends ServiceProviderMetadata {
 	deferConfigResolution?: boolean;
 	aliases?: readonly string[];
 	capabilities?: readonly string[];
+	/** Execution identities accepted by `ServiceCallOptions.identity`; the provider validates each call. */
+	identities?: readonly string[];
+	/** The provider enforces `ServiceCallOptions.principal`. */
+	principalBinding?: boolean;
 	optionsSchema?: ServiceOptionsSchema;
 	contract?: ServiceContract;
 	/** Static discovery metadata; adapters return independent clones from getSchema. */

@@ -1,4 +1,5 @@
 import type { IFileSystem, IWritableStreamFileSystem } from '../fs';
+import type { TerminalCapabilities } from './terminalCapabilities';
 
 export interface CliTerminalInfo {
 	readonly kind?: 'tty' | 'virtual';
@@ -10,6 +11,8 @@ export interface CliTerminalInfo {
 	readonly stdoutIsTTY?: boolean;
 	readonly stderrIsTTY?: boolean;
 	readonly colorDepth?: number;
+	/** Optional host-advertised capabilities, particularly for virtual terminals. */
+	readonly capabilities?: Partial<Pick<TerminalCapabilities, 'images' | 'hyperlinks' | 'trueColor'>>;
 }
 
 /** 宿主能力对象；命令不修改它，也不拥有 FS 的关闭权。 */
@@ -31,7 +34,12 @@ export function snapshotCliRuntime(runtime: CliRuntimeInput): CliRuntime {
 		env: Object.freeze({ ...runtime.env }),
 		fs: runtime.fs,
 		fetch: runtime.fetch ?? globalThis.fetch.bind(globalThis),
-		term: runtime.term ? Object.freeze({ ...runtime.term }) : undefined,
+		term: runtime.term
+			? Object.freeze({
+					...runtime.term,
+					capabilities: runtime.term.capabilities ? Object.freeze({ ...runtime.term.capabilities }) : undefined,
+				})
+			: undefined,
 	});
 }
 

@@ -1,0 +1,178 @@
+{
+	"domain": "issue-write",
+	"description": "Linear issue lifecycle and label mutations: archive, unarchive, delete, add-label, remove-label.",
+	"operations": [
+		{
+			"name": "archiveIssue",
+			"description": "Archive an issue; high-risk write requiring a writable service, --yes, and --confirm-high-risk.",
+			"risk": "high-risk-write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearIssueArchive",
+				"rootField": "issueArchive",
+				"variables": { "id": "String!", "trash": "Boolean" },
+				"args": { "id": "$id", "trash": "$trash" },
+				"selection": "success entity { ...issue }",
+				"unwrap": { "path": "issueArchive", "requireSuccess": true },
+				"variablesBuilder": "plain"
+			},
+			"input": {
+				"fields": {
+					"id": { "ref": "id", "required": true },
+					"trash": { "type": "boolean" }
+				}
+			},
+			"output": "LinearIssueArchiveResultSchema",
+			"cli": {
+				"group": "issue",
+				"name": "archive",
+				"description": "Archive an issue",
+				"argument": "id",
+				"table": "archiveResult",
+				"args": [{ "field": "id", "label": "Issue ID", "required": true }],
+				"options": [
+					{
+						"name": "trash",
+						"field": "trash",
+						"description": "Move the issue to trash instead of archiving",
+						"type": "boolean"
+					}
+				]
+			}
+		},
+		{
+			"name": "unarchiveIssue",
+			"description": "Unarchive an issue; high-risk write requiring a writable service, --yes, and --confirm-high-risk.",
+			"risk": "high-risk-write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearIssueUnarchive",
+				"rootField": "issueUnarchive",
+				"variables": { "id": "String!" },
+				"args": { "id": "$id" },
+				"selection": "success entity { ...issue }",
+				"unwrap": { "path": "issueUnarchive", "requireSuccess": true },
+				"variablesBuilder": "plain"
+			},
+			"input": {
+				"fields": {
+					"id": { "ref": "id", "required": true }
+				}
+			},
+			"output": "LinearIssueArchiveResultSchema",
+			"cli": {
+				"group": "issue",
+				"name": "unarchive",
+				"description": "Unarchive an issue",
+				"argument": "id",
+				"table": "archiveResult",
+				"args": [{ "field": "id", "label": "Issue ID", "required": true }]
+			}
+		},
+		{
+			"name": "deleteIssue",
+			"description": "Delete (trash) an issue; high-risk write requiring a writable service, --yes, and --confirm-high-risk.",
+			"risk": "high-risk-write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearIssueDelete",
+				"rootField": "issueDelete",
+				"variables": { "id": "String!", "permanentlyDelete": "Boolean" },
+				"args": { "id": "$id", "permanentlyDelete": "$permanentlyDelete" },
+				"selection": "success entity { ...issue }",
+				"unwrap": { "path": "issueDelete", "requireSuccess": true },
+				"variablesBuilder": "plain"
+			},
+			"input": {
+				"fields": {
+					"id": { "ref": "id", "required": true },
+					"permanentlyDelete": { "type": "boolean" }
+				}
+			},
+			"output": "LinearIssueArchiveResultSchema",
+			"cli": {
+				"group": "issue",
+				"name": "delete",
+				"description": "Delete an issue",
+				"argument": "id",
+				"table": "archiveResult",
+				"args": [{ "field": "id", "label": "Issue ID", "required": true }],
+				"options": [
+					{
+						"name": "permanently-delete",
+						"field": "permanentlyDelete",
+						"description": "Permanently delete the issue (admin only, skips 30-day grace period)",
+						"type": "boolean"
+					}
+				]
+			}
+		},
+		{
+			"name": "addIssueLabel",
+			"description": "Add a label to an issue; requires a writable service.",
+			"risk": "write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearIssueAddLabel",
+				"rootField": "issueAddLabel",
+				"variables": { "id": "String!", "labelId": "String!" },
+				"args": { "id": "$id", "labelId": "$labelId" },
+				"selection": "success issue { ...issue }",
+				"unwrap": { "path": "issueAddLabel.issue", "requireSuccess": true },
+				"variablesBuilder": "plain"
+			},
+			"input": {
+				"fields": {
+					"id": { "ref": "id", "required": true },
+					"labelId": { "ref": "id", "required": true }
+				}
+			},
+			"output": "LinearIssueSchema",
+			"cli": {
+				"group": "issue",
+				"name": "add-label",
+				"description": "Add a label to an issue",
+				"arguments": "<issue> <label>",
+				"table": "issue",
+				"args": [
+					{ "field": "id", "label": "Issue ID", "required": true },
+					{ "field": "labelId", "label": "Label ID", "required": true }
+				]
+			}
+		},
+		{
+			"name": "removeIssueLabel",
+			"description": "Remove a label from an issue; requires a writable service.",
+			"risk": "write",
+			"destructiveHint": true,
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearIssueRemoveLabel",
+				"rootField": "issueRemoveLabel",
+				"variables": { "id": "String!", "labelId": "String!" },
+				"args": { "id": "$id", "labelId": "$labelId" },
+				"selection": "success issue { ...issue }",
+				"unwrap": { "path": "issueRemoveLabel.issue", "requireSuccess": true },
+				"variablesBuilder": "plain"
+			},
+			"input": {
+				"fields": {
+					"id": { "ref": "id", "required": true },
+					"labelId": { "ref": "id", "required": true }
+				}
+			},
+			"output": "LinearIssueSchema",
+			"cli": {
+				"group": "issue",
+				"name": "remove-label",
+				"description": "Remove a label from an issue",
+				"arguments": "<issue> <label>",
+				"table": "issue",
+				"args": [
+					{ "field": "id", "label": "Issue ID", "required": true },
+					{ "field": "labelId", "label": "Label ID", "required": true }
+				]
+			}
+		}
+	]
+}

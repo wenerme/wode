@@ -11,6 +11,10 @@ export interface UnpkgStorage<O extends object = any> {
 
 	hasPackageFile(pkg: string): MaybePromise<boolean>;
 
+	/** Unlike hasPackageFile, this is true only after a complete archive scan. */
+	isArchiveIndexed?(pkg: string): MaybePromise<boolean>;
+	markArchiveIndexed?(pkg: string): MaybePromise<void>;
+
 	getPackageFileDataByPackageAndPath(o: { package: string; path: string }): MaybePromise<BufferSource | undefined>;
 
 	getPackageMetaByNameAndVersion(param: { name: string; version: string }): MaybePromise<any>;

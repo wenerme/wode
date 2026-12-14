@@ -4,8 +4,16 @@ import { describe, expect, expectTypeOf, test } from 'vitest';
 import { toJsonSchema } from '../../schema';
 import { LinearServiceContract as publicContract, LinearTools as publicTools } from './index';
 import {
-	LinearMethodInputs, LinearMethodOutputs, LinearServiceContract, LinearStaticServiceContract, LinearTools,
-	LinearWriteOperations, type ILinearServiceContract, type LinearServiceClientContext, type LinearServiceInputs,
+	LinearHighRiskOperations,
+	LinearMethodInputs,
+	LinearMethodOutputs,
+	LinearServiceContract,
+	LinearStaticServiceContract,
+	LinearTools,
+	LinearWriteOperations,
+	type ILinearServiceContract,
+	type LinearServiceClientContext,
+	type LinearServiceInputs,
 	type LinearServiceOutputs,
 } from './LinearServiceContract';
 import type { ILinearService } from './ILinearService';
@@ -15,7 +23,9 @@ import { LinearOperations } from './operations';
 
 describe('Linear oRPC contract', () => {
 	test('derives all client keys and DTOs without repeating the adapter interface', () => {
-		expectTypeOf<ILinearServiceContract>().toEqualTypeOf<ContractRouterClient<typeof LinearServiceContract, LinearServiceClientContext>>();
+		expectTypeOf<ILinearServiceContract>().toEqualTypeOf<
+			ContractRouterClient<typeof LinearServiceContract, LinearServiceClientContext>
+		>();
 		expectTypeOf<LinearServiceClient>().toEqualTypeOf<ILinearServiceContract>();
 		expectTypeOf<keyof ILinearServiceContract>().toEqualTypeOf<keyof typeof LinearServiceContract>();
 		expectTypeOf<keyof typeof LinearOperations>().toEqualTypeOf<keyof typeof LinearServiceContract>();
@@ -44,9 +54,20 @@ describe('Linear oRPC contract', () => {
 		expect(LinearMethodInputs.getViewer.parse(undefined)).toEqual({});
 		for (const name of ['listTeam', 'listUser', 'listProject', 'listIssue'] as const) {
 			expect(LinearMethodInputs[name].parse(undefined)).toEqual({ first: 50, includeArchived: false });
-			expect(LinearMethodInputs[name].parse({ after: 'cursor' })).toEqual({ first: 50, includeArchived: false, after: 'cursor' });
+			expect(LinearMethodInputs[name].parse({ after: 'cursor' })).toEqual({
+				first: 50,
+				includeArchived: false,
+				after: 'cursor',
+			});
 		}
-		for (const name of ['listIssueState', 'listComment', 'getIssue', 'createIssue', 'updateIssue', 'createComment'] as const) {
+		for (const name of [
+			'listIssueState',
+			'listComment',
+			'getIssue',
+			'createIssue',
+			'updateIssue',
+			'createComment',
+		] as const) {
 			expect(LinearMethodInputs[name].safeParse(undefined).success).toBe(false);
 			expect(LinearMethodInputs[name].safeParse({}).success).toBe(false);
 		}
@@ -70,7 +91,9 @@ describe('Linear oRPC contract', () => {
 		for (const bad of [{ after: null }, { query: null }, { filter: null }]) {
 			expect(ajv.compile(LinearTools.listIssue.inputSchema)(bad)).toBe(false);
 		}
-		expect(ajv.compile(LinearTools.listIssue.inputSchema)({ filter: { and: [{ priority: { gt: 0 } }], archivedAt: null } })).toBe(true);
+		expect(
+			ajv.compile(LinearTools.listIssue.inputSchema)({ filter: { and: [{ priority: { gt: 0 } }], archivedAt: null } }),
+		).toBe(true);
 		expect(ajv.compile(LinearTools.updateIssue.inputSchema)({ id: 'LIN-1' })).toBe(false);
 		expect(ajv.compile(LinearTools.updateIssue.inputSchema)({ id: 'LIN-1', assigneeId: null })).toBe(true);
 		expect(ajv.compile(LinearTools.updateIssue.inputSchema)({ id: 'LIN-1', title: null })).toBe(false);
@@ -85,17 +108,117 @@ describe('Linear oRPC contract', () => {
 		expect(LinearMethodOutputs.listIssue.parse(value)).toEqual(value);
 		const validate = new Ajv2020({ strict: false }).compile(LinearTools.listIssue.outputSchema!);
 		expect(validate(value)).toBe(true);
-		for (const bad of [{ nodes: value.nodes }, { ...value, pageInfo: {} }, { ...value, nodes: [{ ...issue(), priority: 'high' }] }]) {
+		for (const bad of [
+			{ nodes: value.nodes },
+			{ ...value, pageInfo: {} },
+			{ ...value, nodes: [{ ...issue(), priority: 'high' }] },
+		]) {
 			expect(LinearMethodOutputs.listIssue.safeParse(bad).success).toBe(false);
 			expect(validate(bad)).toBe(false);
 		}
 	});
 
-	test('marks exactly three writes and keeps update destructive', () => {
-		expect([...LinearWriteOperations]).toEqual(['createIssue', 'updateIssue', 'createComment']);
+	test('marks all write and high-risk-write operations accurately', () => {
+		expect([...LinearWriteOperations]).toEqual([
+			'createIssue',
+			'updateIssue',
+			'archiveIssue',
+			'unarchiveIssue',
+			'deleteIssue',
+			'addIssueLabel',
+			'removeIssueLabel',
+			'createComment',
+			'updateComment',
+			'resolveComment',
+			'unresolveComment',
+			'deleteComment',
+			'createAttachment',
+			'updateAttachment',
+			'deleteAttachment',
+			'createIssueRelation',
+			'deleteIssueRelation',
+			'executeWriteGraphql',
+			'createDocument',
+			'updateDocument',
+			'deleteDocument',
+			'createInitiative',
+			'updateInitiative',
+			'archiveInitiative',
+			'unarchiveInitiative',
+			'deleteInitiative',
+			'addInitiativeProject',
+			'removeInitiativeProject',
+			'createInitiativeUpdate',
+			'createRelease',
+			'updateRelease',
+			'archiveRelease',
+			'createProject',
+			'updateProject',
+			'archiveProject',
+			'unarchiveProject',
+			'deleteProject',
+			'createProjectUpdate',
+			'updateProjectUpdate',
+			'archiveProjectUpdate',
+			'createMilestone',
+			'updateMilestone',
+			'deleteMilestone',
+			'createCycle',
+			'updateCycle',
+			'archiveCycle',
+			'createLabel',
+			'updateLabel',
+			'deleteLabel',
+			'requestFileUpload',
+			'markNotificationRead',
+			'archiveNotification',
+			'createWebhook',
+			'updateWebhook',
+			'deleteWebhook',
+			'createTeam',
+			'updateTeam',
+			'deleteTeam',
+			'createWorkflowState',
+			'updateWorkflowState',
+			'archiveWorkflowState',
+		]);
+		expect([...LinearHighRiskOperations]).toEqual([
+			'archiveIssue',
+			'unarchiveIssue',
+			'deleteIssue',
+			'deleteComment',
+			'deleteAttachment',
+			'deleteIssueRelation',
+			'executeWriteGraphql',
+			'deleteDocument',
+			'archiveInitiative',
+			'unarchiveInitiative',
+			'deleteInitiative',
+			'removeInitiativeProject',
+			'archiveRelease',
+			'archiveProject',
+			'unarchiveProject',
+			'deleteProject',
+			'archiveProjectUpdate',
+			'deleteMilestone',
+			'archiveCycle',
+			'deleteLabel',
+			'archiveNotification',
+			'createWebhook',
+			'updateWebhook',
+			'deleteWebhook',
+			'createTeam',
+			'updateTeam',
+			'deleteTeam',
+			'archiveWorkflowState',
+		]);
 		for (const name of Object.keys(LinearServiceContract) as (keyof typeof LinearServiceContract)[]) {
 			expect(LinearOperations[name].tool.annotations?.readOnlyHint).toBe(!LinearWriteOperations.has(name));
 		}
 		expect(LinearTools.updateIssue.annotations?.destructiveHint).toBe(true);
+		expect(LinearTools.executeWriteGraphql.annotations?.destructiveHint).toBe(true);
+		expect(LinearTools.executeReadGraphql.annotations?.readOnlyHint).toBe(true);
+		expect(LinearTools.executeReadGraphql.annotations?.supportsDryRun).toBe(true);
+		expect(LinearTools.introspectSchema.annotations?.readOnlyHint).toBe(true);
 	});
 });

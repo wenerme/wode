@@ -1,6 +1,6 @@
 # Third-party notice
 
-Files under `generated/` are derived from `internal/registry/meta_data.json` and `internal/registry/service_descriptions.json` of [larksuite/cli](https://github.com/larksuite/cli) at commit `b2b43630c560b00b5634e5614826801a94e1ae40`, licensed under the MIT License:
+Files under `generated/` are derived from `internal/registry/catalog/manifest.json`, `internal/registry/catalog/services/*.json` and `internal/registry/service_descriptions.json` of [larksuite/cli](https://github.com/larksuite/cli) at commit `b2b43630c560b00b5634e5614826801a94e1ae40`, licensed under the MIT License:
 
 ```text
 MIT License

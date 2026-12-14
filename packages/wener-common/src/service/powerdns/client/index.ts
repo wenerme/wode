@@ -1,4 +1,4 @@
-import { isDryRunBypass } from '../../runtime/dryRun';
+import { assertDryRunSupported, isDryRunBypass } from '../../runtime/dryRun';
 import type { ServiceCallOptions, ServiceRuntimeClient } from '../../runtime/types';
 import { isPowerDnsWriteRequest } from '@wener/client/powerdns';
 import {
@@ -25,6 +25,7 @@ export async function createPowerDnsServiceToolClient(
 		if (!Object.hasOwn(schema.tools, toolName)) throw new Error('PowerDNS operation unavailable');
 		const parsedInput = PowerDnsServiceContract[toolName]['~orpc'].inputSchema!.safeParse(input);
 		if (!parsedInput.success) throw new TypeError('Invalid PowerDNS input');
+		assertDryRunSupported(schema.tools[toolName]?.annotations?.supportsDryRun, input);
 		if (
 			PowerDnsWriteOperations.has(toolName) &&
 			(toolName !== 'request' || isPowerDnsWriteRequest(parsedInput.data as PowerDnsServiceInputs['request'])) &&

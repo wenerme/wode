@@ -134,6 +134,11 @@ export const GeminiGenerateContentRequestSchema = z.looseObject({
 	safetySettings: z.array(GeminiSafetySettingSchema).optional().describe('Safety settings'),
 	generationConfig: GeminiGenerationConfigSchema.optional().describe('Generation parameters'),
 	cachedContent: z.string().optional().describe('Cached content name'),
+	cacheControl: z.looseObject({ mode: z.string().describe('Request-level prefix caching mode') }).optional(),
+	continuationToken: z.string().optional().describe('Opaque token from a previous candidate'),
+	store: z.boolean().optional().describe('Override request logging behavior'),
+	labels: z.record(z.string(), z.string()).optional().describe('Request labels'),
+	serviceTier: z.string().optional().describe('Requested service tier'),
 });
 
 export const GeminiSafetyRatingSchema = z.looseObject({
@@ -148,6 +153,7 @@ export const GeminiSafetyRatingSchema = z.looseObject({
 export const GeminiCandidateSchema = z.looseObject({
 	content: GeminiContentSchema.optional(),
 	finishReason: z.string().optional(),
+	continuationToken: z.string().optional().describe('Opaque token for continuing generation'),
 	finishMessage: z.string().optional(),
 	index: z.number().multipleOf(1).optional(),
 	safetyRatings: z.array(GeminiSafetyRatingSchema).optional(),

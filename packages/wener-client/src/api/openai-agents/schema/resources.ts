@@ -1,0 +1,158 @@
+import { z } from 'zod';
+
+// Wire resources from openai@7.71.0, src/resources/beta/agents.
+export const OpenAIAgentsBetaHeaders = Object.freeze({ 'OpenAI-Beta': 'agents=v1' } as const);
+// Validate the map without copying keys through a plain object's prototype setter.
+const metadata = z
+	.unknown()
+	.refine((value): value is Record<string, string> => {
+		if (typeof value !== 'object' || value === null) return false;
+		const prototype = Object.getPrototypeOf(value);
+		return (
+			(prototype === Object.prototype || prototype === null) &&
+			Object.values(value).every((item) => typeof item === 'string')
+		);
+	}, 'Expected a metadata object with string values')
+	.meta({ type: 'object', additionalProperties: { type: 'string' } });
+// Nested tool and content variants are retained by discriminator for forward compatibility.
+export const OpenAIAgentTypedPayloadSchema = z.looseObject({ type: z.string() });
+const typed = OpenAIAgentTypedPayloadSchema;
+const tier = z.enum(['auto', 'default', 'flex', 'priority', 'fast', 'ultrafast']);
+const reasoning = z.looseObject({
+	effort: z.enum(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']).nullable(),
+	summary: z.enum(['concise', 'detailed', 'auto']).nullable(),
+});
+const text = z.looseObject({ verbosity: z.enum(['low', 'medium', 'high']), format: typed });
+const multiAgent = z.looseObject({ enabled: z.boolean(), max_concurrent_subagents: z.number().nullable() });
+const compaction = z.looseObject({ async: z.boolean() });
+const experimental = z.looseObject({ time_awareness: z.boolean() });
+const agentSnapshot = z.looseObject({
+	id: z.string(),
+	model: z.string(),
+	instructions: z.string().nullable(),
+	name: z.string().nullable(),
+	reasoning,
+	text,
+	multi_agent: multiAgent,
+	service_tier: tier,
+	tools: typed.array(),
+	compaction: compaction.optional(),
+	experimental: experimental.optional(),
+});
+export const OpenAIAgentSchema = agentSnapshot.extend({
+	object: z.literal('agent'),
+	metadata,
+	created_at: z.number(),
+	updated_at: z.number(),
+});
+const agentParams = z.looseObject({
+	model: z.string().optional(),
+	instructions: z.string().nullish(),
+	reasoning: reasoning.partial().nullish(),
+	text: z.looseObject({ verbosity: text.shape.verbosity.nullish(), format: typed.nullish() }).nullish(),
+	multi_agent: multiAgent.extend({ max_concurrent_subagents: z.number().optional() }).nullish(),
+	tools: typed.array().nullish(),
+	service_tier: tier.nullish(),
+	compaction: z.looseObject({ async: z.boolean().nullish() }).nullish(),
+	experimental: experimental.partial().optional(),
+});
+export const OpenAIAgentUpdateRequestSchema = agentParams.extend({
+	metadata: metadata.nullish(),
+	name: z.string().nullish(),
+});
+export const OpenAIAgentCreateRequestSchema = OpenAIAgentUpdateRequestSchema.extend({ model: z.string() });
+export const OpenAIAgentListRequestSchema = z.looseObject({
+	after: z.string().optional(),
+	limit: z.number().multipleOf(1).positive().optional(),
+	order: z.enum(['asc', 'desc']).optional(),
+});
+export const OpenAIAgentListSchema = z.looseObject({ data: OpenAIAgentSchema.array(), has_more: z.boolean() });
+export const OpenAIAgentDeletedSchema = z.looseObject({
+	object: z.literal('agent.deleted'),
+	id: z.string(),
+	deleted: z.boolean(),
+});
+
+export const OpenAIAgentUsageSchema = z.looseObject({
+	input_tokens: z.number(),
+	input_tokens_details: z.looseObject({ cached_tokens: z.number() }),
+	output_tokens: z.number(),
+	output_tokens_details: z.looseObject({ reasoning_tokens: z.number() }),
+	total_tokens: z.number(),
+});
+const cache = z.looseObject({ ttl: z.enum(['30m', '12h']) });
+const spend = z.looseObject({ limit: z.number().nullable() });
+const review = z.enum(['none', 'auto_review']);
+const environment = z.discriminatedUnion('type', [
+	z.looseObject({ type: z.literal('none') }),
+	z.looseObject({ type: z.literal('self_hosted'), workspace_directory: z.string() }),
+	z.looseObject({ type: z.literal('openai_hosted') }),
+]);
+export const OpenAIAgentSessionSchema = z.looseObject({
+	object: z.literal('agent.session'),
+	id: z.string(),
+	created_at: z.number(),
+	last_active_at: z.number(),
+	agent: agentSnapshot,
+	environment,
+	metadata,
+	error: z.string().nullable(),
+	status: z.enum(['idle', 'in_progress', 'requires_action', 'failed', 'budget_reached']),
+	required_actions: typed.array(),
+	spend_control: spend.extend({ consumed: z.number().nullable() }),
+	usage: OpenAIAgentUsageSchema.nullable(),
+	vault_ids: z.string().array(),
+	prompt_cache_options: cache.nullish(),
+	review: review.optional(),
+});
+export const OpenAIAgentSessionInputMessageSchema = z.looseObject({
+	type: z.literal('message').optional(),
+	role: z.literal('user'),
+	content: typed.array(),
+});
+export const OpenAIAgentSessionUpdateRequestSchema = z.looseObject({
+	agent: agentParams
+		.pick({ model: true, tools: true, service_tier: true })
+		.extend({ reasoning: reasoning.pick({ effort: true }).partial().optional() })
+		.optional(),
+	metadata: metadata.nullish(),
+	prompt_cache_options: cache.partial().nullish(),
+	review: review.optional(),
+	spend_control: spend.nullish(),
+	vault_ids: z.string().array().nullish(),
+});
+export const OpenAIAgentSessionCreateRequestSchema = OpenAIAgentSessionUpdateRequestSchema.extend({
+	agent: agentParams.optional(),
+	agent_id: z.string().optional(),
+	environment,
+	input: z.union([z.string(), OpenAIAgentSessionInputMessageSchema.array()]).nullish(),
+	stream: z.boolean().optional(),
+	stream_options: z.looseObject({ include_obfuscation: z.boolean().optional() }).optional(),
+});
+export const OpenAIAgentSessionListRequestSchema = OpenAIAgentListRequestSchema.extend({
+	agent_id: z.string().optional(),
+	metadata: metadata.optional(),
+});
+export const OpenAIAgentSessionListSchema = z.looseObject({
+	data: OpenAIAgentSessionSchema.array(),
+	has_more: z.boolean(),
+});
+export const OpenAIAgentSessionDeletedSchema = OpenAIAgentDeletedSchema.extend({
+	object: z.literal('agent.session.deleted'),
+});
+
+export type OpenAIAgentTypedPayload = z.infer<typeof OpenAIAgentTypedPayloadSchema>;
+export type OpenAIAgent = z.infer<typeof OpenAIAgentSchema>;
+export type OpenAIAgentUpdateRequest = z.infer<typeof OpenAIAgentUpdateRequestSchema>;
+export type OpenAIAgentCreateRequest = z.infer<typeof OpenAIAgentCreateRequestSchema>;
+export type OpenAIAgentListRequest = z.infer<typeof OpenAIAgentListRequestSchema>;
+export type OpenAIAgentList = z.infer<typeof OpenAIAgentListSchema>;
+export type OpenAIAgentDeleted = z.infer<typeof OpenAIAgentDeletedSchema>;
+export type OpenAIAgentUsage = z.infer<typeof OpenAIAgentUsageSchema>;
+export type OpenAIAgentSession = z.infer<typeof OpenAIAgentSessionSchema>;
+export type OpenAIAgentSessionInputMessage = z.infer<typeof OpenAIAgentSessionInputMessageSchema>;
+export type OpenAIAgentSessionUpdateRequest = z.infer<typeof OpenAIAgentSessionUpdateRequestSchema>;
+export type OpenAIAgentSessionCreateRequest = z.infer<typeof OpenAIAgentSessionCreateRequestSchema>;
+export type OpenAIAgentSessionListRequest = z.infer<typeof OpenAIAgentSessionListRequestSchema>;
+export type OpenAIAgentSessionList = z.infer<typeof OpenAIAgentSessionListSchema>;
+export type OpenAIAgentSessionDeleted = z.infer<typeof OpenAIAgentSessionDeletedSchema>;

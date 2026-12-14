@@ -3,8 +3,186 @@ import { createMemoryCliConfigStore } from 'common/context';
 import { describe, expect, it, vi } from 'vitest';
 import { createCli, type CliHost } from './createCli';
 
-const methods = ['getViewer', 'listTeam', 'listIssueState', 'listUser', 'listProject', 'listIssue', 'getIssue', 'createIssue', 'updateIssue', 'listComment', 'createComment'] as const;
-const writes = new Set<string>(['createIssue', 'updateIssue', 'createComment']);
+const methods = [
+	'whoami',
+	'getViewer',
+	'listTeam',
+	'listIssueState',
+	'listUser',
+	'listProject',
+	'listIssue',
+	'getIssue',
+	'createIssue',
+	'updateIssue',
+	'archiveIssue',
+	'unarchiveIssue',
+	'deleteIssue',
+	'addIssueLabel',
+	'removeIssueLabel',
+	'listComment',
+	'createComment',
+	'updateComment',
+	'resolveComment',
+	'unresolveComment',
+	'deleteComment',
+	'createAttachment',
+	'updateAttachment',
+	'deleteAttachment',
+	'createIssueRelation',
+	'deleteIssueRelation',
+	'executeReadGraphql',
+	'executeWriteGraphql',
+	'introspectSchema',
+	'searchIssues',
+	'listMyIssues',
+	'getTeam',
+	'listTeamMembers',
+	'getUser',
+	'getProject',
+	'listLabels',
+	'listWorkflowStates',
+	'listIssueRelations',
+	'listIssueAttachments',
+	'listIssueChildren',
+	'listDocuments',
+	'searchDocuments',
+	'getDocument',
+	'createDocument',
+	'updateDocument',
+	'deleteDocument',
+	'listInitiatives',
+	'getInitiative',
+	'createInitiative',
+	'updateInitiative',
+	'archiveInitiative',
+	'unarchiveInitiative',
+	'deleteInitiative',
+	'addInitiativeProject',
+	'removeInitiativeProject',
+	'listInitiativeUpdates',
+	'createInitiativeUpdate',
+	'listReleases',
+	'getRelease',
+	'createRelease',
+	'updateRelease',
+	'archiveRelease',
+	'listReleasePipelines',
+	'getReleasePipeline',
+	'getOrganization',
+	'getRateLimitStatus',
+	'createProject',
+	'updateProject',
+	'archiveProject',
+	'unarchiveProject',
+	'deleteProject',
+	'searchProjects',
+	'listProjectStatuses',
+	'listProjectLabels',
+	'listProjectUpdates',
+	'getProjectUpdate',
+	'createProjectUpdate',
+	'updateProjectUpdate',
+	'archiveProjectUpdate',
+	'listMilestones',
+	'getMilestone',
+	'createMilestone',
+	'updateMilestone',
+	'deleteMilestone',
+	'listCycles',
+	'getCycle',
+	'createCycle',
+	'updateCycle',
+	'archiveCycle',
+	'getLabel',
+	'createLabel',
+	'updateLabel',
+	'deleteLabel',
+	'requestFileUpload',
+	'listNotifications',
+	'getUnreadNotificationCount',
+	'markNotificationRead',
+	'archiveNotification',
+	'listTemplates',
+	'getTemplate',
+	'listCustomViews',
+	'listWebhooks',
+	'createWebhook',
+	'updateWebhook',
+	'deleteWebhook',
+	'listIssueHistory',
+	'getIssueByBranch',
+	'listAgentSessions',
+	'getAgentSession',
+	'createTeam',
+	'updateTeam',
+	'deleteTeam',
+	'createWorkflowState',
+	'updateWorkflowState',
+	'archiveWorkflowState',
+] as const;
+const writes = new Set<string>([
+	'createIssue',
+	'updateIssue',
+	'archiveIssue',
+	'unarchiveIssue',
+	'deleteIssue',
+	'addIssueLabel',
+	'removeIssueLabel',
+	'createComment',
+	'updateComment',
+	'resolveComment',
+	'unresolveComment',
+	'deleteComment',
+	'createAttachment',
+	'updateAttachment',
+	'deleteAttachment',
+	'createIssueRelation',
+	'deleteIssueRelation',
+	'executeWriteGraphql',
+	'createDocument',
+	'updateDocument',
+	'deleteDocument',
+	'createInitiative',
+	'updateInitiative',
+	'archiveInitiative',
+	'unarchiveInitiative',
+	'deleteInitiative',
+	'addInitiativeProject',
+	'removeInitiativeProject',
+	'createInitiativeUpdate',
+	'createRelease',
+	'updateRelease',
+	'archiveRelease',
+	'createProject',
+	'updateProject',
+	'archiveProject',
+	'unarchiveProject',
+	'deleteProject',
+	'createProjectUpdate',
+	'updateProjectUpdate',
+	'archiveProjectUpdate',
+	'createMilestone',
+	'updateMilestone',
+	'deleteMilestone',
+	'createCycle',
+	'updateCycle',
+	'archiveCycle',
+	'createLabel',
+	'updateLabel',
+	'deleteLabel',
+	'requestFileUpload',
+	'markNotificationRead',
+	'archiveNotification',
+	'createWebhook',
+	'updateWebhook',
+	'deleteWebhook',
+	'createTeam',
+	'updateTeam',
+	'deleteTeam',
+	'createWorkflowState',
+	'updateWorkflowState',
+	'archiveWorkflowState',
+]);
 
 function fixture(readOnly = true, writeText?: CliHost['writeText']) {
 	const tools = Object.fromEntries(methods.map((name) => [name, { inputSchema: { type: 'object' }, annotations: { readOnlyHint: !writes.has(name) } }]));
@@ -39,17 +217,32 @@ describe('Linear registered service commands', () => {
 	});
 
 	it.each([
-		['status', 'getViewer'],
+		['whoami', 'whoami'],
+		['status', 'whoami'],
 		['team ls --limit 2 --after cursor --include-archived', 'listTeam'],
 		['state ls --team team-id --limit 2', 'listIssueState'],
 		['user ls --query Ada', 'listUser'],
 		['project ls --team team-id --query Launch', 'listProject'],
 		['issue ls --team team-id --assignee user-id --state state-id --project project-id --query bug --updated-after 2026-01-01T00:00:00Z --filter @filter.json', 'listIssue'],
 		['issue get EX-1', 'getIssue'],
-		['issue create "Fix regression" --team team-id --description @body.md --yes', 'createIssue'],
-		['issue update EX-1 --clear-assignee --clear-project --clear-due-date --yes', 'updateIssue'],
+		['issue create "Fix regression" --team 11111111-1111-4111-8111-111111111111 --description @body.md --yes', 'createIssue'],
+		['issue update 22222222-2222-4222-8222-222222222222 --clear-assignee --clear-project --clear-due-date --yes', 'updateIssue'],
+		['issue archive EX-1 --yes --confirm-high-risk', 'archiveIssue'],
+		['issue unarchive EX-1 --yes --confirm-high-risk', 'unarchiveIssue'],
+		['issue delete EX-1 --yes --confirm-high-risk', 'deleteIssue'],
+		['issue add-label EX-1 33333333-3333-4333-8333-333333333333 --yes', 'addIssueLabel'],
+		['issue remove-label EX-1 33333333-3333-4333-8333-333333333333 --yes', 'removeIssueLabel'],
+		['issue link EX-1 https://github.com/org/repo/pull/42 --title "PR #42" --yes', 'createAttachment'],
+		['issue relation add EX-1 blocks EX-2 --yes', 'createIssueRelation'],
+		['issue relation delete rel-1 --yes --confirm-high-risk', 'deleteIssueRelation'],
 		['comment ls EX-1 --limit 2 --after cursor', 'listComment'],
-		['comment create EX-1 @body.md --yes', 'createComment'],
+		['comment create EX-1 @body.md --parent-id parent-1 --yes', 'createComment'],
+		['comment update comment-1 @body.md --yes', 'updateComment'],
+		['comment resolve comment-1 --yes', 'resolveComment'],
+		['comment unresolve comment-1 --yes', 'unresolveComment'],
+		['comment delete comment-1 --yes --confirm-high-risk', 'deleteComment'],
+		['attachment update att-1 --title "Updated" --yes', 'updateAttachment'],
+		['attachment delete att-1 --yes --confirm-high-risk', 'deleteAttachment'],
 	])('routes the complete source command: %s', async (command, method) => {
 		const { cli, call, getEnv, lines, io, controller } = fixture(false);
 		await cli.executeLine(`linear ${command} --json`, io);
@@ -107,5 +300,93 @@ describe('Linear registered service commands', () => {
 		await supported.cli.executeLine('linear status --json --output-file -', supported.io);
 		expect(supported.lines).toHaveLength(1);
 		expect(writeText).toHaveBeenCalledTimes(1);
+	});
+
+	it('runs --dry-run previews locally on read-only services with zero runtime, schema, or env access', async () => {
+		const { cli, getSchema, call, getEnv, lines, io } = fixture(true);
+		await cli.executeLine('linear issue create "Private bug" --team team-1 --description @body.md --dry-run --json', io);
+		expect(getSchema).not.toHaveBeenCalled();
+		expect(call).not.toHaveBeenCalled();
+		expect(getEnv).not.toHaveBeenCalled();
+		const preview = JSON.parse(lines.join(''));
+		expect(preview).toMatchObject({
+			dryRun: true,
+			operation: 'createIssue',
+			kind: 'mutation',
+			risk: 'write',
+			variables: {
+				input: {
+					teamId: '<redacted>',
+					title: '<redacted>',
+					description: '<redacted>',
+				},
+			},
+		});
+		expect(JSON.stringify(preview)).not.toContain('Private bug');
+		expect(JSON.stringify(preview)).not.toContain('Example body');
+	});
+
+	it('returns exit code 3 with a continuation hint when a table list has more pages', async () => {
+		const { cli, call, io } = fixture(true);
+		call.mockResolvedValueOnce({
+			nodes: [{ id: 't1', key: 'ENG', name: 'Engineering', description: null }],
+			pageInfo: { hasNextPage: true, endCursor: 'cursor-next' },
+		});
+		const stderr: string[] = [];
+		const ctx = { ...io, stderr: (line: string) => stderr.push(line) };
+		const result = await cli.executeLine('linear team list --output table', ctx);
+		expect(result.exitCode).toBe(3);
+		expect(stderr.join('\n')).toContain('--after cursor-next');
+	});
+
+	it('uses compact full JSON with pagination for an agent and honors explicit table and field projections', async () => {
+		const { cli, call, io, lines } = fixture(true);
+		const page = {
+			nodes: [{ id: 't1', key: 'ENG', name: 'Engineering', description: null }],
+			pageInfo: { hasNextPage: true, endCursor: 'cursor-next' },
+		};
+		call.mockResolvedValue(page);
+		const stderr: string[] = [];
+		const ctx = { ...io, outputDefaults: { format: 'json', compact: true } as const, stderr: (line: string) => stderr.push(line) };
+		expect(await cli.executeLine('linear team list', ctx)).toEqual({ exitCode: 0 });
+		expect(lines.at(-1)).toBe(`${JSON.stringify(page)}\n`);
+		expect(stderr).toEqual([]);
+		expect(await cli.executeLine('linear team list --output table', ctx)).toEqual({ exitCode: 3 });
+		expect(stderr.at(-1)).toContain('--after cursor-next');
+		expect(await cli.executeLine('linear team list --format pageInfo.endCursor', ctx)).toEqual({ exitCode: 3 });
+		expect(JSON.parse(lines.at(-1)!)).toEqual({ 'pageInfo.endCursor': 'cursor-next' });
+		expect(stderr.at(-1)).toContain('--after cursor-next');
+		expect(await cli.executeLine('linear team list --json', ctx)).toEqual({ exitCode: 0 });
+		expect(lines.at(-1)).toBe(`${JSON.stringify(page, null, 2)}\n`);
+	});
+
+	it('blocks mutation bypass via service call executeReadGraphql preflight and previews linear api --dry-run locally', async () => {
+		const { cli, getSchema, call, getEnv, lines, io } = fixture(true);
+		await expect(
+			cli.executeLine(
+				`service call work executeReadGraphql --input '{"query":"mutation { issueDelete(id: \\"1\\") { success } }"}'`,
+				io,
+			),
+		).rejects.toThrow('executeWriteGraphql');
+		expect(call).not.toHaveBeenCalled();
+		expect(getEnv).not.toHaveBeenCalled();
+
+		getSchema.mockClear();
+		await cli.executeLine(
+			`linear api 'mutation($id: String!) { issueDelete(id: $id) { success } }' -F id=secret-id --dry-run --json`,
+			io,
+		);
+		expect(getSchema).not.toHaveBeenCalled();
+		expect(call).not.toHaveBeenCalled();
+		expect(getEnv).not.toHaveBeenCalled();
+		const preview = JSON.parse(lines.join(''));
+		expect(preview).toMatchObject({
+			dryRun: true,
+			operation: 'executeWriteGraphql',
+			kind: 'mutation',
+			risk: 'high-risk-write',
+			variables: { id: '<redacted>' },
+		});
+		expect(JSON.stringify(preview)).not.toContain('secret-id');
 	});
 });

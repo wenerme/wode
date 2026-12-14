@@ -1,0 +1,70 @@
+{
+	"domain": "relation",
+	"description": "Linear issue relations: add and delete issue links (blocks, duplicate, related, similar).",
+	"operations": [
+		{
+			"name": "createIssueRelation",
+			"description": "Create a relation between two Linear issues (blocks, duplicate, related, similar); requires a writable service.",
+			"risk": "write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearIssueRelationCreate",
+				"rootField": "issueRelationCreate",
+				"variables": { "input": "IssueRelationCreateInput!" },
+				"args": { "input": "$input" },
+				"selection": "success issueRelation { ...issueRelation }",
+				"unwrap": { "path": "issueRelationCreate.issueRelation", "requireSuccess": true },
+				"variablesBuilder": "mutationInput"
+			},
+			"input": {
+				"fields": {
+					"issueId": { "ref": "id", "required": true },
+					"type": { "ref": "issueRelationType", "required": true },
+					"relatedIssueId": { "ref": "id", "required": true }
+				}
+			},
+			"output": "LinearIssueRelationSchema",
+			"cli": {
+				"group": "issue relation",
+				"name": "add",
+				"description": "Add a relation between two issues (blocks|duplicate|related|similar)",
+				"arguments": "<issue> <type> <related-issue>",
+				"table": "relation",
+				"args": [
+					{ "field": "issueId", "label": "Issue ID", "required": true },
+					{ "field": "type", "label": "Relation type", "required": true },
+					{ "field": "relatedIssueId", "label": "Related issue ID", "required": true }
+				]
+			}
+		},
+		{
+			"name": "deleteIssueRelation",
+			"description": "Delete an issue relation; high-risk write requiring a writable service, --yes, and --confirm-high-risk.",
+			"risk": "high-risk-write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearIssueRelationDelete",
+				"rootField": "issueRelationDelete",
+				"variables": { "id": "String!" },
+				"args": { "id": "$id" },
+				"selection": "success entityId",
+				"unwrap": { "path": "issueRelationDelete", "requireSuccess": true },
+				"variablesBuilder": "plain"
+			},
+			"input": {
+				"fields": {
+					"id": { "ref": "id", "required": true }
+				}
+			},
+			"output": "LinearDeleteResultSchema",
+			"cli": {
+				"group": "issue relation",
+				"name": "delete",
+				"description": "Delete an issue relation",
+				"argument": "relation-id",
+				"table": "deleteResult",
+				"args": [{ "field": "id", "label": "Relation ID", "required": true }]
+			}
+		}
+	]
+}

@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { ApiHttpMethod, getApiEndpointDefs, parseApiEndpoint, parseApiTypeFromEndpoint } from './ApiEndpointDef';
-import { ApiType, getLegacyApiTypeAliases, normalizeApiType } from './ApiType';
+import { ApiType } from './ApiType';
 import { ApiFamily, ApiTypeDefs, getApiTypeDef, ModelCapability } from './ApiTypeDef';
 
 const mappings = [
+	['openai-agents', 'openai', null],
 	['openai-chat-completions', 'openai', 'message-generation'],
 	['openai-completions', 'openai', 'text-completion'],
 	['openai-responses', 'openai', 'message-generation'],
@@ -19,7 +20,7 @@ const mappings = [
 	['openai-audio-transcriptions', 'openai', 'audio-transcription'],
 	['sdapi-txt2img', 'sdapi', 'image-generation'],
 	['sdapi-img2img', 'sdapi', 'image-editing'],
-	['rerank', 'rerank', 'reranking'],
+	['jina-rerank', 'jina', 'reranking'],
 	['anthropic-messages', 'anthropic', 'message-generation'],
 	['anthropic-messages-count-tokens', 'anthropic', 'token-counting'],
 	['anthropic-messages-batches', 'anthropic', null],
@@ -27,6 +28,7 @@ const mappings = [
 	['bedrock-converse', 'bedrock', 'message-generation'],
 	['bedrock-invoke', 'bedrock', 'message-generation'],
 	['google-generative-ai', 'google', 'message-generation'],
+	['google-generative-ai-live', 'google', 'realtime-conversation'],
 	['google-generative-ai-embeddings', 'google', 'embedding'],
 	['google-generative-ai-count-tokens', 'google', 'token-counting'],
 	['google-generative-ai-cached-contents', 'google', null],
@@ -37,9 +39,63 @@ const mappings = [
 ] as const;
 
 describe('ApiTypeDef', () => {
-	it('完整覆盖 30 个规范类型且不包含别名', () => {
+	it('拒绝删除 sessions 集合', () => {
+		expect(parseApiEndpoint('/v1/agents/sessions', ApiHttpMethod.DELETE)).toBeUndefined();
+	});
+	it.each(['automations', 'environments', 'history_stores', 'memory_stores'])(
+		'不把 Agents 的 %s 集合当成 Agent ID',
+		(collection) => {
+			expect(parseApiEndpoint(`/gateway/v1/agents/${collection}`, ApiHttpMethod.GET)).toBeUndefined();
+			expect(parseApiEndpoint(`/agents/${collection}`, ApiHttpMethod.POST)).toBeUndefined();
+		},
+	);
+	it.each([
+		'/v1/agents/environments/env_1/files',
+		'/gateway/v1/agents/environments/env_1/files/file_1/content',
+		'/proxy/agents/environments/env_1/files',
+		'https://api.example.test/gateway/v1/agents/environ%6dents/env_1/files?limit=10',
+	])('不把未建模的 Agents 子路由 %s 识别为 Files', (path) => {
+		for (const method of [ApiHttpMethod.GET, ApiHttpMethod.POST]) {
+			expect(parseApiEndpoint(path, method)).toBeUndefined();
+		}
+	});
+	it('优先匹配完整端点，方法不匹配时不转向短后缀', () => {
+		expect(parseApiEndpoint('/gateway/v1/files', ApiHttpMethod.GET)).toMatchObject({
+			type: ApiType.OpenAIFiles,
+			operation: 'files',
+			version: 'v1',
+			prefix: 'gateway',
+		});
+		expect(parseApiEndpoint('/v1/files/agents', ApiHttpMethod.GET)).toMatchObject({
+			type: ApiType.OpenAIFiles,
+			operation: 'files/retrieve',
+			version: 'v1',
+			prefix: '',
+		});
+		expect(parseApiEndpoint('/v1/agents/files', ApiHttpMethod.PATCH)).toBeUndefined();
+		expect(parseApiEndpoint('/proxy/openai/agents/files', ApiHttpMethod.POST)).toMatchObject({
+			type: ApiType.OpenAIAgents,
+			operation: 'agents/detail',
+			version: '',
+			prefix: 'proxy/openai',
+		});
+	});
+	it.each([
+		['agents', 'agents', ['GET', 'POST']],
+		['agents/a1', 'agents/detail', ['GET', 'POST', 'DELETE']],
+		['agents/sessions', 'agents/sessions', ['GET', 'POST']],
+		['agents/sessions/s1', 'agents/sessions/detail', ['GET', 'POST', 'DELETE']],
+		['agents/sessions/s1/events', 'agents/sessions/events', ['GET', 'POST']],
+	] as const)('登记 Managed Agents %s', (path, operation, methods) => {
+		expect(getApiEndpointDefs(ApiType.OpenAIAgents).find((def) => def.operation === operation)?.methods).toEqual(
+			methods,
+		);
+		for (const method of methods) {
+			expect(parseApiEndpoint(`/v1/${path}`, method)).toMatchObject({ type: ApiType.OpenAIAgents, operation });
+		}
+	});
+	it('完整覆盖规范类型且不包含别名', () => {
 		const canonical = Object.values(ApiType).filter((value): value is ApiType => value !== null);
-		expect(canonical).toHaveLength(30);
 		expect(Object.keys(ApiTypeDefs).sort()).toEqual([...canonical].sort());
 		expect(mappings.map(([type]) => type).sort()).toEqual([...canonical].sort());
 		for (const type of canonical) {
@@ -48,18 +104,17 @@ describe('ApiTypeDef', () => {
 		}
 	});
 
-	// google-generative-ai-count-tokens 与 systemone-* 先于 Go 侧定义，Go schemas 需要同步补充。
-	it.each(mappings)('%s 的家族与能力遵循 Go 定义', (type, family, capability) => {
+	it.each(mappings)('%s 的家族与能力匹配定义', (type, family, capability) => {
 		expect(getApiTypeDef(type)).toMatchObject({ type, family, capability });
 	});
 
-	it('家族与能力枚举值遵循 Go 定义', () => {
+	it('家族与能力枚举值保持稳定', () => {
 		expect(Object.values(ApiFamily)).toEqual([
 			'openai',
 			'anthropic',
 			'bedrock',
 			'google',
-			'rerank',
+			'jina',
 			'systemone',
 			'sdapi',
 		]);
@@ -74,6 +129,7 @@ describe('ApiTypeDef', () => {
 			'decision',
 			'audio-generation',
 			'audio-transcription',
+			'realtime-conversation',
 		]);
 	});
 
@@ -82,12 +138,16 @@ describe('ApiTypeDef', () => {
 		' ',
 		'unknown',
 		'jev-decision',
+		'rerank',
+		'responses',
 		'openai',
+		'openai-chat',
 		'OpenAIChatCompletions',
 		'OPENAI-CHAT-COMPLETIONS',
 		' openai-chat-completions',
 		'openai-chat-completions ',
 		'openai-chat-completions\n',
+		'bedrock-converse-stream',
 		'bedrock-invoke-stream',
 		'BedrockConverseStream',
 		'BEDROCK-CONVERSE-STREAM',
@@ -95,34 +155,17 @@ describe('ApiTypeDef', () => {
 		'constructor',
 		'toString',
 		'__proto__',
-	])('拒绝非精确输入 %j', (value) => {
+	])('拒绝非精确输入与历史别名 %j', (value) => {
 		expect(getApiTypeDef(value)).toBeUndefined();
-	});
-
-	it.each([['bedrock-converse-stream', ApiType.BedrockConverse]] as const)(
-		'旧值 %s 归一化为 %s',
-		(legacy, canonical) => {
-			expect(getApiTypeDef(legacy)).toBe(ApiTypeDefs[canonical]);
-			expect(normalizeApiType(legacy)).toBe(canonical);
-			expect(getLegacyApiTypeAliases(canonical)).toContain(legacy);
-			expect(Object.hasOwn(ApiTypeDefs, legacy)).toBe(false);
-		},
-	);
-
-	it('normalizeApiType 不改写规范值与未知值', () => {
-		for (const value of [ApiType.OpenAIChatCompletions, 'unknown', '__proto__', 'constructor']) {
-			expect(normalizeApiType(value)).toBe(value);
-		}
-		expect(getLegacyApiTypeAliases(ApiType.OpenAIChatCompletions)).toEqual([]);
 	});
 
 	it('冻结枚举、注册表及所有定义', () => {
 		for (const value of [ApiFamily, ModelCapability, ApiTypeDefs, ...Object.values(ApiTypeDefs)]) {
 			expect(Object.isFrozen(value)).toBe(true);
 		}
-		expect(Reflect.set(ApiTypeDefs, ApiType.Rerank, null)).toBe(false);
-		expect(Reflect.set(ApiTypeDefs[ApiType.Rerank], 'title', 'Changed')).toBe(false);
-		expect(ApiTypeDefs[ApiType.Rerank].title).toBe('Rerank');
+		expect(Reflect.set(ApiTypeDefs, ApiType.JinaRerank, null)).toBe(false);
+		expect(Reflect.set(ApiTypeDefs[ApiType.JinaRerank], 'title', 'Changed')).toBe(false);
+		expect(ApiTypeDefs[ApiType.JinaRerank].title).toBe('Jina Rerank');
 	});
 
 	it('为协议类型登记规范 endpoint path', () => {
@@ -190,6 +233,10 @@ describe('ApiTypeDef', () => {
 			'https://sd.example.test/sdapi/v1/txt2img?model=local/flux',
 			{ type: ApiType.SDAPITxt2Img, version: 'v1', prefix: 'sdapi', operation: 'txt2img', model: '' },
 		],
+		[
+			'https://api.jina.ai/v1/rerank',
+			{ type: ApiType.JinaRerank, version: 'v1', prefix: '', operation: 'rerank', model: '' },
+		],
 	] as const)('解析 endpoint %s', (input, expected) => {
 		expect(parseApiEndpoint(input)).toMatchObject(expected);
 		expect(parseApiTypeFromEndpoint(input)).toBe(expected.type);
@@ -204,6 +251,37 @@ describe('ApiTypeDef', () => {
 			type: ApiType.OpenAIBatches,
 			operation: 'batches/list',
 		});
+		expect(parseApiEndpoint('/v1/messages/batches', ApiHttpMethod.POST)).toMatchObject({
+			type: ApiType.AnthropicMessagesBatches,
+			operation: 'messages/batches/create',
+		});
+		expect(parseApiEndpoint('/gateway/messages/batches', ApiHttpMethod.GET)).toMatchObject({
+			type: ApiType.AnthropicMessagesBatches,
+			operation: 'messages/batches/list',
+			prefix: 'gateway',
+		});
+	});
+
+	it('识别 Gemini Live 的 WebSocket 握手而非普通生成请求', () => {
+		const service = 'google.ai.generativelanguage.v1beta.GenerativeService';
+		const path = `/gateway/ws/${service}.BidiGenerateContent`;
+		const url = `wss://generativelanguage.googleapis.com${path}?key=example`;
+		expect(parseApiEndpoint(url, ApiHttpMethod.GET)).toEqual({
+			raw: path,
+			type: ApiType.GoogleGenerativeAILive,
+			version: 'v1beta',
+			prefix: 'gateway',
+			model: '',
+			operation: 'BidiGenerateContent',
+			transport: 'websocket',
+		});
+		expect(
+			parseApiEndpoint('/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained'),
+		).toMatchObject({ version: 'v1alpha', operation: 'BidiGenerateContentConstrained', transport: 'websocket' });
+		expect(getApiEndpointDefs(ApiType.GoogleGenerativeAILive)).toHaveLength(2);
+		expect(parseApiEndpoint(url, ApiHttpMethod.POST)).toBeUndefined();
+		expect(parseApiEndpoint(`${path}Extra`, ApiHttpMethod.GET)).toBeUndefined();
+		expect(parseApiEndpoint(`/${service}.BidiGenerateContent`, ApiHttpMethod.GET)).toBeUndefined();
 	});
 
 	it('拒绝未登记或 method 不匹配的 endpoint', () => {

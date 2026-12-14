@@ -12,5 +12,13 @@ export interface IFeishuService extends AsyncDisposable, IFeishuServiceContract 
 }
 export type FeishuService = IFeishuService;
 
+/**
+ * The shell command for Feishu operations, as fixed remedy hints and suggested commands name it. By convention the
+ * shared Feishu CLI definition describes woctl's command tree: its examples and help name `woctl feishu` as well,
+ * and every host (the woctl CLI and its web console) mounts it there. Hints take this one constant rather than a
+ * host-supplied prefix, so they can never disagree with the examples.
+ */
+export const FeishuCliCommand = 'woctl feishu';
+
 /** Capability key for `IFeishuService`; `registry.load(FeishuServiceCapability)` resolves to `IFeishuService`. */
 export const FeishuServiceCapability = defineServiceCapability<IFeishuService>('feishu');

@@ -1,0 +1,10 @@
+@import "tailwindcss" source(none);
+@source "./";
+@source "../../../packages/ui/src";
+
+@plugin "daisyui" {
+	themes:
+		light --default,
+		dark --prefersdark;
+	logs: false;
+}

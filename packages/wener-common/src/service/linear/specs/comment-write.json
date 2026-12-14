@@ -1,0 +1,135 @@
+{
+	"domain": "comment-write",
+	"description": "Linear comment mutations: update, resolve, unresolve, and delete.",
+	"operations": [
+		{
+			"name": "updateComment",
+			"description": "Update an existing comment body; requires a writable service.",
+			"risk": "write",
+			"destructiveHint": true,
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearCommentUpdate",
+				"rootField": "commentUpdate",
+				"variables": { "id": "String!", "input": "CommentUpdateInput!" },
+				"args": { "id": "$id", "input": "$input" },
+				"selection": "success comment { ...comment }",
+				"unwrap": { "path": "commentUpdate.comment", "requireSuccess": true },
+				"variablesBuilder": "updateById"
+			},
+			"input": {
+				"fields": {
+					"id": { "ref": "id", "required": true },
+					"body": { "type": "string", "trim": true, "min": 1, "max": 100000, "required": true }
+				}
+			},
+			"output": "LinearCommentSchema",
+			"cli": {
+				"group": "comment",
+				"name": "update",
+				"description": "Update a comment body",
+				"arguments": "<id> <body>",
+				"table": "comment",
+				"args": [
+					{ "field": "id", "label": "Comment ID", "required": true },
+					{ "field": "body", "label": "Linear comment", "parser": "textOrFile", "required": true }
+				]
+			}
+		},
+		{
+			"name": "resolveComment",
+			"description": "Resolve a comment thread; requires a writable service.",
+			"risk": "write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearCommentResolve",
+				"rootField": "commentResolve",
+				"variables": { "id": "String!", "resolvingCommentId": "String" },
+				"args": { "id": "$id", "resolvingCommentId": "$resolvingCommentId" },
+				"selection": "success comment { ...comment }",
+				"unwrap": { "path": "commentResolve.comment", "requireSuccess": true },
+				"variablesBuilder": "plain"
+			},
+			"input": {
+				"fields": {
+					"id": { "ref": "id", "required": true },
+					"resolvingCommentId": { "ref": "id" }
+				}
+			},
+			"output": "LinearCommentSchema",
+			"cli": {
+				"group": "comment",
+				"name": "resolve",
+				"description": "Resolve a comment thread",
+				"argument": "id",
+				"table": "comment",
+				"args": [{ "field": "id", "label": "Comment ID", "required": true }],
+				"options": [
+					{
+						"name": "resolving-comment-id",
+						"field": "resolvingCommentId",
+						"description": "Child comment ID that resolves the thread"
+					}
+				]
+			}
+		},
+		{
+			"name": "unresolveComment",
+			"description": "Unresolve a comment thread; requires a writable service.",
+			"risk": "write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearCommentUnresolve",
+				"rootField": "commentUnresolve",
+				"variables": { "id": "String!" },
+				"args": { "id": "$id" },
+				"selection": "success comment { ...comment }",
+				"unwrap": { "path": "commentUnresolve.comment", "requireSuccess": true },
+				"variablesBuilder": "plain"
+			},
+			"input": {
+				"fields": {
+					"id": { "ref": "id", "required": true }
+				}
+			},
+			"output": "LinearCommentSchema",
+			"cli": {
+				"group": "comment",
+				"name": "unresolve",
+				"description": "Unresolve a comment thread",
+				"argument": "id",
+				"table": "comment",
+				"args": [{ "field": "id", "label": "Comment ID", "required": true }]
+			}
+		},
+		{
+			"name": "deleteComment",
+			"description": "Delete a comment; high-risk write requiring a writable service, --yes, and --confirm-high-risk.",
+			"risk": "high-risk-write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearCommentDelete",
+				"rootField": "commentDelete",
+				"variables": { "id": "String!" },
+				"args": { "id": "$id" },
+				"selection": "success entityId",
+				"unwrap": { "path": "commentDelete", "requireSuccess": true },
+				"variablesBuilder": "plain"
+			},
+			"input": {
+				"fields": {
+					"id": { "ref": "id", "required": true }
+				}
+			},
+			"output": "LinearDeleteResultSchema",
+			"cli": {
+				"group": "comment",
+				"name": "delete",
+				"description": "Delete a comment",
+				"argument": "id",
+				"table": "deleteResult",
+				"args": [{ "field": "id", "label": "Comment ID", "required": true }]
+			}
+		}
+	]
+}

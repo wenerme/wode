@@ -1,9 +1,21 @@
 import type {
-	MessageGenerationOptions,
-	MessageGenerationRequest,
-	MessageGenerationResult,
-} from '@wener/client/ai/message-generation';
-import type { IModelService } from './IModelService';
+	CountTokensRequest,
+	DecideRequest,
+	EditImageRequest,
+	EmbedRequest,
+	GenerateImageRequest,
+	GenerateMessageRequest,
+	IModelService,
+	ModelDecideResult,
+	ModelEmbedResult,
+	ModelImageResult,
+	ModelMessageResult,
+	ModelRerankResult,
+	ModelServiceRequestOptions,
+	ModelStreamPart,
+	ModelTokenCountResult,
+	RerankRequest,
+} from '../IModelService';
 
 export const ModelCapabilities = [
 	'message-generation',
@@ -18,65 +30,24 @@ export const ModelCapabilities = [
 export type ModelCapability = (typeof ModelCapabilities)[number];
 
 /** A registered service already owns its model and protocol target. */
-export type ModelContentRequest = Omit<MessageGenerationRequest, 'model' | 'target' | 'stream'>;
-export type ModelContentResult = MessageGenerationResult;
+export type ModelContentRequest = GenerateMessageRequest;
+export type ModelContentResult = ModelMessageResult;
 export type MessageGenerationInput = ModelContentRequest;
 export type MessageGenerationOutput = ModelContentResult;
-export type ModelStreamPart =
-	| { type: 'text-delta'; delta: string }
-	| { type: 'finish'; result: MessageGenerationOutput };
-export interface EmbeddingInput {
-	input: string | readonly string[];
-	dimensions?: number;
-}
-export interface EmbeddingOutput {
-	embeddings: number[][];
-	model?: string;
-	usage?: { inputTokens: number };
-}
-export interface ImageGenerationInput {
-	prompt: string;
-	count?: number;
-	width?: number;
-	height?: number;
-}
-export interface ImageGenerationOutput {
-	images: Array<{ url: string; mediaType?: string } | { data: Uint8Array; mediaType: string }>;
-	model?: string;
-}
-export type ModelImage = ImageGenerationOutput['images'][number];
-export interface ImageEditInput extends ImageGenerationInput {
-	images: readonly ModelImage[];
-	mask?: ModelImage;
-}
-export interface RerankInput {
-	query: string;
-	documents: readonly string[];
-	topN?: number;
-}
-export interface RerankOutput {
-	results: Array<{ index: number; score: number }>;
-}
-export interface DecisionInput {
-	input: string;
-	choices: readonly string[];
-}
-export interface DecisionOutput {
-	decision: string;
-	reason?: string;
-	confidence?: number;
-}
-export interface TokenCountInput {
-	messages: MessageGenerationInput['messages'];
-	system?: string;
-}
-export interface TokenCountOutput {
-	inputTokens: number;
-}
-export interface ModelInvocationOptions {
-	signal?: AbortSignal;
-}
-export type ModelContentOptions = MessageGenerationOptions;
+export type EmbeddingInput = EmbedRequest;
+export type EmbeddingOutput = ModelEmbedResult;
+export type ImageGenerationInput = GenerateImageRequest;
+export type ImageGenerationOutput = ModelImageResult;
+export type ImageEditInput = EditImageRequest;
+export type RerankInput = RerankRequest;
+export type RerankOutput = ModelRerankResult;
+export type DecisionInput = DecideRequest;
+export type DecisionOutput = ModelDecideResult;
+export type TokenCountInput = CountTokensRequest;
+export type TokenCountOutput = ModelTokenCountResult;
+export type ModelInvocationOptions = ModelServiceRequestOptions;
+export type ModelContentOptions = ModelServiceRequestOptions;
+export type { ModelImage, ModelStreamPart } from '../IModelService';
 /** Every capability has its own request, result and invocation options. */
 export interface ModelCapabilityMap {
 	'message-generation': {
@@ -112,9 +83,19 @@ export interface ModelDescriptor {
 	readonly enabled: boolean;
 	readonly capabilities: readonly ModelCapability[];
 }
+export interface ModelProviderInfo {
+	readonly name: string;
+}
+export interface GetProviderRequest {
+	name: string;
+}
+export interface GetRegistryModelRequest {
+	provider: string;
+	id: string;
+}
 export interface ModelRegistration extends Omit<ModelDescriptor, 'enabled'> {
 	readonly enabled?: boolean;
-	readonly service: IModelService;
+	readonly service: IModelService & { readonly capabilities: readonly ModelCapability[] };
 }
 export interface RegisteredModel extends ModelDescriptor {
 	readonly service: IModelService;

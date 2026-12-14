@@ -136,6 +136,7 @@ describe('message generation SSE execution', () => {
 					},
 					'response.completed',
 				),
+				'data: [DONE]\n\n',
 			],
 		],
 		[
@@ -168,6 +169,7 @@ describe('message generation SSE execution', () => {
 					{ type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { input_tokens: 1, output_tokens: 1 } },
 					'message_delta',
 				),
+				sseData({ type: 'message_stop' }),
 			],
 		],
 		[
@@ -266,6 +268,50 @@ describe('message generation completion integrity', () => {
 			).rejects.toThrow('before completion');
 		},
 	);
+	it('rejects a Chat DONE marker without a completed choice', async () => {
+		await expect(
+			generateMessage(completionRequest, {
+				fetch: mockFetch(
+					completionSse(
+						[{ choices: [{ index: 0, delta: { content: 'partial' }, finish_reason: null }] }],
+						'data: [DONE]\n\n',
+					),
+				),
+			}),
+		).rejects.toThrow('before completion');
+	});
+
+	it('rejects a Chat stream with an unfinished role-only choice', async () => {
+		await expect(
+			generateMessage(request('openai', { stream: true }), {
+				fetch: mockFetch(
+					sse([
+						sseData({
+							choices: [
+								{ index: 0, delta: { content: 'first' }, finish_reason: 'stop' },
+								{ index: 1, delta: { role: 'assistant' }, finish_reason: null },
+							],
+						}),
+						'data: [DONE]\n\n',
+					]),
+				),
+			}),
+		).rejects.toThrow('before completion');
+	});
+	it('rejects Anthropic message_stop before the stop reason', async () => {
+		await expect(
+			generateMessage(request('anthropic', { stream: true, maxOutputTokens: 32 }), {
+				fetch: mockFetch(completionSse([{ type: 'message_stop' }, { type: 'message_delta', delta: { stop_reason: 'end_turn' } }])),
+			}),
+		).rejects.toThrow('invalid stream data');
+	});
+	it('rejects Anthropic EOF after a stop reason but without message_stop', async () => {
+		await expect(
+			generateMessage(request('anthropic', { stream: true, maxOutputTokens: 32 }), {
+				fetch: mockFetch(completionSse([{ type: 'message_delta', delta: { stop_reason: 'end_turn' } }])),
+			}),
+		).rejects.toThrow('before completion');
+	});
 	it('rejects HTML, empty events and invalid JSON responses rather than returning empty success', async () => {
 		await expect(
 			generateMessage(completionRequest, {

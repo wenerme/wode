@@ -1,0 +1,465 @@
+{
+	"domain": "minutes",
+	"className": "FeishuMinutesApi",
+	"clientProperty": "minutes",
+	"description": "Minutes v1 metadata, artifacts, media download URLs, statistics, search and edits.",
+	"userScopes": [
+		{ "scope": "minutes:minutes.basic:read", "reason": "Read Feishu minute metadata and statistics (minutes.minutes.get)." },
+		{ "scope": "minutes:minutes.artifacts:read", "reason": "Read minute summary, todos, chapters, keywords and transcript (lark-cli minutes +detail)." },
+		{ "scope": "minutes:minutes.media:export", "reason": "Fetch minute media download URL (lark-cli minutes +download --url-only)." },
+		{ "scope": "minutes:minutes.search:read", "reason": "Search Feishu minutes (lark-cli minutes +search)." },
+		{ "scope": "minutes:minutes.upload:write", "reason": "Create a minute from a Drive file token (lark-cli minutes +upload)." },
+		{ "scope": "minutes:minutes:update", "reason": "Update minute topic, summary, todos, speaker or transcript words." },
+		{ "scope": "minutes:permission:apply", "reason": "Apply for view/edit permission on a minute (lark-cli minutes +apply-permission)." }
+	],
+	"outputs": {
+		"FeishuMinuteSchema": {
+			"fields": { "token": "string", "title": "string", "owner_id": "string", "create_time": "timestamp", "duration": "count", "url": "string" }
+		},
+		"FeishuMinuteOutputSchema": {
+			"fields": { "minute": { "ref": "FeishuMinuteSchema" } }
+		},
+		"FeishuMinuteArtifactsOutputSchema": {
+			"fields": { "summary": "string", "minute_todos": "unknown", "minute_chapters": "unknown", "keywords": "unknown", "transcript": "string" }
+		},
+		"FeishuMinuteMediaOutputSchema": {
+			"fields": { "download_url": "string" }
+		},
+		"FeishuMinuteStatisticsOutputSchema": {
+			"fields": { "statistics": "object" }
+		},
+		"FeishuMinuteSearchItemSchema": {
+			"fields": { "token": "string", "display_info": "string", "meta_data": "object" }
+		},
+		"FeishuMinuteSearchPageOutputSchema": { "pageOf": "FeishuMinuteSearchItemSchema" },
+		"FeishuMinuteUploadOutputSchema": {
+			"fields": { "minute_token": "string", "minute_url": "string" }
+		},
+		"FeishuMinuteEmptyOutputSchema": { "fields": {} }
+	},
+	"operations": [
+		{
+			"name": "getMinute",
+			"description": "Get basic metadata of a Feishu minute by token.",
+			"catalog": "minutes.minutes.get",
+			"request": {
+				"path": { "minute_token": "minuteToken" },
+				"query": { "user_id_type": { "from": "userIdType", "default": "open_id" } },
+				"response": { "kind": "record", "key": "minute" }
+			},
+			"input": {
+				"fields": {
+					"minuteToken": { "ref": "pathId", "required": true },
+					"userIdType": { "ref": "userIdType" }
+				}
+			},
+			"output": "FeishuMinuteOutputSchema",
+			"cli": {
+				"group": "minutes",
+				"name": "get",
+				"argument": "minute-token",
+				"description": "Get metadata of a Feishu minute",
+				"examples": [{ "command": "woctl feishu minutes get obcnq3b9jl72l83w4f149w9c" }],
+				"userIdType": true,
+				"args": [{ "field": "minuteToken", "label": "Minute token" }]
+			}
+		},
+		{
+			"name": "getMinuteArtifacts",
+			"description": "Get generated artifacts (summary, todos, chapters, keywords, transcript) of a minute.",
+			"endpoint": {
+				"method": "GET",
+				"path": "minutes/v1/minutes/{minute_token}/artifacts",
+				"risk": "read",
+				"identities": ["tenant", "user"],
+				"scopes": [["minutes:minutes.artifacts:read"]]
+			},
+			"request": {
+				"path": { "minute_token": "minuteToken" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": { "minuteToken": { "ref": "pathId", "required": true } }
+			},
+			"output": "FeishuMinuteArtifactsOutputSchema",
+			"cli": {
+				"group": "minutes",
+				"name": "transcript",
+				"argument": "minute-token",
+				"description": "Get summary, todos, chapters, keywords and transcript of a minute",
+				"examples": [{ "command": "woctl feishu minutes transcript obcnq3b9jl72l83w4f149w9c" }],
+				"args": [{ "field": "minuteToken", "label": "Minute token" }]
+			}
+		},
+		{
+			"name": "getMinuteStatistics",
+			"description": "Get view statistics for a Feishu minute.",
+			"endpoint": {
+				"method": "GET",
+				"path": "minutes/v1/minutes/{minute_token}/statistics",
+				"risk": "read",
+				"identities": ["tenant", "user"],
+				"scopes": [["minutes:minutes.basic:read", "minutes:minutes:readonly", "minutes:minutes"]]
+			},
+			"request": {
+				"path": { "minute_token": "minuteToken" },
+				"query": { "user_id_type": { "from": "userIdType", "default": "open_id" } },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"minuteToken": { "ref": "pathId", "required": true },
+					"userIdType": { "ref": "userIdType" }
+				}
+			},
+			"output": "FeishuMinuteStatisticsOutputSchema",
+			"cli": {
+				"group": "minutes",
+				"name": "statistics",
+				"argument": "minute-token",
+				"description": "Get view statistics of a Feishu minute",
+				"examples": [{ "command": "woctl feishu minutes statistics obcnq3b9jl72l83w4f149w9c" }],
+				"userIdType": true,
+				"args": [{ "field": "minuteToken", "label": "Minute token" }]
+			}
+		},
+		{
+			"name": "getMinuteMedia",
+			"description": "Get the temporary download URL for a minute's audio/video media.",
+			"endpoint": {
+				"method": "GET",
+				"path": "minutes/v1/minutes/{minute_token}/media",
+				"risk": "read",
+				"identities": ["tenant", "user"],
+				"scopes": [["minutes:minutes.media:export"]]
+			},
+			"request": {
+				"path": { "minute_token": "minuteToken" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": { "minuteToken": { "ref": "pathId", "required": true } }
+			},
+			"output": "FeishuMinuteMediaOutputSchema",
+			"cli": {
+				"group": "minutes",
+				"name": "media",
+				"argument": "minute-token",
+				"description": "Get media download URL metadata for a minute (streaming download not included)",
+				"examples": [{ "command": "woctl feishu minutes media obcnq3b9jl72l83w4f149w9c" }],
+				"args": [{ "field": "minuteToken", "label": "Minute token" }]
+			}
+		},
+		{
+			"name": "searchMinutes",
+			"description": "Search Feishu minutes by keyword, owner, participant or creation time range.",
+			"endpoint": {
+				"method": "POST",
+				"path": "minutes/v1/minutes/search",
+				"risk": "read",
+				"identities": ["tenant", "user"],
+				"scopes": [["minutes:minutes.search:read"]]
+			},
+			"request": {
+				"query": {
+					"page_size": "pageSize",
+					"page_token": "pageToken"
+				},
+				"body": {
+					"query": "query",
+					"sorter": { "const": "create_time_desc" },
+					"filter": {
+						"omitEmpty": true,
+						"object": {
+							"owner_ids": "ownerIds",
+							"participant_ids": "participantIds",
+							"create_time": { "args": { "from": "startTime", "to": "endTime" }, "transform": "taskTimeRange", "omitEmpty": true }
+						}
+					}
+				},
+				"response": { "kind": "page" }
+			},
+			"input": {
+				"fields": {
+					"query": { "type": "string", "trim": true, "min": 1, "max": 50 },
+					"ownerIds": { "type": "stringArray", "itemRef": "id", "min": 1, "max": 50 },
+					"participantIds": { "type": "stringArray", "itemRef": "id", "min": 1, "max": 50 },
+					"startTime": { "ref": "taskTime" },
+					"endTime": { "ref": "taskTime" },
+					"pageSize": { "type": "pageSize", "max": 30 },
+					"pageToken": { "ref": "pageToken" }
+				},
+				"checks": [
+					{ "ref": "requireAny", "fields": ["query", "ownerIds", "participantIds", "startTime", "endTime"], "message": "Provide at least one search filter" }
+				]
+			},
+			"output": "FeishuMinuteSearchPageOutputSchema",
+			"cli": {
+				"group": "minutes",
+				"name": "search",
+				"description": "Search Feishu minutes",
+				"examples": [{ "command": "woctl feishu minutes search --query \"weekly sync\"" }],
+				"pagination": { "maxPageSize": 30 },
+				"options": [
+					{ "name": "query", "field": "query", "description": "Search keyword (up to 50 chars)" },
+					{ "name": "owner-id", "field": "ownerIds", "description": "Filter by owner open_id; repeat for each", "repeatable": true },
+					{ "name": "participant-id", "field": "participantIds", "description": "Filter by participant open_id; repeat for each", "repeatable": true },
+					{ "name": "start", "field": "startTime", "description": "Start time (RFC 3339, YYYY-MM-DD, or epoch)", "parser": "taskTime" },
+					{ "name": "end", "field": "endTime", "description": "End time (RFC 3339, YYYY-MM-DD, or epoch)", "parser": "taskTime" }
+				],
+				"checks": [
+					{ "ref": "requireAny", "options": ["query", "owner-id", "participant-id", "start", "end"], "message": "Provide at least one search filter" }
+				]
+			}
+		},
+		{
+			"name": "uploadMinute",
+			"description": "Generate a Feishu minute from a Drive file token (requires user identity).",
+			"endpoint": {
+				"method": "POST",
+				"path": "minutes/v1/minutes/upload",
+				"risk": "write",
+				"identities": ["user"],
+				"scopes": [["minutes:minutes.upload:write"]]
+			},
+			"request": {
+				"body": { "file_token": "fileToken" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": { "fileToken": { "ref": "cloudToken", "required": true } }
+			},
+			"output": "FeishuMinuteUploadOutputSchema",
+			"cli": {
+				"group": "minutes",
+				"name": "upload",
+				"description": "Generate a minute from a Drive file token (requires --as user)",
+				"examples": [{ "command": "woctl feishu --as user minutes upload --file-token boxcn_xxx --yes" }],
+				"options": [
+					{ "name": "file-token", "field": "fileToken", "description": "Drive file token of audio/video media", "required": true }
+				]
+			}
+		},
+		{
+			"name": "updateMinute",
+			"description": "Update a Feishu minute topic (requires user identity).",
+			"endpoint": {
+				"method": "PATCH",
+				"path": "minutes/v1/minutes/{minute_token}",
+				"risk": "write",
+				"identities": ["user"],
+				"scopes": [["minutes:minutes:update"]]
+			},
+			"request": {
+				"path": { "minute_token": "minuteToken" },
+				"body": { "topic": "topic" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"minuteToken": { "ref": "pathId", "required": true },
+					"topic": { "type": "string", "trim": true, "min": 1, "max": 256, "required": true }
+				}
+			},
+			"output": "FeishuMinuteEmptyOutputSchema",
+			"cli": {
+				"group": "minutes",
+				"name": "update",
+				"argument": "minute-token",
+				"description": "Update the topic of a minute (requires --as user)",
+				"examples": [{ "command": "woctl feishu --as user minutes update obcnq3b9jl72l83w4f149w9c --topic \"Q4 Review\" --yes" }],
+				"args": [{ "field": "minuteToken", "label": "Minute token" }],
+				"options": [
+					{ "name": "topic", "field": "topic", "description": "New minute topic", "required": true }
+				]
+			}
+		},
+		{
+			"name": "applyMinutePermission",
+			"description": "Apply for view or edit permission on a Feishu minute.",
+			"endpoint": {
+				"method": "POST",
+				"path": "minutes/v1/minutes/{minute_token}/permissions/apply",
+				"risk": "write",
+				"identities": ["tenant", "user"],
+				"scopes": [["minutes:permission:apply"]]
+			},
+			"request": {
+				"path": { "minute_token": "minuteToken" },
+				"body": { "perm": "perm" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"minuteToken": { "ref": "pathId", "required": true },
+					"perm": { "type": "string", "regex": "^(?:view|edit)$", "regexMessage": "must be view or edit", "required": true }
+				}
+			},
+			"output": "FeishuMinuteEmptyOutputSchema",
+			"cli": {
+				"group": "minutes",
+				"name": "apply-permission",
+				"argument": "minute-token",
+				"description": "Apply for view or edit permission on a minute",
+				"examples": [{ "command": "woctl feishu minutes apply-permission obcnq3b9jl72l83w4f149w9c --perm view --yes" }],
+				"args": [{ "field": "minuteToken", "label": "Minute token" }],
+				"options": [
+					{ "name": "perm", "field": "perm", "description": "Requested permission: view or edit", "required": true }
+				]
+			}
+		},
+		{
+			"name": "updateMinuteSummary",
+			"description": "Replace the entire AI summary of a Feishu minute in place (requires user identity).",
+			"endpoint": {
+				"method": "PUT",
+				"path": "minutes/v1/minutes/{minute_token}/summary",
+				"risk": "high-risk-write",
+				"identities": ["user"],
+				"scopes": [["minutes:minutes:update"]]
+			},
+			"request": {
+				"path": { "minute_token": "minuteToken" },
+				"body": { "summary": "summary" },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"minuteToken": { "ref": "pathId", "required": true },
+					"summary": { "type": "string", "min": 1, "max": 65536, "required": true }
+				}
+			},
+			"output": "FeishuMinuteEmptyOutputSchema",
+			"cli": {
+				"group": "minutes",
+				"name": "summary",
+				"argument": "minute-token",
+				"description": "Replace the entire AI summary of a minute in place (requires --as user)",
+				"examples": [{ "command": "woctl feishu --as user minutes summary obcnq3b9jl72l83w4f149w9c --summary @summary.md --yes --confirm-high-risk" }],
+				"args": [{ "field": "minuteToken", "label": "Minute token" }],
+				"options": [
+					{ "name": "summary", "field": "summary", "description": "Summary Markdown text, @file or -", "parser": "textOrFile", "maxBytes": 65536, "required": true }
+				]
+			}
+		},
+		{
+			"name": "updateMinuteTodos",
+			"description": "Add, update or delete todo items on a Feishu minute (supports destructive delete operations; requires user identity).",
+			"endpoint": {
+				"method": "POST",
+				"path": "minutes/v1/minutes/{minute_token}/todo",
+				"risk": "high-risk-write",
+				"identities": ["user"],
+				"scopes": [["minutes:minutes:update"]]
+			},
+			"request": {
+				"path": { "minute_token": "minuteToken" },
+				"body": { "todo_items": { "from": "todoItems", "transform": "parseJson" } },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"minuteToken": { "ref": "pathId", "required": true },
+					"todoItems": { "ref": "jsonArrayString", "required": true }
+				}
+			},
+			"output": "FeishuMinuteEmptyOutputSchema",
+			"cli": {
+				"group": "minutes",
+				"name": "todo",
+				"argument": "minute-token",
+				"description": "Create, update or delete todo items on a minute (supports delete; requires --as user)",
+				"examples": [{ "command": "woctl feishu --as user minutes todo obcnq3b9jl72l83w4f149w9c --items '[{\"operation\":\"create\",\"content\":\"Follow up\"}]' --yes --confirm-high-risk" }],
+				"args": [{ "field": "minuteToken", "label": "Minute token" }],
+				"options": [
+					{ "name": "items", "field": "todoItems", "description": "Todo operations JSON array, @file or -", "parser": "textOrFile", "required": true }
+				]
+			}
+		},
+		{
+			"name": "replaceMinuteSpeaker",
+			"description": "Replace a speaker in a Feishu minute transcript (requires user identity).",
+			"endpoint": {
+				"method": "PUT",
+				"path": "minutes/v1/minutes/{minute_token}/transcript/speaker",
+				"risk": "write",
+				"identities": ["user"],
+				"scopes": [["minutes:minutes:update"]]
+			},
+			"request": {
+				"path": { "minute_token": "minuteToken" },
+				"query": { "user_id_type": { "from": "userIdType", "default": "open_id" } },
+				"body": {
+					"to_user_id": "toUserId",
+					"from_speaker_id": "fromSpeakerId",
+					"from_user_id": "fromUserId"
+				},
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"minuteToken": { "ref": "pathId", "required": true },
+					"toUserId": { "ref": "id", "required": true },
+					"fromSpeakerId": { "ref": "id" },
+					"fromUserId": { "ref": "id" },
+					"userIdType": { "ref": "userIdType" }
+				},
+				"checks": [
+					{ "ref": "requireAny", "fields": ["fromSpeakerId", "fromUserId"], "message": "Provide --from-speaker-id or --from-user-id" }
+				]
+			},
+			"output": "FeishuMinuteEmptyOutputSchema",
+			"cli": {
+				"group": "minutes",
+				"name": "speaker-replace",
+				"argument": "minute-token",
+				"description": "Replace a speaker in a minute transcript (requires --as user)",
+				"examples": [{ "command": "woctl feishu --as user minutes speaker-replace obcnq3b9jl72l83w4f149w9c --from-speaker-id sp_1 --to-user ou_xxx --yes" }],
+				"userIdType": true,
+				"args": [{ "field": "minuteToken", "label": "Minute token" }],
+				"options": [
+					{ "name": "to-user", "field": "toUserId", "description": "Replacement user ID", "required": true },
+					{ "name": "from-speaker-id", "field": "fromSpeakerId", "description": "Original speaker ID" },
+					{ "name": "from-user-id", "field": "fromUserId", "description": "Original user ID" }
+				],
+				"checks": [
+					{ "ref": "requireAny", "options": ["from-speaker-id", "from-user-id"], "message": "Provide --from-speaker-id or --from-user-id" }
+				]
+			}
+		},
+		{
+			"name": "replaceMinuteWords",
+			"description": "Batch replace words in a Feishu minute transcript (requires user identity).",
+			"endpoint": {
+				"method": "PUT",
+				"path": "minutes/v1/minutes/{minute_token}/transcript/word",
+				"risk": "write",
+				"identities": ["user"],
+				"scopes": [["minutes:minutes:update"]]
+			},
+			"request": {
+				"path": { "minute_token": "minuteToken" },
+				"body": { "replace_words": { "from": "replaceWords", "transform": "parseJson" } },
+				"response": { "kind": "raw" }
+			},
+			"input": {
+				"fields": {
+					"minuteToken": { "ref": "pathId", "required": true },
+					"replaceWords": { "ref": "jsonArrayString", "required": true }
+				}
+			},
+			"output": "FeishuMinuteEmptyOutputSchema",
+			"cli": {
+				"group": "minutes",
+				"name": "word-replace",
+				"argument": "minute-token",
+				"description": "Batch replace transcript words in a minute (requires --as user)",
+				"examples": [{ "command": "woctl feishu --as user minutes word-replace obcnq3b9jl72l83w4f149w9c --words '[{\"source_word\":\"foo\",\"target_word\":\"bar\"}]' --yes" }],
+				"args": [{ "field": "minuteToken", "label": "Minute token" }],
+				"options": [
+					{ "name": "words", "field": "replaceWords", "description": "JSON array of {source_word, target_word} pairs, @file or -", "parser": "textOrFile", "required": true }
+				]
+			}
+		}
+	]
+}

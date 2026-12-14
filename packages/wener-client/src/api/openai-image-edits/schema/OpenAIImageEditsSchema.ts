@@ -1,5 +1,9 @@
 import { z } from 'zod';
-import { OpenAIImagesResponseSchema, OpenAIImageUsageSchema } from '../../openai-image-generations/schema';
+import {
+	OpenAIImageStreamQualitySchema,
+	OpenAIImagesResponseSchema,
+	OpenAIImageUsageSchema,
+} from '../../openai-image-generations/schema';
 
 const wireString = z.string().min(1);
 const multipartFile = z.file().meta({ type: 'string', format: 'binary' });
@@ -68,7 +72,7 @@ export const OpenAIImageEditPartialEventSchema = z.looseObject({
 	created_at: z.number().multipleOf(1).nonnegative(),
 	output_format: z.enum(['png', 'jpeg', 'webp']),
 	partial_image_index: z.number().multipleOf(1).nonnegative(),
-	quality: z.enum(['low', 'medium', 'high', 'auto']),
+	quality: OpenAIImageStreamQualitySchema,
 	size: z.string(),
 });
 
@@ -78,9 +82,10 @@ export const OpenAIImageEditCompletedEventSchema = z.looseObject({
 	background: z.enum(['transparent', 'opaque', 'auto']),
 	created_at: z.number().multipleOf(1).nonnegative(),
 	output_format: z.enum(['png', 'jpeg', 'webp']),
-	quality: z.enum(['low', 'medium', 'high', 'auto']),
+	quality: OpenAIImageStreamQualitySchema,
 	size: z.string(),
 	usage: OpenAIImageUsageSchema,
+	model: OpenAIImagesResponseSchema.shape.model,
 });
 
 export const OpenAIImageEditStreamEventSchema = z.union([

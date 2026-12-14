@@ -1,5 +1,13 @@
-import { type CliCommand, type CliCommandResult, type CliOptions, CliUsageError, renderCliOutput, resolveCliOutputSelection } from '@wener/common/cli';
+import {
+	type CliCommand,
+	type CliCommandResult,
+	type CliOptions,
+	CliUsageError,
+	renderCliOutput,
+	resolveCliOutputSelection,
+} from '@wener/common/cli';
 import { getCliOutputOptions } from '@wener/common/cli/getCliOutputOptions';
+import { detectTerminalCapabilities, supportsTerminalColor } from '@wener/common/cli/terminalCapabilities';
 import { isCliServiceEnabled, type ResolvedCliContext } from 'common/context';
 import { writeCommandOutput } from '../command-utils';
 import { VERSION } from '../core';
@@ -30,7 +38,12 @@ interface CheckResult {
 
 const strictOption = { name: 'strict', type: 'boolean' as const, description: 'Treat warnings as failures' };
 
-function checkContext(context: ResolvedCliContext, options: DiagnosticsOptions, strict: boolean, execution: CliExecution): CheckResult {
+function checkContext(
+	context: ResolvedCliContext,
+	options: DiagnosticsOptions,
+	strict: boolean,
+	execution: CliExecution,
+): CheckResult {
 	const configured = context.configuredServices ?? context.services;
 	const services: ServiceCheck[] = Object.entries(configured).map(([name, service]) => ({
 		name,
@@ -72,7 +85,10 @@ function checkContext(context: ResolvedCliContext, options: DiagnosticsOptions, 
 			});
 		}
 		const canonical = (name: string) => execution.resolveServiceProvider?.(name) ?? name;
-		if (canonical(service.provider) !== canonical(provider) && !execution.getServiceCapabilities?.(service.provider).includes(provider)) {
+		if (
+			canonical(service.provider) !== canonical(provider) &&
+			!execution.getServiceCapabilities?.(service.provider).includes(provider)
+		) {
 			issues.push({
 				severity: 'error',
 				code: 'default-provider-mismatch',
@@ -114,6 +130,7 @@ export function createDiagnosticsCommands(options: DiagnosticsOptions) {
 			const unsupported = enabled.filter((service) => !options.supportsProvider(service.provider));
 			const providers = Object.values(resolved?.providers ?? {});
 			const modelCount = providers.reduce((count, provider) => count + Object.keys(provider.models ?? {}).length, 0);
+			const terminalCapabilities = detectTerminalCapabilities(context);
 			const value = {
 				runtime: context.host.info?.runtime ?? null,
 				version: VERSION,
@@ -135,13 +152,18 @@ export function createDiagnosticsCommands(options: DiagnosticsOptions) {
 					prompts: Object.keys(resolved?.prompts ?? {}).length,
 				},
 				terminal: {
-					kind: context.host.term?.kind ?? null,
-					stdinIsTTY: context.host.term?.stdinIsTTY ?? false,
-					stdoutIsTTY: context.host.term?.stdoutIsTTY ?? false,
-					columns: context.host.term?.columns ?? null,
-					rows: context.host.term?.rows ?? null,
-					term: context.host.env?.TERM ?? null,
-					program: context.host.env?.TERM_PROGRAM ?? null,
+					kind: context.term?.kind ?? null,
+					stdinIsTTY: context.term?.stdinIsTTY ?? false,
+					stdoutIsTTY: context.term?.stdoutIsTTY ?? false,
+					columns: context.term?.columns ?? null,
+					rows: context.term?.rows ?? null,
+					term: context.env?.TERM ?? context.term?.name ?? null,
+					program: context.term?.program ?? context.env?.TERM_PROGRAM ?? null,
+					color: supportsTerminalColor(context),
+					trueColor: terminalCapabilities.trueColor,
+					hyperlinks: terminalCapabilities.hyperlinks,
+					images: terminalCapabilities.images,
+					multiplexer: terminalCapabilities.multiplexer,
 				},
 				error: context.configError ? 'Configuration unavailable' : null,
 			};
@@ -150,41 +172,67 @@ export function createDiagnosticsCommands(options: DiagnosticsOptions) {
 				writeCommandOutput(value, inputOptions, context);
 				return;
 			}
-			const yesNo = (item: boolean) => item ? 'yes' : 'no';
+			const yesNo = (item: boolean) => (item ? 'yes' : 'no');
 			const sections: Array<[string, Record<string, unknown>]> = [
-				['System', {
-					CLI: `woctl ${value.version}`,
-					Runtime: [value.runtime, value.node].filter(Boolean).join(' ') || '(not provided)',
-					Platform: [value.platform, value.arch].filter(Boolean).join('/') || '(not provided)',
-					...(value.cwd ? { CWD: value.cwd } : {}),
-				}],
-				['Config', {
-					Context: value.context,
-					File: value.configPath ?? '(in memory)',
-					Status: value.error ?? 'loaded',
-					Defaults: Object.entries(resolved?.defaults ?? {}).map(([type, name]) => `${type}=${name}`).join(', ') || '(none)',
-				}],
-				['Services', {
-					Catalog: `${services.length} configured, ${enabled.length} enabled, ${services.length - enabled.length} disabled, ${unsupported.length} unsupported`,
-					AI: `${providers.length} providers, ${modelCount} models, ${value.ai.prompts} prompts`,
-					MCP: `${Object.keys(resolved?.mcpServers ?? {}).length} servers`,
-				}],
-				['Terminal', {
-					Kind: value.terminal.kind ?? '(not provided)',
-					'TTY (in/out)': `${yesNo(value.terminal.stdinIsTTY)}/${yesNo(value.terminal.stdoutIsTTY)}`,
-					...(value.terminal.columns && value.terminal.rows ? { Size: `${value.terminal.columns} x ${value.terminal.rows}` } : {}),
-					...(value.terminal.term ? { TERM: value.terminal.term } : {}),
-					...(value.terminal.program ? { Program: value.terminal.program } : {}),
-				}],
+				[
+					'System',
+					{
+						CLI: `woctl ${value.version}`,
+						Runtime: [value.runtime, value.node].filter(Boolean).join(' ') || '(not provided)',
+						Platform: [value.platform, value.arch].filter(Boolean).join('/') || '(not provided)',
+						...(value.cwd ? { CWD: value.cwd } : {}),
+					},
+				],
+				[
+					'Config',
+					{
+						Context: value.context,
+						File: value.configPath ?? '(in memory)',
+						Status: value.error ?? 'loaded',
+						Defaults:
+							Object.entries(resolved?.defaults ?? {})
+								.map(([type, name]) => `${type}=${name}`)
+								.join(', ') || '(none)',
+					},
+				],
+				[
+					'Services',
+					{
+						Catalog: `${services.length} configured, ${enabled.length} enabled, ${services.length - enabled.length} disabled, ${unsupported.length} unsupported`,
+						AI: `${providers.length} providers, ${modelCount} models, ${value.ai.prompts} prompts`,
+						MCP: `${Object.keys(resolved?.mcpServers ?? {}).length} servers`,
+					},
+				],
+				[
+					'Terminal',
+					{
+						Kind: value.terminal.kind ?? '(not provided)',
+						'TTY (in/out)': `${yesNo(value.terminal.stdinIsTTY)}/${yesNo(value.terminal.stdoutIsTTY)}`,
+						...(value.terminal.columns && value.terminal.rows
+							? { Size: `${value.terminal.columns} x ${value.terminal.rows}` }
+							: {}),
+						...(value.terminal.term ? { TERM: value.terminal.term } : {}),
+						...(value.terminal.program ? { Program: value.terminal.program } : {}),
+						'ANSI color': yesNo(value.terminal.color),
+						'OSC 8 links': yesNo(value.terminal.hyperlinks),
+						Images: value.terminal.images ?? 'text fallback',
+						...(value.terminal.multiplexer ? { Multiplexer: value.terminal.multiplexer } : {}),
+					},
+				],
 			];
 			const layout = { ...getCliOutputOptions(context, inputOptions), fields: undefined, footer: false };
-			context.stdout(sections.map(([title, fields]) => `${title}:\n${renderCliOutput(fields, layout).trimEnd()}`).join('\n\n'));
+			context.stdout(
+				sections.map(([title, fields]) => `${title}:\n${renderCliOutput(fields, layout).trimEnd()}`).join('\n\n'),
+			);
 		},
 	};
 	return {
 		info,
 		contextCheck: checkCommand('check', 'Validate the current context configuration offline', options),
-		serviceVerify: { ...checkCommand('verify', 'Validate the current service configuration offline', options), aliases: ['check'] },
+		serviceVerify: {
+			...checkCommand('verify', 'Validate the current service configuration offline', options),
+			aliases: ['check'],
+		},
 	};
 }
 

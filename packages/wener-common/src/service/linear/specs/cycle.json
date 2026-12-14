@@ -1,0 +1,193 @@
+{
+	"domain": "cycle",
+	"description": "Linear cycles: list, get, create, update, and archive.",
+	"operations": [
+		{
+			"name": "listCycles",
+			"description": "List team cycles with cursor pagination and optional team or state filters.",
+			"risk": "read",
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearCycles",
+				"rootField": "cycles",
+				"variables": {
+					"first": "Int!",
+					"after": "String",
+					"includeArchived": "Boolean!",
+					"filter": "CycleFilter"
+				},
+				"args": {
+					"first": "$first",
+					"after": "$after",
+					"includeArchived": "$includeArchived",
+					"filter": "$filter"
+				},
+				"selection": "nodes { ...cycle } pageInfo { hasNextPage endCursor }",
+				"unwrap": { "path": "cycles" },
+				"variablesBuilder": "cycleList"
+			},
+			"input": { "ref": "listCycles", "defaultPage": true },
+			"output": "LinearCycleConnectionSchema",
+			"cli": {
+				"group": "cycle",
+				"name": "list",
+				"aliases": ["ls"],
+				"description": "List cycles",
+				"table": "cycles",
+				"pagination": true,
+				"includeArchived": true,
+				"options": [
+					{ "name": "team", "field": "teamId", "description": "Filter by team ID" },
+					{ "name": "team-key", "field": "teamKey", "description": "Filter by team key (e.g. ENG)" },
+					{ "name": "state", "field": "state", "description": "Filter by cycle state: active, next, previous, future, or past" },
+					{
+						"name": "filter",
+						"field": "filter",
+						"description": "Linear CycleFilter JSON or @file",
+						"parser": "jsonObject",
+						"label": "Linear cycle filter"
+					}
+				]
+			}
+		},
+		{
+			"name": "getCycle",
+			"description": "Get a single cycle by ID.",
+			"risk": "read",
+			"graphql": {
+				"kind": "query",
+				"operationName": "LinearCycle",
+				"rootField": "cycle",
+				"variables": { "id": "String!" },
+				"args": { "id": "$id" },
+				"selection": "...cycle",
+				"unwrap": { "path": "cycle" },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "getCycle" },
+			"output": "LinearCycleSchema",
+			"cli": {
+				"group": "cycle",
+				"name": "get",
+				"aliases": ["view"],
+				"description": "Get one cycle",
+				"argument": "id",
+				"table": "cycle",
+				"args": [{ "field": "id", "label": "Cycle ID", "required": true }]
+			}
+		},
+		{
+			"name": "createCycle",
+			"description": "Create a cycle for a team; requires a writable service.",
+			"risk": "write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearCycleCreate",
+				"rootField": "cycleCreate",
+				"variables": { "input": "CycleCreateInput!" },
+				"args": { "input": "$input" },
+				"selection": "success cycle { ...cycle }",
+				"unwrap": { "path": "cycleCreate.cycle", "requireSuccess": true },
+				"variablesBuilder": "mutationInput"
+			},
+			"input": { "ref": "createCycle" },
+			"output": "LinearCycleSchema",
+			"cli": {
+				"group": "cycle",
+				"name": "create",
+				"description": "Create a team cycle",
+				"table": "cycle",
+				"options": [
+					{ "name": "team", "field": "teamId", "description": "Team ID", "parser": "teamWithDefault" },
+					{ "name": "starts-at", "field": "startsAt", "description": "Cycle start ISO datetime", "required": true },
+					{ "name": "ends-at", "field": "endsAt", "description": "Cycle end ISO datetime", "required": true },
+					{ "name": "name", "field": "name", "description": "Custom cycle name" },
+					{
+						"name": "description",
+						"field": "description",
+						"description": "Cycle description or @file",
+						"parser": "textOrFile",
+						"label": "Linear cycle description"
+					},
+					{ "name": "completed-at", "field": "completedAt", "description": "Optional completion ISO datetime" }
+				]
+			}
+		},
+		{
+			"name": "updateCycle",
+			"description": "Update cycle fields; requires a writable service and at least one change.",
+			"risk": "write",
+			"destructiveHint": true,
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearCycleUpdate",
+				"rootField": "cycleUpdate",
+				"variables": { "id": "String!", "input": "CycleUpdateInput!" },
+				"args": { "id": "$id", "input": "$input" },
+				"selection": "success cycle { ...cycle }",
+				"unwrap": { "path": "cycleUpdate.cycle", "requireSuccess": true },
+				"variablesBuilder": "updateById"
+			},
+			"input": { "ref": "updateCycle", "requireChangeExcluding": ["id", "dryRun"] },
+			"output": "LinearCycleSchema",
+			"cli": {
+				"group": "cycle",
+				"name": "update",
+				"description": "Update a cycle",
+				"argument": "id",
+				"table": "cycle",
+				"args": [{ "field": "id", "label": "Cycle ID", "required": true }],
+				"options": [
+					{
+						"name": "name",
+						"field": "name",
+						"description": "Custom cycle name",
+						"clearOption": "clear-name",
+						"clearDescription": "Clear custom cycle name"
+					},
+					{
+						"name": "description",
+						"field": "description",
+						"description": "Cycle description or @file",
+						"parser": "textOrFile",
+						"label": "Linear cycle description"
+					},
+					{ "name": "starts-at", "field": "startsAt", "description": "Cycle start ISO datetime" },
+					{ "name": "ends-at", "field": "endsAt", "description": "Cycle end ISO datetime" },
+					{
+						"name": "completed-at",
+						"field": "completedAt",
+						"description": "Completion ISO datetime",
+						"clearOption": "clear-completed-at",
+						"clearDescription": "Clear completion timestamp"
+					}
+				]
+			}
+		},
+		{
+			"name": "archiveCycle",
+			"description": "Archive a cycle; high-risk write requiring confirmation.",
+			"risk": "high-risk-write",
+			"graphql": {
+				"kind": "mutation",
+				"operationName": "LinearCycleArchive",
+				"rootField": "cycleArchive",
+				"variables": { "id": "String!" },
+				"args": { "id": "$id" },
+				"selection": "success entity { ...cycle }",
+				"unwrap": { "path": "cycleArchive", "requireSuccess": true },
+				"variablesBuilder": "plain"
+			},
+			"input": { "ref": "archiveCycle" },
+			"output": "LinearCycleArchiveResultSchema",
+			"cli": {
+				"group": "cycle",
+				"name": "archive",
+				"description": "Archive a cycle",
+				"argument": "id",
+				"table": "entityArchiveResult",
+				"args": [{ "field": "id", "label": "Cycle ID", "required": true }]
+			}
+		}
+	]
+}

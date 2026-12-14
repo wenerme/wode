@@ -1,9 +1,10 @@
-import { IndexKind, SchemaObject, StatementType, VarScope } from './const';
+import { DatabaseOptionKind, IndexKind, SchemaObject, StatementType, VarScope } from './const';
 import { formatExpr, formatLimit, formatOrderBy, formatVar } from './formatExpr';
 import { formatQuery, formatWith } from './formatQuery';
 import { formatTableName, formatTables } from './formatTable';
 import { names, path, qualified, quoteIdent, quoteString } from './quote';
 import type {
+	AlterSchemaStatement,
 	AlterTableStatement,
 	Assignment,
 	CreateIndexStatement,
@@ -45,12 +46,20 @@ export function formatStatement(s: Statement): string {
 				s.names.map(qualified).join(', '),
 				s.force && 'FORCE',
 			]);
+		case StatementType.DropIndex:
+			return join([
+				`DROP INDEX ${quoteIdent(s.index)} ON ${formatTableName(s.table)}`,
+				s.algorithm && `ALGORITHM=${s.algorithm}`,
+				s.lock && `LOCK=${s.lock}`,
+			]);
 		case StatementType.Truncate:
 			return `TRUNCATE TABLE ${formatTableName(s.table)}`;
 		case StatementType.Create:
 			return formatCreate(s);
 		case StatementType.CreateIndex:
 			return formatCreateIndex(s);
+		case StatementType.Alter:
+			return formatAlterSchema(s);
 		case StatementType.AlterTable:
 			return formatAlterTable(s);
 		case StatementType.LoadData:
@@ -123,7 +132,13 @@ function formatDelete(s: DeleteStatement): string {
 }
 
 function formatSet(s: SetStatement): string {
-	const assignments = s.assignments.map(({ target, value }) => {
+	const assignments = s.assignments.map((assignment) => {
+		if ('names' in assignment) {
+			const { names: setting } = assignment;
+			if ('default' in setting) return 'NAMES DEFAULT';
+			return `NAMES ${quoteString(setting.charset)}${setting.collation === undefined ? '' : ` COLLATE ${quoteString(setting.collation)}`}`;
+		}
+		const { target, value } = assignment;
 		const t =
 			target.scope === VarScope.User || target.scope === VarScope.System
 				? formatVar(target)
@@ -131,6 +146,33 @@ function formatSet(s: SetStatement): string {
 		return `${t} = ${formatExpr(value)}`;
 	});
 	return `SET ${assignments.join(', ')}`;
+}
+
+function formatAlterSchema(s: AlterSchemaStatement): string {
+	if (s.object === SchemaObject.View) {
+		return join([
+			'ALTER',
+			s.options,
+			`VIEW ${qualified(s.name)}`,
+			s.columns && `(${names(s.columns)})`,
+			`AS ${formatQuery(s.query)}`,
+			s.withCheckOption,
+		]);
+	}
+	if (!s.options.length) throw new Error('ALTER DATABASE requires an option');
+	const options = s.options.map(({ kind, value }) => {
+		switch (kind) {
+			case DatabaseOptionKind.Charset:
+				return `CHARACTER SET ${quoteString(value)}`;
+			case DatabaseOptionKind.Collation:
+				return `COLLATE ${quoteString(value)}`;
+			case DatabaseOptionKind.Encryption:
+				return `ENCRYPTION = '${value ? 'Y' : 'N'}'`;
+			case DatabaseOptionKind.ReadOnly:
+				return `READ ONLY = ${value}`;
+		}
+	});
+	return join(['ALTER DATABASE', s.name === undefined ? undefined : quoteIdent(s.name), ...options]);
 }
 
 function formatCreate(s: CreateStatement): string {

@@ -6,7 +6,11 @@ export interface ParsedFrontmatter<T extends Record<string, unknown> = Record<st
 	raw: string;
 }
 
-/** Parse YAML frontmatter from a markdown string. Uses simple key: value parsing, no YAML dep. */
+/**
+ * Parse YAML frontmatter from a markdown string. Uses simple key: value parsing, no YAML dep.
+ * @deprecated Flat `key: value` parsing: nested maps, sequences, block scalars and quoting are lost. Use
+ * `readFeishuMarkdown` for Feishu keys; it reads them without touching anything else.
+ */
 export function parseFrontmatter<T extends Record<string, unknown> = Record<string, unknown>>(
 	raw: string,
 ): ParsedFrontmatter<T> {
@@ -19,7 +23,11 @@ export function parseFrontmatter<T extends Record<string, unknown> = Record<stri
 	return { frontmatter: fm, content, raw };
 }
 
-/** Serialize frontmatter + body back to a string. */
+/**
+ * Serialize frontmatter + body back to a string.
+ * @deprecated Rewrites the whole block flat, which destroys nested YAML, quoting and comments. Use
+ * `updateFeishuMarkdown`, which changes only top-level `feishu_*` lines.
+ */
 export function stringifyFrontmatter(fm: Record<string, unknown>, body: string): string {
 	const lines = Object.entries(fm)
 		.filter(([, v]) => v !== undefined && v !== null)
@@ -31,6 +39,7 @@ export function stringifyFrontmatter(fm: Record<string, unknown>, body: string):
 /**
  * Merge updates into existing frontmatter of a markdown string.
  * Returns the new full content string.
+ * @deprecated Built on the flat parser and serializer (see {@link stringifyFrontmatter}); use `updateFeishuMarkdown`.
  */
 export function mergeFrontmatter(raw: string, updates: Record<string, unknown>): string {
 	const { frontmatter, content } = parseFrontmatter(raw);

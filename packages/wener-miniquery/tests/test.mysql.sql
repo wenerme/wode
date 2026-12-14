@@ -343,12 +343,19 @@ CREATE TABLE rapid_orders (id INT) SECONDARY_ENGINE=RAPID;
 CREATE TABLE atomic_orders (id INT) START TRANSACTION;
 
 -- @case mysql-unknown-statements-and-empty-statement-delimiters
--- @expect {"types":["Select","Unknown","Unknown","Unknown"],"tables":[{"name":"orders","access":"read"}],"risks":["unknown-statement","unknown-statement","unknown-statement"]}
+-- @expect {"types":["Select","Unknown","Set","Unknown"],"tables":[{"name":"orders","access":"read"}],"risks":["unknown-statement","unknown-statement"]}
 SELECT id FROM orders WHERE id = ?;
 ;
 SHOW TABLES;
 SET NAMES utf8mb4;
 GRANT SELECT ON shop.* TO 'reporter'@'localhost';
+
+-- @case mysql-alter-objects-drop-index-and-names
+-- @expect {"types":["DropIndex","Alter","Alter","Set"],"tables":[{"name":"orders","access":"write"},{"name":"active_orders","access":"write"},{"name":"orders","access":"read"}],"risks":["drop","ddl","ddl"]}
+DROP INDEX idx_orders ON orders LOCK=NONE ALGORITHM=INPLACE;
+ALTER ALGORITHM=MERGE SQL SECURITY INVOKER VIEW active_orders (order_id) AS SELECT id FROM orders WITH LOCAL CHECK OPTION;
+ALTER SCHEMA shop DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
+SET @example = 1, NAMES utf8mb4 COLLATE utf8mb4_bin;
 
 -- @case mysql-dangerous-functions-and-qualified-function-boundary
 -- @expect {"types":["Select","Select"],"tables":[],"functions":["SLEEP","BENCHMARK","SHA2","LOAD_FILE","GET_LOCK","RELEASE_ALL_LOCKS","SYS_EXEC","SYS_EVAL","audit.SLEEP"],"risks":["dangerous-function"]}
@@ -406,7 +413,7 @@ SELECT 1 --
 ;
 
 -- @case mysql-executable-statements-and-unversioned-expression
--- @expect {"types":["Unknown","Select"],"tables":[],"functions":["SLEEP"],"risks":["unknown-statement","dangerous-function"],"comments":["executable","executable","block"]}
+-- @expect {"types":["Set","Select"],"tables":[],"functions":["SLEEP"],"risks":["dangerous-function"],"comments":["executable","executable","block"]}
 /*!40101 SET NAMES utf8 */;
 SELECT /*! SLEEP(1), */ 1 /* ordinary */;
 

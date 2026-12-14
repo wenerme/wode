@@ -3,6 +3,7 @@ import type { GenerateMessageAdapter } from '../../api/generate-message/adapter'
 import { getGenerateMessageCodec } from '../../api/generate-message/adapter/registry';
 import type { GenerateMessageError } from '../../api/generate-message/adapter/types';
 import { ApiType } from '../../api/schema/ApiType';
+import { trackChatStreamCompletion } from '../chatStreamCompletion';
 
 const encoder = new TextEncoder();
 
@@ -62,29 +63,38 @@ export function createAiRouterStream({
 	state: { finished: boolean; error?: GenerateMessageError };
 }): ReadableStream<Uint8Array> {
 	const source = adapter.context.source;
+	const target = adapter.context.target;
 	const transform = adapter.stream();
 	async function* convert() {
 		try {
-			let done = false;
+			let messageStopped = false;
+			const chat = target === ApiType.OpenAIChatCompletions ? trackChatStreamCompletion() : undefined;
 			for await (const event of readEvents(body, maxBufferSize, signal)) {
 				signal.throwIfAborted();
-				if (event.data === '[DONE]') {
-					done = true;
-					break;
-				}
+				if (event.data === '[DONE]') break;
 				if (!event.data) continue;
 				const value: unknown = JSON.parse(event.data);
+				chat?.observe(value);
+				if (
+					target === ApiType.AnthropicMessages &&
+					value &&
+					typeof value === 'object' &&
+					'type' in value &&
+					value.type === 'message_stop'
+				) {
+					if (!state.finished) throw new Error('Upstream message_stop before stop reason');
+					messageStopped = true;
+				}
 				for (const output of transform.push(value)) yield frame(source, output);
 				if (state.error) {
-					const failure = new Error(state.error.message);
-					// Google's SDK ignores native error data, so also fail the Fetch body.
-					if (source === ApiType.GoogleGenerativeAI) throw failure;
-					await onError(failure);
+					// 已发送协议原生错误，不能再让 Fetch body 失败，否则 SDK 会收到两次错误。
+					await onError(new Error(state.error.message));
 					return;
 				}
 			}
 			signal.throwIfAborted();
-			if (!state.finished && !done) throw new Error('Upstream stream ended before protocol completion');
+			if (!(chat?.complete ?? state.finished) || (target === ApiType.AnthropicMessages && !messageStopped))
+				throw new Error('Upstream stream ended before protocol completion');
 			for (const output of transform.end()) yield frame(source, output);
 			if (source === ApiType.OpenAIChatCompletions) yield encoder.encode('data: [DONE]\n\n');
 		} catch (error) {

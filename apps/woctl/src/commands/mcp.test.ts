@@ -51,6 +51,9 @@ describe('MCP commands', () => {
 		const json = output();
 		await cli.executeLine('mcp tools demo --json', json.io);
 		expect(JSON.parse(json.stdout[0])).toEqual([{ server: 'demo', ...tool }]);
+		const agent = output();
+		await cli.executeLine('mcp tools demo', { ...agent.io, outputDefaults: { format: 'json', compact: true } });
+		expect(agent.stdout.join('')).toBe(`${JSON.stringify([{ server: 'demo', ...tool }])}\n`);
 		const projected = output();
 		await cli.executeLine('mcp tools demo --json --format name,inputSchema', projected.io);
 		expect(JSON.parse(projected.stdout[0])).toEqual([{ name: 'search', inputSchema: tool.inputSchema }]);
@@ -118,8 +121,8 @@ describe('MCP commands', () => {
 		expect(connect).toHaveBeenCalledTimes(1);
 		expect(JSON.parse(tools.stdout[0])).toMatchObject([{ server: 'demo', name: 'echo' }]);
 		const called = output();
-		await cli.execute(['mcp', 'call', 'demo', 'echo', '{"value":1}'], called.io);
-		expect(called.stdout.join('')).toContain('"value":1');
+		await cli.execute(['mcp', 'call', 'demo', 'echo', '{"value":1}'], { ...called.io, outputDefaults: { format: 'json', compact: true } });
+		expect(called.stdout.join('')).toBe('{"value":1}');
 		const read = output();
 		await cli.executeLine('mcp read demo fixture://hello --json', read.io);
 		expect(JSON.parse(read.stdout[0]).contents[0].text).toBe('hello');

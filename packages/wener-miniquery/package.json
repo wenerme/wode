@@ -15,9 +15,25 @@
 		".": "./src/index.ts",
 		"./ast": "./src/ast/index.ts",
 		"./doc": "./src/doc/index.ts",
+		"./doc/eval": "./src/doc/eval/index.ts",
+		"./eval": "./src/eval/index.ts",
 		"./mikro-orm": "./src/mikro-orm/index.ts",
 		"./mysql": "./src/mysql/index.ts",
+		"./mysql/ast": "./src/mysql/ast/index.ts",
+		"./mysql/query": "./src/mysql/query/index.ts",
+		"./mysql/schema": "./src/mysql/schema/index.ts",
+		"./postgres": "./src/postgres/index.ts",
+		"./postgres/ast": "./src/postgres/ast/index.ts",
+		"./postgres/query": "./src/postgres/query/index.ts",
+		"./postgres/schema": "./src/postgres/schema/index.ts",
+		"./promql": "./src/promql/index.ts",
+		"./promql/ast": "./src/promql/ast/index.ts",
+		"./schema": "./src/schema/index.ts",
 		"./search": "./src/search/index.ts",
+		"./sqlite": "./src/sqlite/index.ts",
+		"./sqlite/ast": "./src/sqlite/ast/index.ts",
+		"./sqlite/query": "./src/sqlite/query/index.ts",
+		"./sqlite/schema": "./src/sqlite/schema/index.ts",
 		"./package.json": "./package.json"
 	},
 	"files": [
@@ -35,19 +51,19 @@
 		"typecheck": "tsc --noEmit",
 		"build": "just build",
 		"test": "just package::test",
-		"test:sql": "vitest run tests/sql.test.ts"
+		"test:sql": "vitest run tests/sql.test.ts tests/postgres.test.ts tests/sql-entry-points.test.ts tests/schema-entry-points.test.ts src/mysql/ddl.test.ts src/mysql/schema src/postgres src/sqlite"
 	},
 	"dependencies": {
 		"@wener/utils": "workspace:^1.1.59",
 		"ts-pattern": "^5.9.2"
 	},
 	"devDependencies": {
-		"@electric-sql/pglite": "^0.5.15",
-		"@electric-sql/pglite-socket": "^0.2.18",
-		"@mikro-orm/core": "^7.2.7",
-		"@mikro-orm/decorators": "^7.2.7",
-		"@mikro-orm/postgresql": "^7.2.7",
-		"@mikro-orm/sql": "^7.2.7",
+		"@electric-sql/pglite": "^0.6.2",
+		"@electric-sql/pglite-socket": "^0.3.2",
+		"@mikro-orm/core": "^7.2.13",
+		"@mikro-orm/decorators": "^7.2.13",
+		"@mikro-orm/postgresql": "^7.2.13",
+		"@mikro-orm/sql": "^7.2.13",
 		"@sequelize/core": "7.0.0-alpha.48",
 		"ohm-js": "^17.5.0"
 	},
@@ -65,6 +81,14 @@
 				"types": "./src/doc/index.ts",
 				"default": "./lib/doc/index.js"
 			},
+			"./doc/eval": {
+				"types": "./src/doc/eval/index.ts",
+				"default": "./lib/doc/eval/index.js"
+			},
+			"./eval": {
+				"types": "./src/eval/index.ts",
+				"default": "./lib/eval/index.js"
+			},
 			"./mikro-orm": {
 				"types": "./src/mikro-orm/index.ts",
 				"default": "./lib/mikro-orm/index.js"
@@ -73,9 +97,65 @@
 				"types": "./src/mysql/index.ts",
 				"default": "./lib/mysql/index.js"
 			},
+			"./mysql/ast": {
+				"types": "./src/mysql/ast/index.ts",
+				"default": "./lib/mysql/ast/index.js"
+			},
+			"./mysql/query": {
+				"types": "./src/mysql/query/index.ts",
+				"default": "./lib/mysql/query/index.js"
+			},
+			"./mysql/schema": {
+				"types": "./src/mysql/schema/index.ts",
+				"default": "./lib/mysql/schema/index.js"
+			},
+			"./postgres": {
+				"types": "./src/postgres/index.ts",
+				"default": "./lib/postgres/index.js"
+			},
+			"./postgres/ast": {
+				"types": "./src/postgres/ast/index.ts",
+				"default": "./lib/postgres/ast/index.js"
+			},
+			"./postgres/query": {
+				"types": "./src/postgres/query/index.ts",
+				"default": "./lib/postgres/query/index.js"
+			},
+			"./postgres/schema": {
+				"types": "./src/postgres/schema/index.ts",
+				"default": "./lib/postgres/schema/index.js"
+			},
+			"./promql": {
+				"types": "./src/promql/index.ts",
+				"default": "./lib/promql/index.js"
+			},
+			"./promql/ast": {
+				"types": "./src/promql/ast/index.ts",
+				"default": "./lib/promql/ast/index.js"
+			},
+			"./schema": {
+				"types": "./src/schema/index.ts",
+				"default": "./lib/schema/index.js"
+			},
 			"./search": {
 				"types": "./src/search/index.ts",
 				"default": "./lib/search/index.js"
+			},
+			"./sqlite": {
+				"types": "./src/sqlite/index.ts",
+				"default": "./lib/sqlite/index.js"
+			},
+			"./sqlite/ast": {
+				"types": "./src/sqlite/ast/index.ts",
+				"default": "./lib/sqlite/ast/index.js"
+			},
+			"./sqlite/query": {
+				"types": "./src/sqlite/query/index.ts",
+				"default": "./lib/sqlite/query/index.js"
+			},
+			"./sqlite/schema": {
+				"types": "./src/sqlite/schema/index.ts",
+				"default": "./lib/sqlite/schema/index.js"
 			},
 			"./package.json": "./package.json"
 		}

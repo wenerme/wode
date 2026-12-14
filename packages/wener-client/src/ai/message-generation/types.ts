@@ -4,7 +4,7 @@ import type {
 	GenerateMessageResponse,
 	GenerateMessageResponseFormat,
 	GenerateMessageUsage,
-} from '../../api/generate-message';
+} from '../../api/generate-message/adapter/types';
 
 export type {
 	GenerateMessage,
@@ -12,7 +12,7 @@ export type {
 	GenerateMessageResponse,
 	GenerateMessageResponseFormat,
 	GenerateMessageUsage,
-} from '../../api/generate-message';
+} from '../../api/generate-message/adapter/types';
 
 export type MessageGenerationProtocol = 'openai' | 'openai-response' | 'anthropic' | 'gemini';
 

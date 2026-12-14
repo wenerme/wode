@@ -31,6 +31,7 @@ function setup() {
 		signal: new AbortController().signal,
 		stdout,
 		stdoutStream,
+		term: { stdoutIsTTY: false },
 		host: { getEnv, writeText, term: { stdoutIsTTY: false } },
 	} as unknown as CliExecution;
 	const cli = new Cli<CliExecution>('woctl');
@@ -64,7 +65,9 @@ describe('native pdf command', () => {
 	});
 	it('lists all original templates without reading file/password env', async () => {
 		const app = setup();
-		await app.run(['parse', '--list-templates', '--json', '--password-env', 'EXAMPLE_PDF_PASSWORD']);
+		app.context.outputDefaults = { format: 'json', compact: true };
+		await app.run(['parse', '--list-templates', '--password-env', 'EXAMPLE_PDF_PASSWORD']);
+		expect(app.stdout.mock.lastCall![0].trim().split('\n')).toHaveLength(1);
 		expect(JSON.parse(app.stdout.mock.lastCall![0]).map((item: { name: string }) => item.name)).toEqual([
 			'invoice.zh.vat',
 			'invoice.generic',
@@ -159,7 +162,7 @@ describe('native pdf command', () => {
 	});
 	it('requires an explicit PNG output on a terminal', async () => {
 		const app = setup();
-		app.context.host.term = { stdoutIsTTY: true };
+		app.context.term = { stdoutIsTTY: true };
 		await expect(app.run(['render', '/missing/example.pdf'])).rejects.toThrow('--output');
 		expect(app.getEnv).not.toHaveBeenCalled();
 	});

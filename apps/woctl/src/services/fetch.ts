@@ -104,5 +104,6 @@ function renderFetchResponse(
 			options.raw ? (response.raw ?? response) : { service, ...response, raw: undefined },
 			mode,
 			context,
+			options,
 		);
 }

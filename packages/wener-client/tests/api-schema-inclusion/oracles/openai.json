@@ -308,15 +308,15 @@
 			}
 		},
 		{
-			"name": "CompletionUsage -> GenericUsageSchema",
-			"target": "GenericUsageSchema",
+			"name": "CompletionUsage -> GenerateMessageRawUsageSchema",
+			"target": "GenerateMessageRawUsageSchema",
 			"schema": {
 				"$ref": "#/$defs/CompletionUsage"
 			}
 		},
 		{
-			"name": "ResponseUsage -> GenericUsageSchema",
-			"target": "GenericUsageSchema",
+			"name": "ResponseUsage -> GenerateMessageRawUsageSchema",
+			"target": "GenerateMessageRawUsageSchema",
 			"schema": {
 				"$ref": "#/$defs/ResponseUsage"
 			}
@@ -396,20 +396,6 @@
 			"target": "GenerateMessageWireStreamEventSchema",
 			"schema": {
 				"$ref": "#/$defs/ResponseStreamEvent"
-			}
-		},
-		{
-			"name": "CompletionUsage -> GenericUsageSchema (common)",
-			"target": "GenerateMessageWireUsageSchema",
-			"schema": {
-				"$ref": "#/$defs/CompletionUsage"
-			}
-		},
-		{
-			"name": "ResponseUsage -> GenericUsageSchema (common)",
-			"target": "GenerateMessageWireUsageSchema",
-			"schema": {
-				"$ref": "#/$defs/ResponseUsage"
 			}
 		},
 		{

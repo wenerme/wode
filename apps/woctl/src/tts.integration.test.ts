@@ -100,9 +100,11 @@ it.each(['@speech.txt', '-'])('supports file or stdin text through the explicit 
 });
 
 it('lists and filters Edge voices without opening a WebSocket', async () => {
-	const f = fixture();
-	await f.cli.executeLine('tts voices --locale zh-CN --json', f.io);
-	expect(JSON.parse(f.lines.join(''))).toMatchObject({ supported: true, voices: [{ id: 'zh-CN-XiaoxiaoNeural' }] });
+	const f = fixture([], { outputDefaults: { format: 'json', compact: true } });
+	await f.cli.executeLine('tts voices --locale zh-CN', f.io);
+	const result = JSON.parse(f.lines.join(''));
+	expect(result).toMatchObject({ supported: true, voices: [{ id: 'zh-CN-XiaoxiaoNeural' }] });
+	expect(f.lines.join('')).toBe(`${JSON.stringify(result)}\n`);
 	expect(f.sockets.factory).not.toHaveBeenCalled();
 	expect(f.writeBytes).not.toHaveBeenCalled();
 });
@@ -131,7 +133,7 @@ it('rejects unsupported sinks before input or synthesis and keeps binary stdout 
 	const stream = new WritableStream<Uint8Array>({ write(chunk) { bytes.push(chunk); } });
 	await expect(f.cli.executeLine('tts hello --output-file - --json', { ...f.io, stdoutStream: stream })).rejects.toThrow('formatted output');
 	expect(f.sockets.factory).not.toHaveBeenCalled();
-	await f.cli.executeLine('tts hello --output-file -', { ...f.io, stdoutStream: stream });
+	await f.cli.executeLine('tts hello --output-file -', { ...f.io, stdoutStream: stream, outputDefaults: { format: 'json', compact: true } });
 	expect(bytes).toEqual([audio]);
 	expect(f.lines).toEqual([]);
 	expect(stream.locked).toBe(false);

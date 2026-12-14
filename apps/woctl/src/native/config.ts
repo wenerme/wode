@@ -33,6 +33,7 @@ interface EditSnapshot {
 }
 export interface FileCliConfigStore extends CliConfigStore {
 	createContext(name: string, options?: { context?: string }): Promise<void>;
+	getSnapshotRevision(config: CliConfig): string | undefined;
 }
 export interface FileCliConfigStoreOptions {
 	cwd?: string;
@@ -139,6 +140,11 @@ export function createFileConfigStore(path: string, options: FileCliConfigStoreO
 		}
 	}
 	const store: FileCliConfigStore = {
+		getSnapshotRevision(config) {
+			const snapshot = snapshots.get(config);
+			return snapshot && revision(JSON.stringify([snapshot.base, snapshot.overlay, ...snapshot.project.layers]
+				.map((layer) => [layer.path, layer.revision])));
+		},
 		async load(options = {}) {
 			const base = await readLayer(basePath, 'base', true);
 			const selected = options.context ?? base.layer.currentContext ?? 'local';
@@ -206,7 +212,10 @@ export function createFileConfigStore(path: string, options: FileCliConfigStoreO
 						const current = await discoverProjectConfigLayers({ cwd: snapshot.project.cwd, basePath });
 						if (
 							current.length !== snapshot.project.layers.length ||
-							current.some((layer, index) => layer.path !== snapshot.project.layers[index]?.path || layer.revision !== snapshot.project.layers[index]?.revision)
+							current.some((layer, index) => {
+								const loaded = snapshot.project.layers[index];
+								return layer.path !== loaded?.path || layer.revision !== loaded?.revision;
+							})
 						)
 							throw new CliConfigError('Project configuration changed since load; reload before saving');
 					}

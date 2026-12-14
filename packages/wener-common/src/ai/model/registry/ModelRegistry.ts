@@ -1,8 +1,11 @@
-import type { IModelRegistry } from './IModelRegistry';
+import type { IModelAdminService } from './IModelAdminService';
 import {
+	type GetProviderRequest,
+	type GetRegistryModelRequest,
 	ModelCapabilities,
 	type ModelDescriptor,
 	type ModelFilter,
+	type ModelProviderInfo,
 	type ModelRegistration,
 	type ModelRegistrationHandle,
 	type ModelSelector,
@@ -19,7 +22,7 @@ function describe(model: RegisteredModel): ModelDescriptor {
 	});
 }
 
-export class ModelRegistry implements IModelRegistry {
+export class ModelRegistry implements IModelAdminService {
 	readonly #models = new Map<string, RegisteredModel>();
 
 	register(model: ModelRegistration): ModelRegistrationHandle {
@@ -48,6 +51,10 @@ export class ModelRegistry implements IModelRegistry {
 	}
 
 	list(filter: ModelFilter = {}): readonly ModelDescriptor[] {
+		return this.listModel(filter);
+	}
+
+	listModel(filter: ModelFilter = {}): readonly ModelDescriptor[] {
 		return [...this.#models.values()]
 			.filter(
 				(model) =>
@@ -56,6 +63,29 @@ export class ModelRegistry implements IModelRegistry {
 					(filter.capability === undefined || model.capabilities.includes(filter.capability)),
 			)
 			.map(describe);
+	}
+
+	getModel({ provider, id }: GetRegistryModelRequest): ModelDescriptor | undefined {
+		let match: RegisteredModel | undefined;
+		for (const model of this.#models.values()) {
+			if (model.provider !== provider || model.id !== id) continue;
+			if (match) throw new Error('Ambiguous model selection');
+			match = model;
+		}
+		return match && describe(match);
+	}
+
+	listProvider(): readonly ModelProviderInfo[] {
+		const names = new Set<string>();
+		for (const model of this.#models.values()) names.add(model.provider);
+		return [...names].map((name) => Object.freeze({ name }));
+	}
+
+	getProvider({ name }: GetProviderRequest): ModelProviderInfo | undefined {
+		for (const model of this.#models.values()) {
+			if (model.provider === name) return Object.freeze({ name });
+		}
+		return undefined;
 	}
 
 	resolve(selector: string | ModelSelector = {}): RegisteredModel | undefined {
