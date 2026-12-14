@@ -93,6 +93,24 @@ describe('OpenAI Managed Agents Beta wire', () => {
 			wire.OpenAIAgentSessionEventSchema.safeParse({ ...future, type: 'agent.session.turn.output_text.delta' }).success,
 		).toBe(false);
 	});
+	it('preserves a subagent usage snapshot, an explicit null, and omission', () => {
+		const usage = {
+			input_tokens: 9,
+			input_tokens_details: { cached_tokens: 2, future_count: 1 },
+			output_tokens: 3,
+			output_tokens_details: { reasoning_tokens: 0 },
+			total_tokens: 12,
+		};
+		const subagent = { id: 'sub', object: 'agent.session.subagent', session_id: 's', status: 'closed' };
+		const frame = { type: 'agent.session.subagent.closed', event_id: 'e', subagent };
+		for (const fields of [{ usage }, { usage: null }, {}]) {
+			const expected = { ...frame, subagent: { ...subagent, ...fields } };
+			expect(wire.OpenAIAgentSessionEventSchema.parse(expected)).toStrictEqual(expected);
+		}
+		expect(
+			wire.OpenAIAgentSessionEventSchema.safeParse({ ...frame, subagent: { ...subagent, usage: {} } }).success,
+		).toBe(false);
+	});
 	it.each([
 		{ type: 'agent.session.input.message', input: [{ role: 'assistant', content: [] }] },
 		{ type: 'agent.session.input.tool_result', call_id: 'c', turn_id: 't', success: 'yes' },

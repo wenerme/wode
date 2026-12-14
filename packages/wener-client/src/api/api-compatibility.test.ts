@@ -139,6 +139,29 @@ describe('公开 API 包入口与兼容服务载荷', () => {
 		).toEqual([{ type: 'compaction' }]);
 	});
 
+	test('Responses compact preserves nullable cache options and resolved image context options', () => {
+		const request = {
+			model: 'test-model',
+			prompt_cache_options: { mode: 'explicit', ttl: '30m', extra: true },
+			image: { context_compression: 'auto' },
+		};
+		expect(OpenAIResponsesCompactRequestSchema.parse(request)).toStrictEqual(request);
+		const reset = { ...request, prompt_cache_options: null };
+		expect(OpenAIResponsesCompactRequestSchema.parse(reset)).toStrictEqual(reset);
+		expect(
+			OpenAIResponsesCompactRequestSchema.safeParse({ ...request, prompt_cache_options: { ttl: '12h' } }).success,
+		).toBe(false);
+		const response = {
+			id: 'compact-1',
+			object: 'response.compaction',
+			created_at: 1,
+			output: [],
+			usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 },
+			image: { context_compression: 'disabled', extra: null },
+		};
+		expect(OpenAIResponsesCompactResponseSchema.parse(response)).toStrictEqual(response);
+	});
+
 	test('Responses 接受内置/自定义工具并保留缺失名称的 function 工具', () => {
 		const request = { model: 'local/reasoning', input: 'search' };
 		expect(

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { AnthropicCacheControlSchema } from './AnthropicToolsSchema';
 
-// Stable Messages wire types from @anthropic-ai/sdk 1.18.0.
+// Stable Messages wire types from @anthropic-ai/sdk 1.20.0.
 const cacheControl = AnthropicCacheControlSchema.nullish();
 const serverCallerType = z.enum(['code_execution_20250825', 'code_execution_20260120']);
 const knownCallerTypes = new Set<string>(['direct', ...serverCallerType.options]);
@@ -89,14 +89,17 @@ const toolResultItem = z.union([
 	knownToolResultItem,
 	z.looseObject({ type: z.string().refine((type) => !knownToolResultItemTypes.has(type)) }),
 ]);
-export const AnthropicToolResultContentBlockSchema = z.looseObject({
-	type: z.literal('tool_result'),
-	tool_use_id: z.string(),
-	content: z.union([z.string(), z.array(toolResultItem)]).optional(),
-	is_error: z.boolean().optional(),
-	toolset_name: z.string().nullish(),
-	cache_control: cacheControl,
-});
+export const AnthropicToolResultContentBlockSchema = z
+	.looseObject({
+		type: z.literal('tool_result'),
+		tool_use_id: z.string(),
+		content: z.union([z.string(), z.array(toolResultItem)]).optional(),
+		is_error: z.boolean().optional(),
+		status: z.enum(['running', 'completed', 'failed']).optional().describe('State of the tool call after this result'),
+		toolset_name: z.string().nullish(),
+		cache_control: cacheControl,
+	})
+	.refine((block) => block.status === undefined || block.is_error === undefined, 'status and is_error are exclusive');
 
 function resultBlock<T extends string, C extends z.ZodType>(type: T, content: C) {
 	return z.looseObject({ type: z.literal(type), tool_use_id: z.string(), content });

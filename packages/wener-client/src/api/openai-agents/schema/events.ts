@@ -118,6 +118,7 @@ export const OpenAIAgentSessionKnownEventSchema = z.discriminatedUnion('type', [
 			id: z.string(),
 			session_id: z.string(),
 			status: z.enum(['active', 'closed']),
+			usage: OpenAIAgentUsageSchema.nullish().describe('Token usage across this subagent’s own turns'),
 		}),
 	}),
 	event.extend({

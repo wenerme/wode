@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-// Stable Messages tool declarations from @anthropic-ai/sdk 1.18.0.
+// Stable Messages tool declarations from @anthropic-ai/sdk 1.20.0.
 const Integer = z.number().multipleOf(1);
 
 export const AnthropicCacheControlSchema = z.looseObject({
@@ -81,12 +81,20 @@ export const AnthropicClientToolsetSchema = z.looseObject({
 	configs: z.looseObject({}).nullish(),
 });
 
+export const AnthropicWaitToolSchema = z.looseObject({
+	type: z.literal('wait_20261101'),
+	name: z.literal('wait'),
+	cache_control: AnthropicCacheControlSchema.nullish(),
+	max_wait_seconds: z.number().optional().describe('Maximum wait in seconds'),
+});
+
 export const AnthropicClientToolSchema = z.union([
 	AnthropicCustomToolSchema,
 	AnthropicBashToolSchema,
 	AnthropicTextEditorToolSchema,
 	AnthropicMemoryToolSchema,
 	AnthropicClientToolsetSchema,
+	AnthropicWaitToolSchema,
 ]);
 
 const WebToolOptions = {
@@ -228,6 +236,7 @@ export type AnthropicBashTool = z.infer<typeof AnthropicBashToolSchema>;
 export type AnthropicTextEditorTool = z.infer<typeof AnthropicTextEditorToolSchema>;
 export type AnthropicMemoryTool = z.infer<typeof AnthropicMemoryToolSchema>;
 export type AnthropicClientToolset = z.infer<typeof AnthropicClientToolsetSchema>;
+export type AnthropicWaitTool = z.infer<typeof AnthropicWaitToolSchema>;
 export type AnthropicClientTool = z.infer<typeof AnthropicClientToolSchema>;
 export type AnthropicWebSearchTool = z.infer<typeof AnthropicWebSearchToolSchema>;
 export type AnthropicWebFetchTool = z.infer<typeof AnthropicWebFetchToolSchema>;
