@@ -35,6 +35,7 @@
 		"./torrent": "./src/torrent/index.ts",
 		"./server": "./src/server/index.ts",
 		"./service": "./src/service/index.ts",
+		"./service/catalog": "./src/service/catalog/index.ts",
 		"./service/cli": "./src/service/cli/index.ts",
 		"./service/cli/client": "./src/service/cli/client.ts",
 		"./service/runtime": "./src/service/runtime/index.ts",
@@ -193,6 +194,10 @@
 			"./service": {
 				"types": "./src/service/index.ts",
 				"default": "./lib/service/index.js"
+			},
+			"./service/catalog": {
+				"types": "./src/service/catalog/index.ts",
+				"default": "./lib/service/catalog/index.js"
 			},
 			"./service/cli": {
 				"types": "./src/service/cli/index.ts",

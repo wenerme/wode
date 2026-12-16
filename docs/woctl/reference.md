@@ -57,6 +57,7 @@ Version: 0.2.0. Catalog schema: 1.
   - ` type ` — Show service type metadata and options schema
     - ` list ` — List registered service types
     - ` info ` — Show registered service type information
+  - ` get ` — Show a service catalog entry without connection settings
   - ` list ` — List configured services with their resolved provider, capabilities, default and ambiguity status
   - ` add ` — Add a service to the current context
   - ` remove ` — Remove a service defined in the current context
@@ -1322,6 +1323,16 @@ Usage:
 
 ```text
 woctl service type info <type>
+```
+
+### ` service get `
+
+Show a service catalog entry without connection settings
+
+Usage:
+
+```text
+woctl service get <name>
 ```
 
 ### ` service list `

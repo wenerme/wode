@@ -19,7 +19,6 @@ import {
 import { redact } from '@wener/common/redact';
 import {
 	ApolloCliDefinition,
-	buildServiceCatalogView,
 	createOpenObserveServiceToolClient,
 	createServiceRuntime,
 	OpenObserveCliDefinition,
@@ -28,6 +27,13 @@ import {
 	type ServiceRuntimeClient,
 	type SqlAdapterFactory,
 } from '@wener/common/service';
+import {
+	type CatalogPage,
+	type ConfiguredServiceCatalog,
+	createConfiguredServiceCatalog,
+	createMemoryServiceCatalog,
+	type IServiceCatalog,
+} from '@wener/common/service/catalog';
 import {
 	assertServiceCliExposedConfig,
 	createServiceCliCommand,
@@ -222,6 +228,7 @@ export interface CliExecution extends CliContext {
 	configError?: CliConfigError;
 	log(level: LogLevel, message: string): void;
 	getConfigContext(options?: CliOptions): ResolvedCliContext;
+	getServiceCatalog(options?: CliOptions, adHoc?: CliAdHocService): ConfiguredServiceCatalog;
 	resolveServiceProvider?(name: string): string | undefined;
 	getServiceOptionsSchema?(name: string): Record<string, unknown> | undefined;
 	getServiceCapabilities?(provider: string): readonly string[];
@@ -318,12 +325,14 @@ export function createWoctlServiceCommand<S>(
 				}
 				const adHoc = adHocConnection(options, context);
 				if (adHoc) {
+					const service = await context.getServiceCatalog(options, adHoc).catalog.getService({ key: adHoc.name }, { signal: context.signal });
+					if (!service) throw new CliUsageError('Unknown service');
 					await writeCommandOutputToFile(
 						[
 							{
-								name: adHoc.name,
-								provider: adHoc.config.provider,
-								readOnly: adHoc.config.readOnly,
+								name: service.key,
+								provider: service.type,
+								readOnly: service.readonly,
 								default: true,
 								adHoc: true,
 							},
@@ -496,6 +505,17 @@ function setNestedOption(target: Record<string, unknown>, parts: readonly string
 	current[leaf] = value;
 }
 
+async function collectCatalogItems<T>(read: (cursor?: string) => Promise<CatalogPage<T>>): Promise<T[]> {
+	const items: T[] = [];
+	let cursor: string | undefined;
+	do {
+		const page = await read(cursor);
+		items.push(...page.items);
+		cursor = page.nextCursor;
+	} while (cursor !== undefined);
+	return items;
+}
+
 export function createCli(host: CliHost) {
 	const providers = new ServiceProviderRegistry([...createBuiltinProviders(host.info), ...(host.providers ?? [])]);
 	const resolveServiceProvider = (name: string) => providers.resolveName(name) ?? (host.runtime ? name : undefined);
@@ -503,6 +523,29 @@ export function createCli(host: CliHost) {
 		const canonical = providers.resolveName(name);
 		return canonical ? (providers.get(canonical).capabilities ?? []) : [];
 	};
+	let typeCatalog: IServiceCatalog | undefined;
+	function registeredTypes(): IServiceCatalog {
+		if (typeCatalog) return typeCatalog;
+		const store = createMemoryServiceCatalog();
+		for (const provider of providers.listProviders()) {
+			const entry = { type: provider.name, title: provider.title, description: provider.description };
+			try {
+				// Use published documents only. Legacy converters run for an explicitly selected type, not on inventory.
+				store.registerServiceSchema({ ...entry, publicConfigSchema: provider.optionsSchema?.jsonSchema });
+			} catch {
+				// An unexportable optional schema must not drop its type or hide other registrations.
+				store.registerServiceSchema(entry);
+			}
+		}
+		return (typeCatalog = store.catalog);
+	}
+	function createDiscovery(resolved: ResolvedCliContext): ConfiguredServiceCatalog {
+		return createConfiguredServiceCatalog(resolved, {
+			resolveProviderName: resolveServiceProvider,
+			getProviderCapabilities: getServiceCapabilities,
+			types: { listServiceSchema: (input, options) => registeredTypes().listServiceSchema(input, options) },
+		});
+	}
 	const globalOptions: readonly CliOption[] = [
 		{
 			name: 'context',
@@ -542,9 +585,12 @@ export function createCli(host: CliHost) {
 		const preflight = binding.register((definition) => definition.preflight);
 		if (preflight) preflights.set(metadata.provider.name, preflight);
 	}
-	function serviceTypeInfo(type: string, options: CliOptions, context: CliExecution): void {
-		const provider = providers.get(type);
-		const metadata = describeServiceProvider(provider);
+	async function serviceTypeInfo(type: string, options: CliOptions, context: CliExecution): Promise<void> {
+		const canonical = providers.resolveName(type);
+		if (canonical === undefined) throw new Error('Unknown service provider');
+		const { items: [schema] } = await registeredTypes().listServiceSchema({ type: canonical }, { signal: context.signal });
+		if (!schema) throw new Error('Unknown service provider');
+		const metadata = describeServiceProvider(providers.get(schema.type));
 		if (options.typescript === true) {
 			context.stdout(formatServiceProviderTypeScript(metadata));
 			return;
@@ -675,18 +721,17 @@ export function createCli(host: CliHost) {
 			{
 				name: 'providers',
 				description: 'List service provider plugins',
-				run: ({ options }, context) => {
-					output(
-						providers.list().map((name) => ({ name })),
-						options,
-						context,
-					);
+				offline: true,
+				async run({ options }, context) {
+					const types = await collectCatalogItems((cursor) => registeredTypes().listServiceSchema({ cursor }, { signal: context.signal }));
+					output(types.map(({ type: name }) => ({ name })), options, context);
 				},
 			},
 			{
 				name: 'type',
 				arguments: '[type]',
 				description: 'Show service type metadata and options schema',
+				offline: true,
 				options: [
 					{ name: 'typescript', type: 'boolean', description: 'Render the options schema as a TypeScript interface' },
 				],
@@ -694,15 +739,19 @@ export function createCli(host: CliHost) {
 					{
 						name: 'list',
 						description: 'List registered service types',
-						run({ options }, context) {
-							const providersList = providers.listProviders();
-							const value = providersList.map((provider) => ({
-								name: provider.name,
-								aliases: provider.aliases ?? [],
-								capabilities: provider.capabilities ?? [],
-								options: provider.optionsSchema?.jsonSchema ? 'yes' : 'no',
-								methods: provider.contract ? Object.keys(provider.contract.methods).length : 0,
-							}));
+						offline: true,
+						async run({ options }, context) {
+							const types = await collectCatalogItems((cursor) => registeredTypes().listServiceSchema({ cursor }, { signal: context.signal }));
+							const value = types.map(({ type, publicConfigSchema }) => {
+								const provider = providers.get(type);
+								return {
+									name: type,
+									aliases: provider.aliases ?? [],
+									capabilities: provider.capabilities ?? [],
+									options: publicConfigSchema !== undefined ? 'yes' : 'no',
+									methods: provider.contract ? Object.keys(provider.contract.methods).length : 0,
+								};
+							});
 							const format =
 								options.json === true ? 'json' : typeof options.output === 'string' ? options.output : 'table';
 							const table = ['table', 'wide', 'describe'].includes(format)
@@ -732,14 +781,26 @@ export function createCli(host: CliHost) {
 						name: 'info',
 						arguments: '<type>',
 						description: 'Show registered service type information',
+						offline: true,
 						run({ args, options }, context) {
-							serviceTypeInfo(args[0], options, context);
+							return serviceTypeInfo(args[0], options, context);
 						},
 					},
 				],
 				async run({ args, options }, context) {
 					if (!args[0]) throw new CliUsageError('Service type name is required');
-					serviceTypeInfo(args[0], options, context);
+					await serviceTypeInfo(args[0], options, context);
+				},
+			},
+			{
+				name: 'get',
+				arguments: '<name>',
+				description: 'Show a service catalog entry without connection settings',
+				async run({ args, options }, context) {
+					const { catalog } = context.getServiceCatalog(options);
+					const entry = await catalog.getService({ key: args[0] }, { signal: context.signal });
+					if (!entry) throw new CliUsageError('Unknown service');
+					output(entry, options, context);
 				},
 			},
 			{
@@ -747,14 +808,12 @@ export function createCli(host: CliHost) {
 				description:
 					'List configured services with their resolved provider, capabilities, default and ambiguity status',
 				async run({ options }, context) {
-					await context.withServices(options, async (_runtime, resolved) => {
-						const view = buildServiceCatalogView(resolved, {
-							defaults: resolved.defaults,
-							resolveProviderName: (name) => resolveServiceProvider(name),
-							getProviderCapabilities: (name) => getServiceCapabilities(name),
-						});
-						output(
-							view.map((entry) => ({
+					const { catalog, getEntry } = context.getServiceCatalog(options);
+					const items = await collectCatalogItems((cursor) => catalog.listService({ cursor }, { signal: context.signal }));
+					output(
+						items.map((item) => {
+							const entry = getEntry(item.id)!;
+							return {
 								name: entry.name,
 								provider: entry.configuredProvider,
 								...(entry.canonicalProvider && entry.canonicalProvider !== entry.configuredProvider
@@ -766,12 +825,12 @@ export function createCli(host: CliHost) {
 								readOnly: entry.readOnly,
 								default: entry.isDefault,
 								ambiguous: entry.ambiguous,
-								title: resolved.configuredServices?.[entry.name]?.title ?? resolved.services[entry.name]?.title,
-							})),
-							options,
-							context,
-						);
-					});
+								title: item.title,
+							};
+						}),
+						options,
+						context,
+					);
 				},
 			},
 			{
@@ -1072,6 +1131,11 @@ export function createCli(host: CliHost) {
 				throw new CliUsageError('Cannot change context within one command snapshot');
 			return resolved;
 		}
+		let discovery: ConfiguredServiceCatalog | undefined;
+		function getServiceCatalog(options?: CliOptions, adHoc?: CliAdHocService): ConfiguredServiceCatalog {
+			const original = getConfigContext(options);
+			return adHoc ? createDiscovery(withAdHocService(original, adHoc)) : (discovery ??= createDiscovery(original));
+		}
 		const snapshotStore: CliConfigStore = {
 			async load(options) {
 				getConfigContext(options);
@@ -1103,6 +1167,7 @@ export function createCli(host: CliHost) {
 			selectedContext,
 			log,
 			getConfigContext,
+			getServiceCatalog,
 			getServiceOptionsSchema(name: string) {
 				const provider = providers.get(resolveServiceProvider(name) ?? name);
 				return getServiceOptionsJsonSchema(provider.optionsSchema);
@@ -1113,6 +1178,9 @@ export function createCli(host: CliHost) {
 
 	return {
 		catalog,
+		async serviceCatalog({ context, signal }: { context?: string; signal?: AbortSignal } = {}): Promise<IServiceCatalog> {
+			return (await prepare({ context }, signal)).getServiceCatalog().catalog;
+		},
 		async describe(options: WocliDescribeOptions = {}) {
 			return (await prepare(options)).tree.describe();
 		},
@@ -1140,6 +1208,7 @@ export function createCli(host: CliHost) {
 				configError: snapshot.error,
 				log: snapshot.log,
 				getConfigContext: snapshot.getConfigContext,
+				getServiceCatalog: snapshot.getServiceCatalog,
 				getServiceOptionsSchema: snapshot.getServiceOptionsSchema,
 				resolveServiceProvider,
 				getServiceCapabilities,

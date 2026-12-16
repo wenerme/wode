@@ -138,6 +138,14 @@ Catalog generation does not load configuration, resolve credentials or environme
 
 The `jsonschema` format describes the versioned catalog document. It is not the native YAML configuration schema. TypeScript includes registered options and contracts or static tools. Providers with only runtime discovery contribute no invented method declarations.
 
+## Discover configured services
+
+`@wener/common/service/catalog` exports the read-only `IServiceCatalog` and a browser-safe memory implementation. `getService` and `listService` return public instance descriptions; `listServiceSchema` lists registered types even when no instances exist. Type discovery includes the provider's published JSON Schema when available. Legacy schema converters only run for an explicitly requested `svc type info`. Cursors are scoped to their collection and filters. Instance cursors are local to one configuration snapshot; type cursors can continue across contexts of the same CLI instance because the registered type catalog is shared. The memory implementation returns up to 50 entries by default and invalidates cursors after registration changes.
+
+`await cli.serviceCatalog({ context })` projects the selected config into a memory catalog, the same path `woctl svc list` and `woctl svc get <name>` use. The local instance ID is the config key within that catalog, not the upstream routing `id`. CLI diagnostics such as disabled/default/ambiguous stay in the `svc list` presentation. `svc add` edits the config; the next snapshot reads the change. An ad hoc connection uses the same projection over a command-only overlay and is not persisted.
+
+Hosts building their own catalog can seed it or use `registerService` and `registerServiceSchema` on the memory store. Give readers only its `catalog` interface, and apply visibility policy before adding metadata. Registration only affects discovery: configuration validation, connection settings, credentials, tool schemas, and execution permissions remain in the config/provider/runtime layers. `woctl catalog` is still the separate, static command and provider reference export.
+
 ## Link a private Node host
 
 `woctl/node` is a workspace TypeScript source entry for applications using tsx, Bun or a bundler. It follows the existing workspace web/shell entry pattern; the npm package remains a CLI distribution. Link the source application from the private consumer, using the repository path on your machine:
