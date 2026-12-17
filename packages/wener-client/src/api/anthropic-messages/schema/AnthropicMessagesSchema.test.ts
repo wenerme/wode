@@ -14,6 +14,8 @@ import {
 	AnthropicWaitToolSchema,
 } from '../../anthropic';
 import {
+	AnthropicContainerUploadContentBlockSchema,
+	AnthropicContainerUploadParamSchema,
 	AnthropicImageContentBlockSchema,
 	AnthropicMessagesCountTokensRequestSchema,
 	AnthropicMessagesCountTokensResponseSchema,
@@ -23,6 +25,18 @@ import {
 } from './AnthropicMessagesSchema';
 
 describe('Anthropic Messages schemas', () => {
+	test('preserves the file reference in container upload blocks and SSE', () => {
+		const block = { type: 'container_upload', file_id: 'file-1', extension: { keep: null } };
+		const input = { ...block, cache_control: null };
+		const request = { model: 'claude', max_tokens: 8, messages: [{ role: 'user', content: [input] }] };
+		expect(AnthropicMessagesRequestSchema.parse(request)).toStrictEqual(request);
+		expect(AnthropicContainerUploadParamSchema.parse(input)).toStrictEqual(input);
+		expect(AnthropicContainerUploadContentBlockSchema.parse(block)).toStrictEqual(block);
+		const frame = { type: 'content_block_start', index: 1, content_block: block };
+		expect(AnthropicMessagesStreamEventSchema.parse(frame)).toStrictEqual(frame);
+		expect(AnthropicContainerUploadContentBlockSchema.safeParse({ type: 'container_upload' }).success).toBe(false);
+	});
+
 	test('数值保留整数语义但不承担 provider 下界校验', () => {
 		const request = { model: 'm', messages: [], max_tokens: -1 };
 		expect(AnthropicMessagesRequestSchema.parse(request)).toStrictEqual(request);

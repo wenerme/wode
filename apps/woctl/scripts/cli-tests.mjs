@@ -7,6 +7,11 @@ const cwd = fileURLToPath(new URL('../../../', import.meta.url));
 // Core CLI and offline host fixtures only. Do not pass a Vitest directory filter or any caller-supplied flags.
 const pattern =
 	/^(?:packages\/common\/src\/(?:tui|word)\/.+|packages\/wener-common\/src\/(?:cli|service\/cli)\/.+|apps\/woctl\/src\/(?:basic-diagnostics|built-cli|catalog(?:\.integration)?|command-visibility|capability-defaults|web-bundle|terminal-render|word-render|service-(?:binary-io|table-output|dry-run|catalog-view)|(?:search|fetch|tts)\.integration|commands\/(?:ai|mcp|render|service-extra)|native\/(?:terminal-image|pdf\/pdf|xlsx\/xlsx(?:\.help)?)))\.test\.ts$/u;
+const catalogFixtures = new Set([
+	'apps/woctl/src/builtin/telegram-bot-adhoc.test.ts',
+	'packages/wener-common/src/service/catalog/catalog.test.ts',
+	'packages/wener-common/src/service/runtime/serviceCatalogView.test.ts',
+]);
 const files = [
 	...new Set(
 		execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
@@ -15,7 +20,7 @@ const files = [
 			maxBuffer: 64 * 1024 * 1024,
 		})
 			.split('\0')
-			.filter((file) => pattern.test(file) && !file.includes('ignored') && existsSync(resolve(cwd, file))),
+			.filter((file) => (pattern.test(file) || catalogFixtures.has(file)) && !file.includes('ignored') && existsSync(resolve(cwd, file))),
 	),
 ].sort();
 const args = process.argv.slice(2);

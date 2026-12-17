@@ -65,6 +65,7 @@ export const OpenAIAgentSessionKnownEventSchema = z.discriminatedUnion('type', [
 		type: z.enum([
 			'agent.session.created',
 			'agent.session.budget_reached',
+			'agent.session.expired',
 			'agent.session.failed',
 			'agent.session.idle',
 			'agent.session.in_progress',

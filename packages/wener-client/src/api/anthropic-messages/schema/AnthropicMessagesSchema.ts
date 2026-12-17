@@ -38,6 +38,15 @@ export const AnthropicRedactedThinkingContentBlockSchema = z.looseObject({
 	data: z.string(),
 });
 
+export const AnthropicContainerUploadContentBlockSchema = z.looseObject({
+	type: z.literal('container_upload'),
+	file_id: z.string().describe('File identifier for the container'),
+});
+
+export const AnthropicContainerUploadParamSchema = AnthropicContainerUploadContentBlockSchema.extend({
+	cache_control: AnthropicCacheControlSchema.nullish(),
+});
+
 // Exact branches run first; this fallback preserves unknown and incomplete known content blocks.
 const AnthropicUnknownContentBlockSchema = z.looseObject({ type: z.string() });
 
@@ -50,6 +59,7 @@ export const AnthropicInputContentBlockSchema = z.union([
 	AnthropicServerToolResultParamSchema,
 	AnthropicThinkingContentBlockSchema,
 	AnthropicRedactedThinkingContentBlockSchema,
+	AnthropicContainerUploadParamSchema,
 	AnthropicUnknownContentBlockSchema,
 ]);
 
@@ -60,6 +70,7 @@ export const AnthropicOutputContentBlockSchema = z.union([
 	AnthropicServerToolResultContentBlockSchema,
 	AnthropicThinkingContentBlockSchema,
 	AnthropicRedactedThinkingContentBlockSchema,
+	AnthropicContainerUploadContentBlockSchema,
 	AnthropicUnknownContentBlockSchema,
 ]);
 

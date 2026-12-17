@@ -65,6 +65,7 @@ try {
 	await writeFile(
 		smokeModule,
 		`import { loadEnvConf, parseDotEnv } from '@wener/common/server/utils';
+import { createMemoryServiceCatalog } from '@wener/common/service/catalog';
 import { z } from 'zod';
 
 const parsed = parseDotEnv('APP_PORT=8022\\n');
@@ -75,10 +76,14 @@ const config = loadEnvConf(z.object({ port: z.coerce.number().int() }), {
   name: 'app',
 });
 if (config.port !== 8022) throw new Error('loadEnvConf runtime export failed');
+
+const { catalog, registerService } = createMemoryServiceCatalog();
+registerService({ id: 'builtin', key: 'example', type: 'demo', readonly: true });
+if ((await catalog.getService({ key: 'example' }))?.id !== 'builtin') throw new Error('Service catalog runtime export failed');
 `,
 	);
 	await import(`${pathToFileURL(smokeModule).href}?run=${Date.now()}`);
-	console.log('built publish subpath smoke: @wener/common/server/utils loaded from lib');
+	console.log('built publish subpath smoke: @wener/common/server/utils and @wener/common/service/catalog loaded from lib');
 } finally {
 	await rm(temporaryRoot, { force: true, recursive: true });
 }

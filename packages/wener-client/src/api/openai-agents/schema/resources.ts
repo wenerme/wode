@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-// Wire resources from openai@7.71.0, src/resources/beta/agents.
+// Wire resources from openai@7.74.0, src/resources/beta/agents.
 export const OpenAIAgentsBetaHeaders = Object.freeze({ 'OpenAI-Beta': 'agents=v1' } as const);
 // Validate the map without copying keys through a plain object's prototype setter.
 const metadata = z
@@ -83,6 +83,11 @@ export const OpenAIAgentUsageSchema = z.looseObject({
 const cache = z.looseObject({ ttl: z.enum(['30m', '12h']) });
 const spend = z.looseObject({ limit: z.number().nullable() });
 const review = z.enum(['none', 'auto_review']);
+export const OpenAIAgentSessionExpirationSchema = z.looseObject({
+	anchor: z.string().describe('Session timestamp used to measure inactivity, such as last_active_at'),
+	minutes: z.number().describe('Minutes of inactivity before expiration'),
+});
+const expiresAfter = OpenAIAgentSessionExpirationSchema.nullish().describe('Inactivity timeout, or null to disable it');
 const environment = z.discriminatedUnion('type', [
 	z.looseObject({ type: z.literal('none') }),
 	z.looseObject({ type: z.literal('self_hosted'), workspace_directory: z.string() }),
@@ -102,6 +107,7 @@ export const OpenAIAgentSessionSchema = z.looseObject({
 	spend_control: spend.extend({ consumed: z.number().nullable() }),
 	usage: OpenAIAgentUsageSchema.nullable(),
 	vault_ids: z.string().array(),
+	expires_after: expiresAfter,
 	prompt_cache_options: cache.nullish(),
 	review: review.optional(),
 });
@@ -116,6 +122,7 @@ export const OpenAIAgentSessionUpdateRequestSchema = z.looseObject({
 		.extend({ reasoning: reasoning.pick({ effort: true }).partial().optional() })
 		.optional(),
 	metadata: metadata.nullish(),
+	expires_after: expiresAfter,
 	prompt_cache_options: cache.partial().nullish(),
 	review: review.optional(),
 	spend_control: spend.nullish(),
@@ -149,6 +156,7 @@ export type OpenAIAgentListRequest = z.infer<typeof OpenAIAgentListRequestSchema
 export type OpenAIAgentList = z.infer<typeof OpenAIAgentListSchema>;
 export type OpenAIAgentDeleted = z.infer<typeof OpenAIAgentDeletedSchema>;
 export type OpenAIAgentUsage = z.infer<typeof OpenAIAgentUsageSchema>;
+export type OpenAIAgentSessionExpiration = z.infer<typeof OpenAIAgentSessionExpirationSchema>;
 export type OpenAIAgentSession = z.infer<typeof OpenAIAgentSessionSchema>;
 export type OpenAIAgentSessionInputMessage = z.infer<typeof OpenAIAgentSessionInputMessageSchema>;
 export type OpenAIAgentSessionUpdateRequest = z.infer<typeof OpenAIAgentSessionUpdateRequestSchema>;

@@ -144,6 +144,8 @@ describe('公开 API 包入口与兼容服务载荷', () => {
 			model: 'test-model',
 			prompt_cache_options: { mode: 'explicit', ttl: '30m', extra: true },
 			image: { context_compression: 'auto' },
+			reasoning: { experimental: { persistent: { deadline: '24h' } } },
+			tools: [{ type: 'clock' }, { type: 'provider_future_tool', extra: { keep: null } }],
 		};
 		expect(OpenAIResponsesCompactRequestSchema.parse(request)).toStrictEqual(request);
 		const reset = { ...request, prompt_cache_options: null };

@@ -1,7 +1,25 @@
 import { describe, expect, test } from 'vitest';
-import { GeminiGenerateContentRequestSchema, GeminiGenerateContentResponseSchema } from './GeminiGenerateContentSchema';
+import {
+	GeminiGenerateContentRequestSchema,
+	GeminiGenerateContentResponseSchema,
+	GeminiPartSchema,
+} from './GeminiGenerateContentSchema';
 
 describe('Gemini GenerateContent schemas', () => {
+	test('preserves media metadata as native optional part fields', () => {
+		const parts = [
+			{ fileData: { fileUri: 'files/audio-1' }, audioMetadata: { startOffset: '0.5s', providerField: null } },
+			{ fileData: { fileUri: 'files/doc-1' }, documentMetadata: { startPage: 1, endPage: 2, contentLayers: [] } },
+			{ fileData: { fileUri: 'files/image-1' }, imageMetadata: {} },
+			{ fileData: { fileUri: 'files/sheet-1' }, spreadsheetMetadata: { sheetIndex: 1, visibleCells: 'A1:B3' } },
+		];
+		const request = { contents: [{ role: 'user', parts }] };
+		expect(GeminiGenerateContentRequestSchema.parse(request)).toStrictEqual(request);
+		expect(GeminiPartSchema.parse({ text: 'unchanged' })).toStrictEqual({ text: 'unchanged' });
+		expect(GeminiPartSchema.safeParse({ audioMetadata: { endOffset: 2 } }).success).toBe(false);
+		expect(GeminiPartSchema.safeParse({ spreadsheetMetadata: { sheetIndex: 0.5 } }).success).toBe(false);
+	});
+
 	test('解析多模态、function tool和generation config请求', () => {
 		const request = GeminiGenerateContentRequestSchema.parse({
 			contents: [
