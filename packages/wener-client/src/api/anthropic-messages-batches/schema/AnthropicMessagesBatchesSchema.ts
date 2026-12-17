@@ -46,6 +46,7 @@ export const AnthropicMessagesBatchesCancelResponseSchema = AnthropicMessageBatc
 export const AnthropicMessagesBatchesDeleteRequestSchema = z.looseObject(batchId);
 export const AnthropicMessagesBatchesDeleteResponseSchema = z.looseObject({
 	id: wireString,
+	message_batch_id: z.string().optional().describe('Deleted message batch identifier'),
 	type: z.literal('message_batch_deleted'),
 });
 

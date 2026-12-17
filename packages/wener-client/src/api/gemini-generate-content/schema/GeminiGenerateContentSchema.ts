@@ -25,6 +25,7 @@ export const GeminiFunctionResponseSchema = z.looseObject({
 
 export const GeminiPartSchema = z.looseObject({
 	mediaResolution: z.looseObject({ level: z.string().optional() }).optional(),
+	mediaProcessing: z.string().optional().describe('Video processing mode'),
 	text: z.string().optional().describe('Text content'),
 	inlineData: GeminiBlobSchema.optional().describe('Inline media data'),
 	fileData: GeminiFileDataSchema.optional().describe('File reference'),
@@ -60,8 +61,13 @@ export const GeminiPartSchema = z.looseObject({
 			startOffset: z.string().optional(),
 			endOffset: z.string().optional(),
 			fps: z.number().optional(),
+			contentLayers: z.array(z.string()).optional().describe('Video layers to extract'),
 		})
 		.optional(),
+	speechMetadata: z
+		.looseObject({ speaker: z.string().optional(), style: z.string().optional() })
+		.optional()
+		.describe('Speaker and style for speech synthesis'),
 	partMetadata: z.record(z.string(), z.unknown()).optional(),
 	toolCall: z
 		.looseObject({ id: z.string().optional(), name: z.string().optional(), args: z.unknown().optional() })
@@ -101,6 +107,26 @@ export const GeminiSafetySettingSchema = z.looseObject({
 	method: z.string().optional(),
 });
 
+const GeminiDeveloperResponseFormatSchema = z.looseObject({
+	text: z.looseObject({ mimeType: z.string().optional(), schema: z.unknown().optional() }).optional(),
+	audio: z
+		.looseObject({
+			mimeType: z.string().optional(),
+			sampleRate: z.number().multipleOf(1).optional(),
+			bitRate: z.number().multipleOf(1).optional(),
+			delivery: z.string().optional(),
+		})
+		.optional(),
+	image: z
+		.looseObject({
+			mimeType: z.string().optional(),
+			aspectRatio: z.string().optional(),
+			imageSize: z.string().optional(),
+			delivery: z.string().optional(),
+		})
+		.optional(),
+});
+
 export const GeminiGenerationConfigSchema = z.looseObject({
 	candidateCount: z.number().multipleOf(1).optional().describe('Candidate count'),
 	stopSequences: z.array(z.string()).optional().describe('Stop sequences'),
@@ -112,6 +138,10 @@ export const GeminiGenerationConfigSchema = z.looseObject({
 	responseMimeType: z.string().optional().describe('Output MIME type'),
 	responseSchema: z.unknown().optional().describe('Output schema'),
 	responseJsonSchema: z.unknown().optional().describe('Output JSON Schema'),
+	responseFormat: z
+		.union([GeminiDeveloperResponseFormatSchema, z.array(z.unknown())])
+		.optional()
+		.describe('Output format by modality: Developer API object or Vertex AI array'),
 	presencePenalty: z.number().optional().describe('Presence penalty'),
 	frequencyPenalty: z.number().optional().describe('Frequency penalty'),
 	responseLogprobs: z.boolean().optional(),
@@ -120,9 +150,20 @@ export const GeminiGenerationConfigSchema = z.looseObject({
 	routingConfig: z.looseObject({}).optional(),
 	modelSelectionConfig: z.looseObject({}).optional(),
 	thinkingConfig: z
-		.looseObject({ includeThoughts: z.boolean().optional(), thinkingBudget: z.number().multipleOf(1).optional() })
+		.looseObject({
+			includeThoughts: z.boolean().optional(),
+			thinkingBudget: z.number().multipleOf(1).optional(),
+			thinkingLevel: z.string().optional().describe('Reasoning level'),
+		})
 		.optional(),
-	imageConfig: z.looseObject({ aspectRatio: z.string().optional() }).optional(),
+	imageConfig: z
+		.looseObject({
+			aspectRatio: z.string().optional(),
+			imageSize: z.string().optional().describe('Generated image size'),
+			background: z.string().optional().describe('Background transparency mode'),
+			task: z.string().optional().describe('Image generation task'),
+		})
+		.optional(),
 	mediaResolution: z.string().optional(),
 	speechConfig: z.unknown().optional(),
 	audioTimestamp: z.boolean().optional(),
@@ -202,6 +243,7 @@ export const GeminiUsageMetadataSchema = z.looseObject({
 	cacheTokensDetails: z.array(GeminiModalityTokenCountSchema).optional(),
 	toolUsePromptTokensDetails: z.array(GeminiModalityTokenCountSchema).optional(),
 	trafficType: z.string().optional(),
+	serviceTier: z.string().optional().describe('Service tier used for the request'),
 });
 
 export const GeminiGenerateContentResponseSchema = z.looseObject({

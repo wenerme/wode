@@ -64,6 +64,18 @@ export const ApiEndpointDefs: readonly ApiEndpointDef[] = Object.freeze([
 		'GET',
 		'POST',
 	]),
+	endpoint(
+		ApiType.OpenAIAgents,
+		'/{version}/agents/sessions/{session_id}/outcomes/{outcome_id}/evaluations',
+		'agents/sessions/outcomes/evaluations',
+		['GET'],
+	),
+	endpoint(
+		ApiType.OpenAIAgents,
+		'/{version}/agents/sessions/{session_id}/outcomes/{outcome_id}/evaluations/{evaluation_id}',
+		'agents/sessions/outcomes/evaluations/detail',
+		['GET'],
+	),
 	endpoint(ApiType.OpenAIAgents, '/{version}/agents/{agent_id}', 'agents/detail', ['GET', 'POST', 'DELETE']),
 	endpoint(ApiType.OpenAIChatCompletions, '/{version}/chat/completions', 'chat/completions', [ApiHttpMethod.POST]),
 	endpoint(ApiType.OpenAICompletions, '/{version}/completions', 'completions', [ApiHttpMethod.POST]),

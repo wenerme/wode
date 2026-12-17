@@ -34,10 +34,7 @@ export const GeminiLiveGenerationConfigSchema = GeminiGenerationConfigSchema.pic
 				.optional(),
 		})
 		.optional(),
-	thinkingConfig: GeminiGenerationConfigSchema.shape.thinkingConfig
-		.unwrap()
-		.extend({ thinkingLevel: z.string().optional().describe('Reasoning level') })
-		.optional(),
+	thinkingConfig: GeminiGenerationConfigSchema.shape.thinkingConfig,
 	translationConfig: z
 		.looseObject({
 			targetLanguageCode: z.string().describe('Target language for translation'),

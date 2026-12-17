@@ -1,15 +1,15 @@
 import { z } from 'zod';
 
-// Responses HTTP media wire types from openai@7.74.0, not the WebSocket buffer protocol.
+// Responses HTTP media wire types from openai@7.77.0, not the WebSocket buffer protocol.
 const audioFormat = z.discriminatedUnion('type', [
 	z.looseObject({ type: z.enum(['audio/wav', 'audio/mpeg', 'audio/mp4', 'audio/webm', 'audio/ogg']) }),
 	z.looseObject({ type: z.literal('audio/pcm'), sample_rate: z.number().describe('PCM sample rate in hertz') }),
 ]);
-const audioCacheBreakpoint = z.looseObject({ mode: z.literal('explicit'), ttl: z.enum(['30m', '12h']).optional() });
+const mediaCacheBreakpoint = z.looseObject({ mode: z.literal('explicit'), ttl: z.enum(['30m', '12h']).optional() });
 const inputAudio = {
 	type: z.literal('input_audio'),
 	format: audioFormat.optional(),
-	prompt_cache_breakpoint: audioCacheBreakpoint.nullish(),
+	prompt_cache_breakpoint: mediaCacheBreakpoint.nullish(),
 };
 
 export const OpenAIResponseInputAudioContentPartSchema = z.union([
@@ -22,12 +22,16 @@ export const OpenAIResponseReturnedInputAudioContentPartSchema = z.looseObject({
 	audio_url: z.string().optional(),
 	file_id: z.string().optional(),
 	format: z.looseObject({ type: z.string(), sample_rate: z.number().optional() }).optional(),
-	prompt_cache_breakpoint: audioCacheBreakpoint.optional(),
+	prompt_cache_breakpoint: mediaCacheBreakpoint.optional(),
 });
 
+const videoReference = {
+	type: z.literal('input_video_reference'),
+	prompt_cache_breakpoint: mediaCacheBreakpoint.nullish(),
+};
 export const OpenAIResponseInputVideoReferenceSchema = z.discriminatedUnion('execution', [
-	z.looseObject({ type: z.literal('input_video_reference'), execution: z.literal('client'), video_id: z.string() }),
-	z.looseObject({ type: z.literal('input_video_reference'), execution: z.literal('server'), file_id: z.string() }),
+	z.looseObject({ ...videoReference, execution: z.literal('client'), video_id: z.string() }),
+	z.looseObject({ ...videoReference, execution: z.literal('server'), file_id: z.string() }),
 ]);
 
 const videoExecution = z.enum(['client', 'server']);
@@ -46,10 +50,15 @@ const videoMetadata = videoSize.extend({
 });
 const videoAudioInput = z.looseObject({ start_seconds: z.number(), audio_url: z.string() });
 const videoFrameInput = z.looseObject({ timestamp_seconds: z.number(), image_url: z.string() });
-const videoMediaInput = z.looseObject({ audio: videoAudioInput.nullish(), frames: z.array(videoFrameInput).nullish() });
+const videoMediaInput = z.looseObject({
+	audio: videoAudioInput.nullish(),
+	frames: z.array(videoFrameInput).nullish(),
+	prompt_cache_breakpoint: mediaCacheBreakpoint.nullish(),
+});
 const videoMedia = z.looseObject({
 	audio: videoAudioInput.extend({ audio_url: z.string().optional() }).optional(),
 	frames: z.array(videoFrameInput.extend({ image_url: z.string().optional() })).optional(),
+	prompt_cache_breakpoint: mediaCacheBreakpoint.optional(),
 });
 const videoCallIds = { id: z.string(), call_id: z.string() };
 

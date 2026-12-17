@@ -1,37 +1,10 @@
 import { z } from 'zod';
-import {
-	OpenAIAgentSessionInputMessageSchema,
-	OpenAIAgentSessionSchema,
-	OpenAIAgentUsageSchema,
-	OpenAIAgentTypedPayloadSchema as typed,
-} from './resources';
+import { OpenAIAgentSessionInputSchema, OpenAIAgentTypedPayloadSchema as typed } from './inputs';
+import { OpenAIAgentOutcomeEvaluationSchema, OpenAIAgentSessionSchema, OpenAIAgentUsageSchema } from './resources';
+
+export { OpenAIAgentSessionInputSchema };
 
 // POST accepts client inputs, while GET and streaming session creation emit server events.
-export const OpenAIAgentSessionInputSchema = z.discriminatedUnion('type', [
-	z.looseObject({
-		type: z.literal('agent.session.input.message'),
-		input: OpenAIAgentSessionInputMessageSchema.array(),
-	}),
-	z.looseObject({ type: z.literal('agent.session.input.cancel') }),
-	z.looseObject({
-		type: z.literal('agent.session.input.tool_result'),
-		call_id: z.string(),
-		turn_id: z.string(),
-		success: z.boolean(),
-		error: z.string().nullish(),
-		output: z.union([z.string(), typed.array()]).nullish(),
-	}),
-	z.looseObject({
-		type: z.literal('agent.session.input.mcp_approval_request_result'),
-		request_id: z.string(),
-		response: z.looseObject({ type: z.literal('mcp_tool_call'), decision: z.enum(['approve', 'deny', 'cancel']) }),
-	}),
-	z.looseObject({
-		type: z.literal('agent.session.input.computer_use_approval_request_result'),
-		request_id: z.string(),
-		response: typed,
-	}),
-]);
 export const OpenAIAgentSessionEventsCreateRequestSchema = z.looseObject({
 	events: OpenAIAgentSessionInputSchema.array(),
 });
@@ -72,6 +45,28 @@ export const OpenAIAgentSessionKnownEventSchema = z.discriminatedUnion('type', [
 			'agent.session.requires_action',
 		]),
 		session: OpenAIAgentSessionSchema,
+	}),
+	event.extend({
+		type: z.literal('agent.session.budget_consumed_percentage'),
+		session_id: z.string(),
+		threshold_percentage: z.number(),
+		spend_control: z.looseObject({ currency: z.string(), limit: z.number() }),
+	}),
+	event.extend({
+		type: z.enum(['agent.session.outcome.set', 'agent.session.outcome.cleared']),
+		session_id: z.string(),
+		outcome_id: z.string(),
+	}),
+	scoped.extend({
+		type: z.enum([
+			'agent.session.outcome.evaluation.started',
+			'agent.session.outcome.evaluation.heartbeat',
+			'agent.session.outcome.evaluation.completed',
+			'agent.session.outcome.evaluation.failed',
+			'agent.session.outcome.evaluation.interrupted',
+		]),
+		turn_id: z.string(),
+		evaluation: OpenAIAgentOutcomeEvaluationSchema,
 	}),
 	turn.extend({ type: z.enum(['agent.session.turn.created', 'agent.session.turn.in_progress']) }),
 	turn.extend({

@@ -13,6 +13,11 @@ import {
 	OpenAIResponseVideoReadCallOutputItemSchema,
 	OpenAIResponseVideoReadToolSchema,
 } from './OpenAIResponsesMediaSchema';
+import {
+	OpenAIResponseWebSearchCallItemSchema,
+	OpenAIResponseWebSearchPreviewToolSchema,
+	OpenAIResponseWebSearchToolSchema,
+} from './OpenAIResponsesWebSearchSchema';
 
 export const OpenAIResponseTextContentPartSchema = z.looseObject({
 	type: z.enum(['input_text', 'output_text', 'text']),
@@ -113,6 +118,8 @@ export const OpenAIResponseToolSchema = z.union([
 	OpenAIResponseCodeInterpreterToolSchema,
 	OpenAIResponseClockToolSchema,
 	OpenAIResponseVideoReadToolSchema,
+	OpenAIResponseWebSearchToolSchema,
+	OpenAIResponseWebSearchPreviewToolSchema,
 	OpenAIResponseExtensionToolSchema,
 ]);
 
@@ -202,6 +209,7 @@ export const OpenAIResponseItemSchema = z.union([
 	OpenAIResponseFunctionCallOutputResourceSchema,
 	OpenAIResponseReasoningItemSchema,
 	OpenAIResponseCompactionItemSchema,
+	OpenAIResponseWebSearchCallItemSchema,
 	OpenAIResponseVideoMetadataCallItemSchema,
 	OpenAIResponseVideoMetadataCallOutputItemSchema,
 	OpenAIResponseVideoReadCallItemSchema,
@@ -218,6 +226,7 @@ export const OpenAIResponseInputItemSchema = z.union([
 	OpenAIResponseReasoningItemSchema,
 	OpenAIResponseInputCompactionItemSchema,
 	OpenAIResponseInputItemReferenceSchema,
+	OpenAIResponseWebSearchCallItemSchema,
 	OpenAIResponseVideoMetadataCallInputItemSchema,
 	OpenAIResponseVideoMetadataCallOutputInputItemSchema,
 	OpenAIResponseVideoReadCallInputItemSchema,

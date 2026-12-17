@@ -86,6 +86,8 @@ describe('ApiTypeDef', () => {
 		['agents/sessions', 'agents/sessions', ['GET', 'POST']],
 		['agents/sessions/s1', 'agents/sessions/detail', ['GET', 'POST', 'DELETE']],
 		['agents/sessions/s1/events', 'agents/sessions/events', ['GET', 'POST']],
+		['agents/sessions/s1/outcomes/o1/evaluations', 'agents/sessions/outcomes/evaluations', ['GET']],
+		['agents/sessions/s1/outcomes/o1/evaluations/e1', 'agents/sessions/outcomes/evaluations/detail', ['GET']],
 	] as const)('登记 Managed Agents %s', (path, operation, methods) => {
 		expect(getApiEndpointDefs(ApiType.OpenAIAgents).find((def) => def.operation === operation)?.methods).toEqual(
 			methods,
@@ -93,6 +95,12 @@ describe('ApiTypeDef', () => {
 		for (const method of methods) {
 			expect(parseApiEndpoint(`/v1/${path}`, method)).toMatchObject({ type: ApiType.OpenAIAgents, operation });
 		}
+	});
+	it('拒绝错误方法及相近的 outcome evaluation 路径', () => {
+		const root = '/v1/agents/sessions/s1/outcomes/o1';
+		expect(parseApiEndpoint(`${root}/evaluations`, ApiHttpMethod.POST)).toBeUndefined();
+		expect(parseApiEndpoint(`${root}/evaluations/e1`, ApiHttpMethod.DELETE)).toBeUndefined();
+		expect(parseApiEndpoint(`${root}/evaluation/e1`, ApiHttpMethod.GET)).toBeUndefined();
 	});
 	it('完整覆盖规范类型且不包含别名', () => {
 		const canonical = Object.values(ApiType).filter((value): value is ApiType => value !== null);

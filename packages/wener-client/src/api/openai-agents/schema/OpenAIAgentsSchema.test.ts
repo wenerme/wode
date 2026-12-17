@@ -52,6 +52,8 @@ describe('OpenAI Managed Agents Beta wire', () => {
 		};
 		const resource = { ...agent, object: 'agent', created_at: 1, updated_at: 2, metadata: {} };
 		expect(wire.OpenAIAgentSchema.parse(resource)).toEqual(resource);
+		const persistent = { ...resource, reasoning: { effort: 'persistent', summary: null } };
+		expect(wire.OpenAIAgentSchema.parse(persistent)).toStrictEqual(persistent);
 		const session = {
 			id: 's',
 			object: 'agent.session',
@@ -86,8 +88,78 @@ describe('OpenAI Managed Agents Beta wire', () => {
 			...session,
 			expires_after: null,
 		});
+		const outcome = { id: 'o', input: 'Check the draft', model: 'model', max_iterations: 3, remaining_iterations: 0 };
+		for (const value of [outcome, null]) {
+			const snapshot = { ...session, outcome: value };
+			expect(wire.OpenAIAgentSessionSchema.parse(snapshot)).toStrictEqual(snapshot);
+		}
 		expect(wire.OpenAIAgentSessionSchema.safeParse({ ...session, spend_control: undefined }).success).toBe(false);
 		expect(wire.OpenAIAgentSessionSchema.safeParse({ ...session, prompt_cache_options: {} }).success).toBe(false);
+	});
+	it('accepts outcome inputs both at session creation and on the event submission route', () => {
+		const events = [
+			{
+				type: 'agent.session.input.set_outcome',
+				outcome: {
+					input: [{ type: 'input_text', text: 'Check the draft', providerField: null }],
+					max_iterations: 2,
+					model: 'eval-model',
+				},
+			},
+			{ type: 'agent.session.input.clear_outcome' },
+		];
+		const create = { environment: { type: 'none' }, agent: { reasoning: { effort: 'persistent' } } };
+		for (const fields of [{ events }, { events: null }, {}]) {
+			const request = { ...create, ...fields };
+			expect(wire.OpenAIAgentSessionCreateRequestSchema.parse(request)).toStrictEqual(request);
+		}
+		expect(wire.OpenAIAgentSessionEventsCreateRequestSchema.parse({ events })).toStrictEqual({ events });
+		for (const event of events) {
+			expect(wire.OpenAIAgentSessionEventSchema.safeParse({ ...event, event_id: 'e' }).success).toBe(false);
+		}
+		const query = { fleet_id: 'fleet-1', limit: 1 };
+		expect(wire.OpenAIAgentSessionListRequestSchema.parse(query)).toStrictEqual(query);
+		expect(wire.OpenAIAgentSessionListRequestSchema.safeParse({ fleet_id: null }).success).toBe(false);
+	});
+	it('uses the outcome evaluation resource in list responses and server events', () => {
+		const evaluation = {
+			id: 'evaluation-1',
+			outcome_id: 'o',
+			session_id: 's',
+			turn_id: 't',
+			iteration: 1,
+			status: 'in_progress',
+			verdict: null,
+			feedback: null,
+			error: null,
+			usage: null,
+			providerField: { keep: null },
+		};
+		const page = { data: [evaluation], has_more: false };
+		expect(wire.OpenAIAgentOutcomeEvaluationListSchema.parse(page)).toStrictEqual(page);
+		for (const state of ['started', 'heartbeat', 'completed', 'failed', 'interrupted']) {
+			const frame = {
+				type: `agent.session.outcome.evaluation.${state}`,
+				event_id: 'e',
+				session_id: 's',
+				turn_id: 't',
+				evaluation,
+			};
+			expect(wire.OpenAIAgentSessionKnownEventSchema.parse(frame)).toStrictEqual(frame);
+			expect(wire.OpenAIAgentSessionEventsCreateRequestSchema.safeParse({ events: [frame] }).success).toBe(false);
+		}
+		for (const action of ['set', 'cleared']) {
+			const frame = { type: `agent.session.outcome.${action}`, event_id: 'e', session_id: 's', outcome_id: 'o' };
+			expect(wire.OpenAIAgentSessionKnownEventSchema.parse(frame)).toStrictEqual(frame);
+		}
+		const budget = {
+			type: 'agent.session.budget_consumed_percentage',
+			event_id: 'e',
+			session_id: 's',
+			threshold_percentage: 90,
+			spend_control: { currency: 'usd', limit: 1000, providerField: true },
+		};
+		expect(wire.OpenAIAgentSessionKnownEventSchema.parse(budget)).toStrictEqual(budget);
 	});
 	it('keeps POST inputs and GET stream frames distinct', () => {
 		const request: wire.OpenAIAgentSessionEventsCreateRequest = {
@@ -149,6 +221,7 @@ describe('OpenAI Managed Agents Beta wire', () => {
 			response: { type: 'mcp_tool_call', decision: 'unknown' },
 		},
 		{ type: 'agent.session.input.computer_use_approval_request_result', request_id: 'r', response: {} },
+		{ type: 'agent.session.input.set_outcome', outcome: { input: 'Check the draft', max_iterations: 2 } },
 		{ type: 'agent.session.input.future' },
 	])('rejects unsupported or malformed client input $type', (input) => {
 		expect(wire.OpenAIAgentSessionEventsCreateRequestSchema.safeParse({ events: [input] }).success).toBe(false);
@@ -162,7 +235,10 @@ describe('OpenAI Managed Agents Beta wire', () => {
 		'agent.session.turn.content_part.done',
 		'agent.session.environment.ready',
 		'agent.session.subagent.closed',
-	])('does not fall back when enum-discriminated event %s lacks its payload', (type) => {
+		'agent.session.budget_consumed_percentage',
+		'agent.session.outcome.cleared',
+		'agent.session.outcome.evaluation.completed',
+	])('does not fall back when known event %s lacks its payload', (type) => {
 		expect(wire.OpenAIAgentSessionEventSchema.safeParse({ type, event_id: 'e' }).success).toBe(false);
 	});
 });

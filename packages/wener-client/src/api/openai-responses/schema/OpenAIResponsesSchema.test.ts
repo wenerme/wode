@@ -14,6 +14,10 @@ import {
 	OpenAIResponseVideoReadCallInputItemSchema,
 	OpenAIResponseVideoReadCallOutputInputItemSchema,
 	OpenAIResponseVideoReadCallOutputItemSchema,
+	OpenAIResponseWebSearchCallItemSchema,
+	OpenAIResponseWebSearchPreviewToolSchema,
+	OpenAIResponseWebSearchResultSchema,
+	OpenAIResponseWebSearchToolSchema,
 } from './index';
 
 describe('OpenAI Responses schemas', () => {
@@ -25,8 +29,19 @@ describe('OpenAI Responses schemas', () => {
 			prompt_cache_breakpoint: null,
 		};
 		const audioUrl = { type: 'input_audio', audio_url: 'https://example.test/audio.wav' };
-		const localVideo = { type: 'input_video_reference', execution: 'client', video_id: 'video-1' };
-		const hostedVideo = { type: 'input_video_reference', execution: 'server', file_id: 'file-1', extra: [null] };
+		const localVideo = {
+			type: 'input_video_reference',
+			execution: 'client',
+			video_id: 'video-1',
+			prompt_cache_breakpoint: null,
+		};
+		const hostedVideo = {
+			type: 'input_video_reference',
+			execution: 'server',
+			file_id: 'file-1',
+			prompt_cache_breakpoint: { mode: 'explicit', ttl: '30m', providerField: true },
+			extra: [null],
+		};
 		const request = {
 			input: [{ role: 'user', content: [audioFile, audioUrl, localVideo, hostedVideo] }],
 			tools: [{ type: 'video_read', execution: 'client' }],
@@ -38,6 +53,7 @@ describe('OpenAI Responses schemas', () => {
 			OpenAIResponseInputAudioContentPartSchema.safeParse({ ...audioFile, audio_url: audioUrl.audio_url }).success,
 		).toBe(false);
 		expect(OpenAIResponseInputVideoReferenceSchema.parse(hostedVideo)).toStrictEqual(hostedVideo);
+		expect(OpenAIResponseInputVideoReferenceSchema.parse(localVideo)).toStrictEqual(localVideo);
 		expect(OpenAIResponseInputVideoReferenceSchema.safeParse({ ...localVideo, execution: 'server' }).success).toBe(
 			false,
 		);
@@ -70,18 +86,82 @@ describe('OpenAI Responses schemas', () => {
 			status: 'completed',
 			execution: 'client',
 			id: null,
-			output: { audio: null, frames: [{ timestamp_seconds: 0, image_url: 'https://example.test/frame.png' }] },
+			output: {
+				audio: null,
+				frames: [{ timestamp_seconds: 0, image_url: 'https://example.test/frame.png' }],
+				prompt_cache_breakpoint: null,
+			},
 		};
 		const request = { input: [metadata, call, result] };
 		expect(OpenAIResponsesRequestSchema.parse(request)).toStrictEqual(request);
 		expect(OpenAIResponseVideoMetadataCallOutputInputItemSchema.parse(metadata)).toStrictEqual(metadata);
 		expect(OpenAIResponseVideoReadCallInputItemSchema.parse(call)).toStrictEqual(call);
 		expect(OpenAIResponseVideoReadCallOutputInputItemSchema.parse(result)).toStrictEqual(result);
-		const output = { ...result, id: 'item-2', output: { frames: [{ timestamp_seconds: 0, providerField: null }] } };
+		const output = {
+			...result,
+			id: 'item-2',
+			output: {
+				frames: [{ timestamp_seconds: 0, providerField: null }],
+				prompt_cache_breakpoint: { mode: 'explicit', ttl: '12h' },
+			},
+		};
 		expect(OpenAIResponseVideoReadCallOutputItemSchema.parse(output)).toStrictEqual(output);
 		expect(OpenAIResponseVideoReadCallOutputInputItemSchema.safeParse(output).success).toBe(false);
+		expect(
+			OpenAIResponseVideoReadCallOutputItemSchema.safeParse({
+				...output,
+				output: { ...output.output, prompt_cache_breakpoint: null },
+			}).success,
+		).toBe(false);
 		const event = { type: 'response.output_item.done', sequence_number: 2, output_index: 0, item: output };
 		expect(OpenAIResponseKnownStreamEventSchema.parse(event)).toStrictEqual(event);
+	});
+
+	test('preserves web-search image options and text or image results in requests and SSE', () => {
+		const webSearch = {
+			type: 'web_search',
+			search_content_types: ['text', 'image'],
+			external_web_access: false,
+			image_settings: { caption: null, max_results: 0, providerOption: true },
+			user_location: { country: 'US' },
+		};
+		const preview = {
+			type: 'web_search_preview',
+			search_content_types: ['image'],
+			user_location: { type: 'approximate', country: null },
+		};
+		expect(OpenAIResponseWebSearchToolSchema.parse(webSearch)).toStrictEqual(webSearch);
+		expect(OpenAIResponseWebSearchPreviewToolSchema.parse(preview)).toStrictEqual(preview);
+		expect(
+			OpenAIResponseWebSearchPreviewToolSchema.safeParse({ ...preview, user_location: webSearch.user_location })
+				.success,
+		).toBe(false);
+		const imageResult = {
+			type: 'image_result',
+			image_url: 'https://example.test/image.png',
+			source_website_url: 'https://example.test',
+			caption: null,
+			thumbnail_url: null,
+			image_width: 640,
+			providerField: [null],
+		};
+		expect(OpenAIResponseWebSearchResultSchema.parse(imageResult)).toStrictEqual(imageResult);
+		expect(OpenAIResponseWebSearchResultSchema.safeParse({ ...imageResult, thumbnail_url: undefined }).success).toBe(
+			false,
+		);
+		const item = { type: 'web_search_call', id: 'web-1', action: { type: 'search' }, status: 'completed' };
+		const results = [{ type: 'text_result', title: 'Example' }, imageResult];
+		for (const fields of [{ results }, { results: null }, {}]) {
+			const enriched = { ...item, ...fields };
+			const request = { tools: [webSearch, preview], input: [enriched] };
+			const frame = { type: 'response.output_item.done', sequence_number: 1, output_index: 0, item: enriched };
+			expect(OpenAIResponseWebSearchCallItemSchema.parse(enriched)).toStrictEqual(enriched);
+			expect(OpenAIResponsesRequestSchema.parse(request)).toStrictEqual(request);
+			expect(OpenAIResponseKnownStreamEventSchema.parse(frame)).toStrictEqual(frame);
+		}
+		const future = { ...item, results: [{ type: 'provider_result', value: null }] };
+		const response = { id: 'r', object: 'response', created_at: 1, model: 'm', output: [future] };
+		expect(OpenAIResponsesResponseSchema.parse(response)).toStrictEqual(response);
 	});
 
 	test('preserves explicit persistent reasoning settings and clock history items', () => {

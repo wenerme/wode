@@ -1,6 +1,14 @@
 import { z } from 'zod';
+import {
+	OpenAIAgentSessionInputMessageSchema,
+	OpenAIAgentSessionInputSchema,
+	OpenAIAgentSessionOutcomeParamSchema,
+	OpenAIAgentTypedPayloadSchema,
+} from './inputs';
 
-// Wire resources from openai@7.74.0, src/resources/beta/agents.
+export { OpenAIAgentSessionInputMessageSchema, OpenAIAgentTypedPayloadSchema };
+
+// Wire resources from openai@7.77.0, src/resources/beta/agents.
 export const OpenAIAgentsBetaHeaders = Object.freeze({ 'OpenAI-Beta': 'agents=v1' } as const);
 // Validate the map without copying keys through a plain object's prototype setter.
 const metadata = z
@@ -14,12 +22,10 @@ const metadata = z
 		);
 	}, 'Expected a metadata object with string values')
 	.meta({ type: 'object', additionalProperties: { type: 'string' } });
-// Nested tool and content variants are retained by discriminator for forward compatibility.
-export const OpenAIAgentTypedPayloadSchema = z.looseObject({ type: z.string() });
 const typed = OpenAIAgentTypedPayloadSchema;
 const tier = z.enum(['auto', 'default', 'flex', 'priority', 'fast', 'ultrafast']);
 const reasoning = z.looseObject({
-	effort: z.enum(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']).nullable(),
+	effort: z.enum(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'persistent']).nullable(),
 	summary: z.enum(['concise', 'detailed', 'auto']).nullable(),
 });
 const text = z.looseObject({ verbosity: z.enum(['low', 'medium', 'high']), format: typed });
@@ -87,6 +93,27 @@ export const OpenAIAgentSessionExpirationSchema = z.looseObject({
 	anchor: z.string().describe('Session timestamp used to measure inactivity, such as last_active_at'),
 	minutes: z.number().describe('Minutes of inactivity before expiration'),
 });
+export const OpenAIAgentSessionOutcomeSchema = OpenAIAgentSessionOutcomeParamSchema.extend({
+	id: z.string(),
+	remaining_iterations: z.number().describe('Evaluations remaining for the outcome'),
+});
+export const OpenAIAgentOutcomeEvaluationSchema = z.looseObject({
+	id: z.string(),
+	outcome_id: z.string(),
+	session_id: z.string(),
+	turn_id: z.string(),
+	iteration: z.number().describe('Evaluation iteration'),
+	status: z.string().describe('Evaluation status, such as queued or completed'),
+	error: z.looseObject({ code: z.string(), message: z.string() }).nullable(),
+	feedback: z.string().nullable(),
+	usage: OpenAIAgentUsageSchema.nullable().describe('Tokens used by this evaluation'),
+	verdict: z.string().nullable().describe('Evaluation verdict, such as pass or needs_revision'),
+});
+export const OpenAIAgentOutcomeEvaluationListRequestSchema = OpenAIAgentListRequestSchema;
+export const OpenAIAgentOutcomeEvaluationListSchema = z.looseObject({
+	data: OpenAIAgentOutcomeEvaluationSchema.array(),
+	has_more: z.boolean(),
+});
 const expiresAfter = OpenAIAgentSessionExpirationSchema.nullish().describe('Inactivity timeout, or null to disable it');
 const environment = z.discriminatedUnion('type', [
 	z.looseObject({ type: z.literal('none') }),
@@ -108,13 +135,9 @@ export const OpenAIAgentSessionSchema = z.looseObject({
 	usage: OpenAIAgentUsageSchema.nullable(),
 	vault_ids: z.string().array(),
 	expires_after: expiresAfter,
+	outcome: OpenAIAgentSessionOutcomeSchema.nullish(),
 	prompt_cache_options: cache.nullish(),
 	review: review.optional(),
-});
-export const OpenAIAgentSessionInputMessageSchema = z.looseObject({
-	type: z.literal('message').optional(),
-	role: z.literal('user'),
-	content: typed.array(),
 });
 export const OpenAIAgentSessionUpdateRequestSchema = z.looseObject({
 	agent: agentParams
@@ -132,12 +155,14 @@ export const OpenAIAgentSessionCreateRequestSchema = OpenAIAgentSessionUpdateReq
 	agent: agentParams.optional(),
 	agent_id: z.string().optional(),
 	environment,
+	events: OpenAIAgentSessionInputSchema.array().nullish().describe('Initial session input events in submission order'),
 	input: z.union([z.string(), OpenAIAgentSessionInputMessageSchema.array()]).nullish(),
 	stream: z.boolean().optional(),
 	stream_options: z.looseObject({ include_obfuscation: z.boolean().optional() }).optional(),
 });
 export const OpenAIAgentSessionListRequestSchema = OpenAIAgentListRequestSchema.extend({
 	agent_id: z.string().optional(),
+	fleet_id: z.string().optional().describe('Filter sessions by fleet membership'),
 	metadata: metadata.optional(),
 });
 export const OpenAIAgentSessionListSchema = z.looseObject({
@@ -157,6 +182,10 @@ export type OpenAIAgentList = z.infer<typeof OpenAIAgentListSchema>;
 export type OpenAIAgentDeleted = z.infer<typeof OpenAIAgentDeletedSchema>;
 export type OpenAIAgentUsage = z.infer<typeof OpenAIAgentUsageSchema>;
 export type OpenAIAgentSessionExpiration = z.infer<typeof OpenAIAgentSessionExpirationSchema>;
+export type OpenAIAgentSessionOutcome = z.infer<typeof OpenAIAgentSessionOutcomeSchema>;
+export type OpenAIAgentOutcomeEvaluation = z.infer<typeof OpenAIAgentOutcomeEvaluationSchema>;
+export type OpenAIAgentOutcomeEvaluationListRequest = z.infer<typeof OpenAIAgentOutcomeEvaluationListRequestSchema>;
+export type OpenAIAgentOutcomeEvaluationList = z.infer<typeof OpenAIAgentOutcomeEvaluationListSchema>;
 export type OpenAIAgentSession = z.infer<typeof OpenAIAgentSessionSchema>;
 export type OpenAIAgentSessionInputMessage = z.infer<typeof OpenAIAgentSessionInputMessageSchema>;
 export type OpenAIAgentSessionUpdateRequest = z.infer<typeof OpenAIAgentSessionUpdateRequestSchema>;

@@ -12,12 +12,47 @@ describe('Gemini GenerateContent schemas', () => {
 			{ fileData: { fileUri: 'files/doc-1' }, documentMetadata: { startPage: 1, endPage: 2, contentLayers: [] } },
 			{ fileData: { fileUri: 'files/image-1' }, imageMetadata: {} },
 			{ fileData: { fileUri: 'files/sheet-1' }, spreadsheetMetadata: { sheetIndex: 1, visibleCells: 'A1:B3' } },
+			{
+				fileData: { fileUri: 'files/video-1', mimeType: 'video/mp4' },
+				mediaProcessing: 'AUTO',
+				videoMetadata: { contentLayers: ['FRAMES', 'PROVIDER_LAYER'], fps: 0.5 },
+			},
+			{ text: 'read this', speechMetadata: { speaker: 'speaker-1', style: 'calm', providerField: null } },
 		];
 		const request = { contents: [{ role: 'user', parts }] };
 		expect(GeminiGenerateContentRequestSchema.parse(request)).toStrictEqual(request);
 		expect(GeminiPartSchema.parse({ text: 'unchanged' })).toStrictEqual({ text: 'unchanged' });
 		expect(GeminiPartSchema.safeParse({ audioMetadata: { endOffset: 2 } }).success).toBe(false);
 		expect(GeminiPartSchema.safeParse({ spreadsheetMetadata: { sheetIndex: 0.5 } }).success).toBe(false);
+		expect(GeminiPartSchema.safeParse({ videoMetadata: { contentLayers: 'FRAMES' } }).success).toBe(false);
+	});
+
+	test('keeps the Developer response-format object and the Vertex array in their wire forms', () => {
+		const responseFormat = {
+			text: { mimeType: 'application/json', schema: { type: 'object' }, providerField: null },
+			audio: { mimeType: 'audio/mpeg', sampleRate: 24000, bitRate: 64000, delivery: 'INLINE' },
+			image: { mimeType: 'image/png', aspectRatio: '1:1', imageSize: '2K' },
+		};
+		const request = {
+			contents: [{ parts: [{ text: 'describe' }] }],
+			generationConfig: {
+				responseFormat,
+				thinkingConfig: { thinkingLevel: 'XHIGH' },
+				imageConfig: { imageSize: '2K', background: 'TRANSPARENT', task: 'PROVIDER_TASK' },
+			},
+		};
+		expect(GeminiGenerateContentRequestSchema.parse(request)).toStrictEqual(request);
+		const vertex = {
+			...request,
+			generationConfig: { ...request.generationConfig, responseFormat: [{ text: responseFormat.text }] },
+		};
+		expect(GeminiGenerateContentRequestSchema.parse(vertex)).toStrictEqual(vertex);
+		expect(() =>
+			GeminiGenerateContentRequestSchema.parse({
+				...request,
+				generationConfig: { responseFormat: { audio: { sampleRate: '24000' } } },
+			}),
+		).toThrow();
 	});
 
 	test('解析多模态、function tool和generation config请求', () => {
@@ -107,7 +142,7 @@ describe('Gemini GenerateContent schemas', () => {
 
 		const response = {
 			candidates: [{ index: -1, finishReason: 'PROVIDER_FINISHED', content: { parts: [] } }],
-			usageMetadata: { promptTokenCount: -1, candidatesTokenCount: 0, totalTokenCount: -1 },
+			usageMetadata: { promptTokenCount: -1, candidatesTokenCount: 0, totalTokenCount: -1, serviceTier: 'flex' },
 			providerResponse: { keep: true },
 		};
 		expect(GeminiGenerateContentResponseSchema.parse(response)).toStrictEqual(response);
