@@ -16,7 +16,24 @@ try {
 		stdoutStream: new WritableStream<Uint8Array>({
 			write(chunk) {
 				return new Promise<void>((resolve, reject) => {
-					process.stdout.write(chunk, (error) => error ? reject(error) : resolve());
+					const { stdout } = process;
+					const onError = (error: Error) => reject(error);
+					stdout.once('error', onError);
+					try {
+						stdout.write(chunk, (error) => {
+							if (error) {
+								reject(error);
+								// Node reports callback errors before emitting the stream error (for example EPIPE).
+								setImmediate(() => stdout.removeListener('error', onError));
+							} else {
+								stdout.removeListener('error', onError);
+								resolve();
+							}
+						});
+					} catch (error) {
+						stdout.removeListener('error', onError);
+						reject(error);
+					}
 				});
 			},
 		}),

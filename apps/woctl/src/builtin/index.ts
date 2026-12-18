@@ -4,6 +4,7 @@ import { FsServiceProvider } from '@wener/common/service/fs';
 import { GoogleAnalyticsServiceProvider } from '@wener/common/service/google-analytics';
 import { GrafanaServiceProvider } from '@wener/common/service/grafana';
 import { FeishuServiceProvider } from '@wener/common/service/feishu';
+import { VaultServiceProvider } from '@wener/common/service/vault';
 import { OpenObserveServiceProvider } from '@wener/common/service/openobserve';
 import { PrometheusServiceProvider } from '@wener/common/service/prometheus';
 import { BaseFetchServiceProvider } from '@wener/common/service/provider/base';
@@ -46,6 +47,7 @@ export const BuiltinServiceProviders = Object.freeze([
 	CloudflareDnsServiceProvider,
 	AlidnsServiceProvider,
 	FsServiceProvider,
+	VaultServiceProvider,
 ]);
 
 /** Explicitly install built-in providers; configuration, instance creation and network requests stay with registry.load. */

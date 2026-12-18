@@ -823,6 +823,27 @@ Version: 0.2.0. Catalog schema: 1.
   - ` info ` — Show MCP server or tool information
   - ` call ` — Call an MCP tool
   - ` grep ` — Search MCP tools
+- ` vault ` — Read and manage secrets through configured Vault or OpenBao services
+  - ` status ` — Check Vault health without using credentials
+  - ` whoami ` — Inspect current Vault token metadata without printing the token
+  - ` mounts ` — List locally declared mount aliases without connecting
+  - ` kv ` — Read and change key-value secrets
+    - ` list ` — List keys in one directory without reading values
+    - ` metadata ` — Read KV v2 version metadata without reading values
+    - ` get ` — Read a secret into an explicit, protected output
+    - ` create ` — Create a KV v2 key with no existing version
+    - ` put ` — Replace the entire key; KV v2 requires CAS
+    - ` patch ` — Apply a JSON Merge Patch to KV v2 with CAS
+    - ` delete ` — Soft-delete the latest KV v2 version
+    - ` delete-versions ` — Soft-delete specified KV v2 versions
+    - ` undelete ` — Restore soft-deleted KV v2 versions
+    - ` destroy ` — Permanently destroy specified KV v2 versions
+    - ` purge ` — Permanently delete the KV v2 key and all its versions
+    - ` delete-v1 ` — Permanently delete a KV v1 key
+  - ` database ` — Read and lease credentials for configured database roles
+    - ` static-creds ` — Read current credentials for a static database role into a private file
+    - ` issue ` — Create a leased database account and write its credentials to a private file
+    - ` revoke ` — Synchronously revoke one lease from a database issue receipt
 - ` prompt ` — Generate text with a model in the current context, with templates and request previews
   - ` list ` — List prompt presets in the current context
   - ` show ` — Show a prompt preset; --json outputs the complete configuration
@@ -831,6 +852,8 @@ Version: 0.2.0. Catalog schema: 1.
   - ` render ` — Render a template with variables without calling a model
 - ` render ` — Render Markdown, Word, PDF, spreadsheets, LaTeX math, images, JSON, YAML or text
 - ` markdown ` — Render Markdown with Mermaid diagrams and LaTeX math as terminal text
+- ` secret ` — Manage local woctl configuration secrets
+  - ` create ` — Create a local secret without replacing an existing value
 - ` pdf ` — PDF utilities: info, inspect, read, parse, render
   - ` info ` — Read PDF metadata, page sizes, outline and attachments
   - ` inspect ` — Explore PDF internals for extraction planning
@@ -19310,6 +19333,361 @@ woctl mcp grep <pattern>
 
 Availability: host capability ` mcp `.
 
+### ` vault `
+
+Read and manage secrets through configured Vault or OpenBao services
+
+Usage:
+
+```text
+woctl vault
+```
+
+Availability: configured service with capability ` vault `.
+
+Options:
+
+| Option | Type | Description | Default |
+| --- | --- | --- | --- |
+| ` --service ` | string | Select a configured Vault service |  |
+| ` --list-services ` | boolean | List configured Vault services without connecting |  |
+
+### ` vault status `
+
+Check Vault health without using credentials
+
+Usage:
+
+```text
+woctl vault status
+```
+
+Availability: configured service with capability ` vault `.
+
+### ` vault whoami `
+
+Inspect current Vault token metadata without printing the token
+
+Usage:
+
+```text
+woctl vault whoami
+```
+
+Availability: configured service with capability ` vault `.
+
+### ` vault mounts `
+
+List locally declared mount aliases without connecting
+
+Usage:
+
+```text
+woctl vault mounts
+```
+
+Availability: configured service with capability ` vault `.
+
+### ` vault kv `
+
+Read and change key-value secrets
+
+Usage:
+
+```text
+woctl vault kv
+```
+
+Availability: configured service with capability ` vault `.
+
+### ` vault kv list `
+
+List keys in one directory without reading values
+
+Usage:
+
+```text
+woctl vault kv list <mount> [path]
+```
+
+Availability: configured service with capability ` vault `.
+
+### ` vault kv metadata `
+
+Read KV v2 version metadata without reading values
+
+Usage:
+
+```text
+woctl vault kv metadata <mount> <path>
+```
+
+Availability: configured service with capability ` vault `.
+
+### ` vault kv get `
+
+Read a secret into an explicit, protected output
+
+Usage:
+
+```text
+woctl vault kv get <mount> <path>
+```
+
+Availability: configured service with capability ` vault `.
+
+Options:
+
+| Option | Type | Description | Default |
+| --- | --- | --- | --- |
+| ` --version ` | string | Read a historical KV v2 version |  |
+| ` --field ` | string | Select one top-level key |  |
+| ` --secret-out ` | string | Create a new private file with the secret |  |
+| ` --reveal ` | boolean | Write secret JSON to stdout if permitted by the local host |  |
+
+### ` vault kv create `
+
+Create a KV v2 key with no existing version
+
+Usage:
+
+```text
+woctl vault kv create <mount> <path>
+```
+
+Availability: configured service with capability ` vault `.
+
+Options:
+
+| Option | Type | Description | Default |
+| --- | --- | --- | --- |
+| ` --yes ` | boolean | Confirm the write operation |  |
+| ` --input ` | string | Read a JSON object from @file or - (stdin) |  |
+
+### ` vault kv put `
+
+Replace the entire key; KV v2 requires CAS
+
+Usage:
+
+```text
+woctl vault kv put <mount> <path>
+```
+
+Availability: configured service with capability ` vault `.
+
+Options:
+
+| Option | Type | Description | Default |
+| --- | --- | --- | --- |
+| ` --yes ` | boolean | Confirm the write operation |  |
+| ` --confirm-high-risk ` | boolean | Confirm a high-risk write in addition to --yes |  |
+| ` --input ` | string | Read a JSON object from @file or - (stdin) |  |
+| ` --cas ` | string | Expected current KV v2 version |  |
+
+### ` vault kv patch `
+
+Apply a JSON Merge Patch to KV v2 with CAS
+
+Usage:
+
+```text
+woctl vault kv patch <mount> <path>
+```
+
+Availability: configured service with capability ` vault `.
+
+Options:
+
+| Option | Type | Description | Default |
+| --- | --- | --- | --- |
+| ` --yes ` | boolean | Confirm the write operation |  |
+| ` --input ` | string | Read a JSON object from @file or - (stdin) |  |
+| ` --cas ` | string | Expected current KV v2 version |  |
+
+### ` vault kv delete `
+
+Soft-delete the latest KV v2 version
+
+Usage:
+
+```text
+woctl vault kv delete <mount> <path>
+```
+
+Availability: configured service with capability ` vault `.
+
+Options:
+
+| Option | Type | Description | Default |
+| --- | --- | --- | --- |
+| ` --yes ` | boolean | Confirm the write operation |  |
+
+### ` vault kv delete-versions `
+
+Soft-delete specified KV v2 versions
+
+Usage:
+
+```text
+woctl vault kv delete-versions <mount> <path>
+```
+
+Availability: configured service with capability ` vault `.
+
+Options:
+
+| Option | Type | Description | Default |
+| --- | --- | --- | --- |
+| ` --yes ` | boolean | Confirm the write operation |  |
+| ` --version ` | string, repeatable | Version to affect (repeatable) |  |
+
+### ` vault kv undelete `
+
+Restore soft-deleted KV v2 versions
+
+Usage:
+
+```text
+woctl vault kv undelete <mount> <path>
+```
+
+Availability: configured service with capability ` vault `.
+
+Options:
+
+| Option | Type | Description | Default |
+| --- | --- | --- | --- |
+| ` --yes ` | boolean | Confirm the write operation |  |
+| ` --version ` | string, repeatable | Version to affect (repeatable) |  |
+
+### ` vault kv destroy `
+
+Permanently destroy specified KV v2 versions
+
+Usage:
+
+```text
+woctl vault kv destroy <mount> <path>
+```
+
+Availability: configured service with capability ` vault `.
+
+Options:
+
+| Option | Type | Description | Default |
+| --- | --- | --- | --- |
+| ` --yes ` | boolean | Confirm the write operation |  |
+| ` --confirm-high-risk ` | boolean | Confirm a high-risk write in addition to --yes |  |
+| ` --version ` | string, repeatable | Version to affect (repeatable) |  |
+
+### ` vault kv purge `
+
+Permanently delete the KV v2 key and all its versions
+
+Usage:
+
+```text
+woctl vault kv purge <mount> <path>
+```
+
+Availability: configured service with capability ` vault `.
+
+Options:
+
+| Option | Type | Description | Default |
+| --- | --- | --- | --- |
+| ` --yes ` | boolean | Confirm the write operation |  |
+| ` --confirm-high-risk ` | boolean | Confirm a high-risk write in addition to --yes |  |
+
+### ` vault kv delete-v1 `
+
+Permanently delete a KV v1 key
+
+Usage:
+
+```text
+woctl vault kv delete-v1 <mount> <path>
+```
+
+Availability: configured service with capability ` vault `.
+
+Options:
+
+| Option | Type | Description | Default |
+| --- | --- | --- | --- |
+| ` --yes ` | boolean | Confirm the write operation |  |
+| ` --confirm-high-risk ` | boolean | Confirm a high-risk write in addition to --yes |  |
+
+### ` vault database `
+
+Read and lease credentials for configured database roles
+
+Usage:
+
+```text
+woctl vault database
+```
+
+Availability: configured service with capability ` vault `.
+
+### ` vault database static-creds `
+
+Read current credentials for a static database role into a private file
+
+Usage:
+
+```text
+woctl vault database static-creds <mount> <role>
+```
+
+Availability: configured service with capability ` vault `.
+
+Options:
+
+| Option | Type | Description | Default |
+| --- | --- | --- | --- |
+| ` --secret-out ` | string | Create a new private file for credentials and any lease |  |
+
+### ` vault database issue `
+
+Create a leased database account and write its credentials to a private file
+
+Usage:
+
+```text
+woctl vault database issue <mount> <role>
+```
+
+Availability: configured service with capability ` vault `.
+
+Options:
+
+| Option | Type | Description | Default |
+| --- | --- | --- | --- |
+| ` --yes ` | boolean | Confirm the write operation |  |
+| ` --secret-out ` | string | Create a new private file for credentials and any lease |  |
+
+### ` vault database revoke `
+
+Synchronously revoke one lease from a database issue receipt
+
+Usage:
+
+```text
+woctl vault database revoke <mount> <role>
+```
+
+Availability: configured service with capability ` vault `.
+
+Options:
+
+| Option | Type | Description | Default |
+| --- | --- | --- | --- |
+| ` --yes ` | boolean | Confirm the write operation |  |
+| ` --confirm-high-risk ` | boolean | Confirm a high-risk write in addition to --yes |  |
+| ` --input ` | string | Read the protected issue receipt from @file or - (stdin) |  |
+
 ### ` prompt `
 
 Generate text with a model in the current context, with templates and request previews
@@ -19476,6 +19854,32 @@ Options:
 | ` --image-height ` | string | Maximum inline image height in cells (default: 40) |  |
 | ` --upscale ` | boolean | Allow upscaling inline images |  |
 | ` --max-image-bytes ` | string | Maximum bytes per image, 1..16777216 (default: 4194304) |  |
+
+### ` secret `
+
+Manage local woctl configuration secrets
+
+Usage:
+
+```text
+woctl secret
+```
+
+### ` secret create `
+
+Create a local secret without replacing an existing value
+
+Usage:
+
+```text
+woctl secret create <NAME>
+```
+
+Options:
+
+| Option | Type | Description | Default |
+| --- | --- | --- | --- |
+| ` --input ` | string | UTF-8 @file or - (pipe, not TTY), up to 16 KiB, including trailing newlines |  |
 
 ### ` pdf `
 
@@ -138826,6 +139230,661 @@ annotations:
 {
   "readOnlyHint": false,
   "destructiveHint": true
+}
+```
+
+### ` vault ` — Vault / OpenBao
+
+Check cluster health, token identity and KV metadata.
+
+Aliases: ` openbao `
+
+Capabilities: ` vault `
+
+Provider options schema:
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "auth": {
+      "type": "object",
+      "properties": {
+        "method": {
+          "type": "string",
+          "const": "token"
+        },
+        "token": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[!-~]+$"
+        }
+      },
+      "required": [
+        "method",
+        "token"
+      ],
+      "additionalProperties": false
+    },
+    "namespace": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096,
+      "pattern": "^[!-~]+$"
+    },
+    "mounts": {
+      "default": {},
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$"
+      },
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              },
+              "engine": {
+                "type": "string",
+                "const": "kv"
+              },
+              "version": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "const": 1
+                  },
+                  {
+                    "type": "number",
+                    "const": 2
+                  }
+                ]
+              }
+            },
+            "required": [
+              "path",
+              "engine",
+              "version"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              },
+              "engine": {
+                "type": "string",
+                "const": "database"
+              },
+              "roles": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$"
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "static",
+                        "dynamic"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "kind"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "path",
+              "engine",
+              "roles"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    }
+  },
+  "additionalProperties": false
+}
+```
+
+#### Contract
+
+##### ` status `
+
+Check cluster health without a token.
+
+inputSchema:
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "default": {},
+  "type": "object",
+  "properties": {},
+  "additionalProperties": false
+}
+```
+
+outputSchema:
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "httpStatus": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "initialized": {
+      "type": "boolean"
+    },
+    "sealed": {
+      "type": "boolean"
+    },
+    "standby": {
+      "type": "boolean"
+    },
+    "performanceStandby": {
+      "type": "boolean",
+      "nullable": true
+    },
+    "version": {
+      "type": "string",
+      "nullable": true
+    }
+  },
+  "required": [
+    "httpStatus",
+    "initialized",
+    "sealed",
+    "standby"
+  ],
+  "additionalProperties": false
+}
+```
+
+##### ` whoami `
+
+Show token policies, TTL and renewability.
+
+inputSchema:
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "default": {},
+  "type": "object",
+  "properties": {},
+  "additionalProperties": false
+}
+```
+
+outputSchema:
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "policies": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "ttlSeconds": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "renewable": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "policies",
+    "renewable",
+    "ttlSeconds"
+  ],
+  "additionalProperties": false
+}
+```
+
+##### ` kvList `
+
+List one level of keys in a configured KV mount.
+
+inputSchema:
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "mount": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$"
+    },
+    "path": {
+      "type": "string",
+      "nullable": true
+    }
+  },
+  "required": [
+    "mount"
+  ],
+  "additionalProperties": false
+}
+```
+
+outputSchema:
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "keys": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "keys"
+  ],
+  "additionalProperties": false
+}
+```
+
+##### ` kvMetadata `
+
+Inspect KV v2 versions without reading values.
+
+inputSchema:
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "mount": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$"
+    },
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096
+    }
+  },
+  "required": [
+    "mount",
+    "path"
+  ],
+  "additionalProperties": false
+}
+```
+
+outputSchema:
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "currentVersion": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "oldestVersion": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "versions": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "createdAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "deletedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "destroyed": {
+            "type": "boolean",
+            "nullable": true
+          }
+        },
+        "required": [
+          "number"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "currentVersion",
+    "oldestVersion",
+    "versions"
+  ],
+  "additionalProperties": false
+}
+```
+
+#### Static tools
+
+##### ` status `
+
+Check cluster health without a token.
+
+inputSchema:
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "default": {},
+  "type": "object",
+  "properties": {},
+  "additionalProperties": false
+}
+```
+
+outputSchema:
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "httpStatus": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "initialized": {
+      "type": "boolean"
+    },
+    "sealed": {
+      "type": "boolean"
+    },
+    "standby": {
+      "type": "boolean"
+    },
+    "performanceStandby": {
+      "type": "boolean",
+      "nullable": true
+    },
+    "version": {
+      "type": "string",
+      "nullable": true
+    }
+  },
+  "required": [
+    "httpStatus",
+    "initialized",
+    "sealed",
+    "standby"
+  ],
+  "additionalProperties": false
+}
+```
+
+annotations:
+
+```json
+{
+  "readOnlyHint": true,
+  "destructiveHint": false
+}
+```
+
+##### ` whoami `
+
+Show token policies, TTL and renewability.
+
+inputSchema:
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "default": {},
+  "type": "object",
+  "properties": {},
+  "additionalProperties": false
+}
+```
+
+outputSchema:
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "policies": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "ttlSeconds": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "renewable": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "policies",
+    "renewable",
+    "ttlSeconds"
+  ],
+  "additionalProperties": false
+}
+```
+
+annotations:
+
+```json
+{
+  "readOnlyHint": true,
+  "destructiveHint": false
+}
+```
+
+##### ` kvList `
+
+List one level of keys in a configured KV mount.
+
+inputSchema:
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "mount": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$"
+    },
+    "path": {
+      "type": "string",
+      "nullable": true
+    }
+  },
+  "required": [
+    "mount"
+  ],
+  "additionalProperties": false
+}
+```
+
+outputSchema:
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "keys": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "keys"
+  ],
+  "additionalProperties": false
+}
+```
+
+annotations:
+
+```json
+{
+  "readOnlyHint": true,
+  "destructiveHint": false
+}
+```
+
+##### ` kvMetadata `
+
+Inspect KV v2 versions without reading values.
+
+inputSchema:
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "mount": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$"
+    },
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096
+    }
+  },
+  "required": [
+    "mount",
+    "path"
+  ],
+  "additionalProperties": false
+}
+```
+
+outputSchema:
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "currentVersion": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "oldestVersion": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "versions": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "createdAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "deletedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "destroyed": {
+            "type": "boolean",
+            "nullable": true
+          }
+        },
+        "required": [
+          "number"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "currentVersion",
+    "oldestVersion",
+    "versions"
+  ],
+  "additionalProperties": false
+}
+```
+
+annotations:
+
+```json
+{
+  "readOnlyHint": true,
+  "destructiveHint": false
 }
 ```
 

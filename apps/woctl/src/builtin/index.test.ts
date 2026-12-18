@@ -40,6 +40,7 @@ describe('registered domain services', () => {
 			'cloudflare',
 			'alidns',
 			'fs',
+			'vault',
 		]);
 		expect(fetch).not.toHaveBeenCalled();
 		const service = await registry.load(SearchServiceCapability, 'web');

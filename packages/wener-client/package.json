@@ -31,6 +31,7 @@
 		"./funasr": "./src/funasr/index.ts",
 		"./google-analytics": "./src/google-analytics/index.ts",
 		"./grafana": "./src/grafana/index.ts",
+		"./vault": "./src/vault/index.ts",
 		"./powerdns": "./src/powerdns/index.ts",
 		"./cloudflare": "./src/cloudflare/index.ts",
 		"./webdav": "./src/webdav/index.ts",
@@ -240,6 +241,10 @@
 			"./grafana": {
 				"types": "./src/grafana/index.ts",
 				"default": "./lib/grafana/index.js"
+			},
+			"./vault": {
+				"types": "./src/vault/index.ts",
+				"default": "./lib/vault/index.js"
 			},
 			"./powerdns": {
 				"types": "./src/powerdns/index.ts",

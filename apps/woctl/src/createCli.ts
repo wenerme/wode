@@ -54,6 +54,7 @@ import {
 	type ServiceCliWritePolicy,
 	type ServiceCliXlsx,
 } from '@wener/common/service/cli';
+import { hasServiceSecretReference } from '@wener/common/service/config';
 import type { RedisAdapterFactory } from '@wener/common/service/redis';
 import {
 	getServiceOptionsJsonSchema,
@@ -104,6 +105,7 @@ import { createBuiltinProviders, SystemCliDefinition, VERSION } from './core';
 import { createFetchCommand } from './services/fetch';
 import { createSearchCommand } from './services/search';
 import { createTtsCommand } from './services/tts';
+import { type CliVaultHost, createVaultCommand } from './services/vault';
 
 /** Application metadata; provider names need not match command names or aliases. */
 export interface WoctlCommand extends Omit<CliCommand<CliExecution>, 'commands'> {
@@ -174,6 +176,8 @@ export interface CliHost {
 	/** Optional native conversion for terminal protocols that only accept PNG. */
 	convertTerminalImageToPng?(data: Uint8Array, signal: AbortSignal): Promise<Uint8Array | undefined>;
 	mcp?: CliMcpHost;
+	/** Trusted Vault authorization and protected output (never a remote service runtime). */
+	vault?: CliVaultHost;
 	writeText?(path: string, content: string, options: { signal: AbortSignal }): Promise<void>;
 	/** Binary file output; `existing` chooses between creating a new file, replacing one, or the plain write. */
 	writeBytes?(
@@ -203,12 +207,12 @@ export interface CliHostExtension {
 	name: string;
 	commands?(): readonly WoctlCommand[];
 	/** Ports keyed by provider name; only that provider receives its entry. */
-	providerPorts?(scope: { context: string; revision?: string }): ServiceProviderPorts | undefined;
+	providerPorts?(scope: { context: string; revision?: string; config?: CliConfig }): ServiceProviderPorts | undefined;
 }
 
 function hostProviderPorts(
 	extensions: readonly CliHostExtension[],
-	scope: { context: string; revision?: string },
+	scope: { context: string; revision?: string; config?: CliConfig },
 ): ServiceProviderPorts | undefined {
 	const merged: Record<string, ServiceProviderPorts[string]> = {};
 	for (const extension of extensions) {
@@ -228,6 +232,7 @@ export interface CliExecution extends CliContext {
 	configError?: CliConfigError;
 	log(level: LogLevel, message: string): void;
 	getConfigContext(options?: CliOptions): ResolvedCliContext;
+	getUserConfigContext?(options?: CliOptions): ResolvedCliContext;
 	getServiceCatalog(options?: CliOptions, adHoc?: CliAdHocService): ConfiguredServiceCatalog;
 	resolveServiceProvider?(name: string): string | undefined;
 	getServiceOptionsSchema?(name: string): Record<string, unknown> | undefined;
@@ -519,6 +524,10 @@ async function collectCatalogItems<T>(read: (cursor?: string) => Promise<Catalog
 export function createCli(host: CliHost) {
 	const providers = new ServiceProviderRegistry([...createBuiltinProviders(host.info), ...(host.providers ?? [])]);
 	const resolveServiceProvider = (name: string) => providers.resolveName(name) ?? (host.runtime ? name : undefined);
+	const registeredProvider = (name: string) => {
+		const canonical = providers.resolveName(name);
+		return canonical === undefined ? undefined : providers.get(canonical);
+	};
 	const getServiceCapabilities = (name: string): readonly string[] => {
 		const canonical = providers.resolveName(name);
 		return canonical ? (providers.get(canonical).capabilities ?? []) : [];
@@ -1004,6 +1013,7 @@ export function createCli(host: CliHost) {
 		commands: [diagnostics.serviceVerify],
 	});
 	add(createMcpCommand());
+	add(createVaultCommand());
 	add(createPromptCommand());
 	for (const command of createRenderCommands()) add(command);
 	for (const command of host.commands ?? []) add(command);
@@ -1131,6 +1141,11 @@ export function createCli(host: CliHost) {
 				throw new CliUsageError('Cannot change context within one command snapshot');
 			return resolved;
 		}
+		let userConfigContext: ResolvedCliContext | undefined;
+		function getUserConfigContext(options?: CliOptions): ResolvedCliContext {
+			const context = getConfigContext(options);
+			return (userConfigContext ??= (config && host.config.resolveUserContext?.(config)) ?? context);
+		}
 		let discovery: ConfiguredServiceCatalog | undefined;
 		function getServiceCatalog(options?: CliOptions, adHoc?: CliAdHocService): ConfiguredServiceCatalog {
 			const original = getConfigContext(options);
@@ -1159,6 +1174,7 @@ export function createCli(host: CliHost) {
 				: {}),
 		};
 		return {
+			config,
 			configRevision: config ? host.getConfigRevision?.(config) : undefined,
 			argv,
 			parsed,
@@ -1167,6 +1183,7 @@ export function createCli(host: CliHost) {
 			selectedContext,
 			log,
 			getConfigContext,
+			getUserConfigContext,
 			getServiceCatalog,
 			getServiceOptionsSchema(name: string) {
 				const provider = providers.get(resolveServiceProvider(name) ?? name);
@@ -1208,6 +1225,7 @@ export function createCli(host: CliHost) {
 				configError: snapshot.error,
 				log: snapshot.log,
 				getConfigContext: snapshot.getConfigContext,
+				getUserConfigContext: snapshot.getUserConfigContext,
 				getServiceCatalog: snapshot.getServiceCatalog,
 				getServiceOptionsSchema: snapshot.getServiceOptionsSchema,
 				resolveServiceProvider,
@@ -1217,6 +1235,7 @@ export function createCli(host: CliHost) {
 					const original = snapshot.getConfigContext(options);
 					const resolved = adHoc ? withAdHocService(original, adHoc) : original;
 					const remote = adHoc ? undefined : host.runtime;
+					const userContext = snapshot.getUserConfigContext(options);
 					const getEnv = host.getEnv ?? ((name: string) => host.env?.[name]);
 					const local = remote
 						? undefined
@@ -1230,7 +1249,7 @@ export function createCli(host: CliHost) {
 								createLocalFileSystem: host.createLocalFileSystem,
 								providerPorts: adHoc
 									? undefined
-									: hostProviderPorts(hostExtensions, { context: resolved.name, revision: snapshot.configRevision }),
+									: hostProviderPorts(hostExtensions, { context: resolved.name, revision: snapshot.configRevision, config: snapshot.config }),
 								getEnv: adHoc?.getEnv ? (name) => adHoc.getEnv!(name) ?? getEnv(name) : getEnv,
 							});
 					const runtime = remote ?? local;
@@ -1243,7 +1262,19 @@ export function createCli(host: CliHost) {
 							throw new CliUsageError('Unknown service');
 						}
 						const service = resolved.services[name];
-						if (!remote) providers.get(service.provider);
+						const effective = registeredProvider(service.provider);
+						const userServices = userContext.configuredServices ?? userContext.services;
+						const userService = Object.hasOwn(userServices, name) ? userServices[name] : undefined;
+						const userProvider = userService && registeredProvider(userService.provider);
+						const localSecret = hasServiceSecretReference(service);
+						const originalSecret = userService && userService !== service && hasServiceSecretReference(userService);
+						if (remote && (effective?.localRuntimeOnly || userProvider?.localRuntimeOnly || localSecret || originalSecret))
+							throw new CliUsageError('Selected service requires an authorized local runtime');
+						if ((userProvider?.localRuntimeOnly || originalSecret) && userProvider !== effective)
+							throw new CliUsageError('Project configuration cannot change the selected service provider');
+						if (originalSecret && !localSecret)
+							throw new CliUsageError('Project configuration cannot remove a local credential reference');
+						if (!remote && !effective) providers.get(service.provider);
 						return service;
 					};
 					const guarded: ServiceRuntimeClient = {

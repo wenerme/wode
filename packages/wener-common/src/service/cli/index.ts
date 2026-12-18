@@ -51,3 +51,4 @@ export {
 } from './ServiceCliDefinition';
 export { ServiceCliInputError } from './ServiceCliInputError';
 export { serviceCliInteger, serviceCliRequireYes, ServiceCliYesOption } from './options';
+export { serviceCliConfirmOptions, serviceCliConfirmWrite, ServiceCliHighRiskOption } from './writeRisk';

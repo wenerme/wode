@@ -119,6 +119,14 @@ services:
 
 项目根目录的 dotenv 文件按以下优先级提供引用值：`process.env` > `.env.local` > `.env` > `.wode/.env.local` > `.wode/.env`。dotenv 只由 Node native host 读取，不写回 `process.env`，Web 和 shell host 需要显式注入 `getEnv`。
 
+`baseUrl` 也可写成完整的 `'${env.NAME}'` 或带静态协议的 URL 模板，例如 `'https://${env.SERVICE_HOST}'`。URL 在配置时只做静态校验，执行时展开一次。Vault 的 URL 和 token 只使用实际进程环境，不使用项目 dotenv。
+
+## 本机秘密引用
+
+在受信任的用户配置里，可以用 `'${secrets.NAME}'` 作为 [Vault](service/vault.md) 的整个 `options.auth.token` 值，连接地址必须为固定 HTTPS origin。它不是字符串插值，不可拼接进 URL 或 header，也不从环境变量或其他后端回退。只有真正需要凭据的请求才会查询本机秘密，解析值不写回配置。
+
+在支持的原生宿主上，用 `woctl secret create NAME --input @file` 从私有文件录入，不覆盖已有秘密；`--input -` 只接受管道或重定向，不接受终端输入。macOS 可使用原生钥匙串；Bun 读取本机秘密时须用 `--no-env-file` 启动。普通 `--json`、帮助和目录发现不会显示秘密。
+
 ## 宿主边界与核验
 
 Native 使用文件 store、Node 环境变量和显式 SQL/MCP 适配器。Web 默认使用内存 store，可注入 browser storage、fetch、远程 runtime、文件 I/O；不会自动读取 native YAML、进程环境或本机文件。浏览器 storage 使用自己的序列化视图，不应直接复制内部 map 到 native 文件。

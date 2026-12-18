@@ -73,8 +73,8 @@ export function selectCapabilityService(
 	);
 }
 
-export function listCapabilityServices(context: CliExecution, options: CliOptions, capability: string): void {
-	const resolved = context.getConfigContext(options);
+export function listCapabilityServices(context: CliExecution, options: CliOptions, capability: string,
+	resolved = context.getConfigContext(options)): void {
 	const candidates = capabilityCandidates(context, resolved, capability, capabilityType(options, context));
 	let selected: string | undefined;
 	try {

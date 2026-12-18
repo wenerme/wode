@@ -9,12 +9,16 @@ import {
 	type CliConfigLayerKind,
 	CliConfigNameSchema,
 	type CliConfigStore,
+	type CliServiceConfig,
+	isCliServiceEnabled,
 	parseCliConfig,
 	parseCliConfigLayer,
+	resolveCliContext,
 	serializeCliConfigLayer,
 } from 'common/context';
 import { parseDocument, stringify } from 'yaml';
 import { discoverProjectConfigLayers, mergeProjectConfigLayers, type ProjectConfigSnapshot } from './project-config';
+import { assertVaultSources } from './vault';
 
 interface LayerSnapshot {
 	path: string;
@@ -34,10 +38,13 @@ interface EditSnapshot {
 export interface FileCliConfigStore extends CliConfigStore {
 	createContext(name: string, options?: { context?: string }): Promise<void>;
 	getSnapshotRevision(config: CliConfig): string | undefined;
+	assertTrustedVault(snapshot: CliConfig, name: string, config: Readonly<CliServiceConfig>): Promise<CliServiceConfig>;
 }
 export interface FileCliConfigStoreOptions {
 	cwd?: string;
 	projectLookup?: boolean;
+	/** Explicit host policy, never taken from the CLI's selected configuration path. */
+	trustedVaultDirectory?: string;
 }
 interface Change {
 	path: string;
@@ -51,23 +58,23 @@ function code(error: unknown): string | undefined {
 		? error.code
 		: undefined;
 }
-function revision(content: string): string {
+function revision(content: string | Uint8Array): string {
 	return createHash('sha256').update(content).digest('hex');
 }
 function layerError(path: string, kind: CliConfigLayerKind, message: string): CliConfigError {
 	return new CliConfigError(`${kind} configuration (${basename(path)}): ${message}`);
 }
 async function readLayer(path: string, kind: CliConfigLayerKind, allowMissing: boolean): Promise<LayerSnapshot> {
-	let content: string;
+	let content: Buffer;
 	try {
-		content = await readFile(path, 'utf8');
+		content = await readFile(path);
 	} catch (error) {
 		if (code(error) === 'ENOENT' && allowMissing)
 			return { path, kind, layer: parseCliConfigLayer({}, { kind }), revision: null };
 		throw layerError(path, kind, code(error) === 'ENOENT' ? 'Context file does not exist' : 'Unable to read file');
 	}
 	try {
-		const document = parseDocument(content);
+		const document = parseDocument(content.toString('utf8'));
 		if (document.errors.length) throw new CliConfigError('Invalid YAML');
 		const layer = parseCliConfigLayer(document.contents === null ? {} : document.toJS(), { kind });
 		return { path, kind, layer, revision: revision(content) };
@@ -85,7 +92,7 @@ async function assertRevision(document: Pick<LayerSnapshot, 'path' | 'kind' | 'r
 			// A newly appeared context is not ours to read.
 			throw layerError(document.path, document.kind, 'Configuration changed since load; reload before saving');
 		}
-		actual = revision(await readFile(document.path, 'utf8'));
+		actual = revision(await readFile(document.path));
 	} catch (error) {
 		if (code(error) !== 'ENOENT') {
 			if (error instanceof CliConfigError) throw error;
@@ -114,6 +121,7 @@ export function createFileConfigStore(path: string, options: FileCliConfigStoreO
 	const stem = basename(basePath, extension);
 	const prefix = `${stem}.`;
 	const snapshots = new WeakMap<CliConfig, EditSnapshot>();
+	const trustedVaultDirectory = options.trustedVaultDirectory;
 	const contextPath = (name: string) => {
 		if (!CliConfigNameSchema.safeParse(name).success) throw new CliConfigError('Invalid context name');
 		return join(directory, `${prefix}${name}${extension}`);
@@ -140,6 +148,34 @@ export function createFileConfigStore(path: string, options: FileCliConfigStoreO
 		}
 	}
 	const store: FileCliConfigStore = {
+		resolveUserContext(input) {
+			const snapshot = snapshots.get(input);
+			if (!snapshot) throw new CliConfigError('Configuration snapshot is unavailable');
+			if (!snapshot.project.layers.length) return undefined;
+			const { base, overlay, selected, config } = snapshot;
+			return resolveCliContext({ ...config, services: base.layer.services, defaults: base.layer.defaults,
+				contexts: { ...config.contexts, [selected]: overlay.layer } }, selected);
+		},
+		async assertTrustedVault(input, name, config) {
+			try {
+				const snapshot = snapshots.get(input);
+				if (!snapshot) throw new Error();
+				const { base, overlay, project } = snapshot;
+				const providers = ['vault', 'openbao'];
+				// Even overwritten project contributions cannot authorize Vault connections.
+				for (const { layer } of project.layers) {
+					if (Object.hasOwn(layer.services, name) || Object.keys(layer.defaults).some((key) => providers.includes(key.toLowerCase()))) throw new Error();
+				}
+				const services = Object.hasOwn(overlay.layer.services, name) ? overlay.layer.services : base.layer.services;
+				const trusted = services[name];
+				if (!Object.hasOwn(services, name) || !isCliServiceEnabled(trusted) || !providers.includes(trusted.provider)) throw new Error();
+				await assertVaultSources([base, overlay], trustedVaultDirectory);
+				if (snapshots.get(input) !== snapshot || !isDeepStrictEqual(input, snapshot.config) || !isDeepStrictEqual(config, trusted)) throw new Error();
+				return structuredClone(trusted);
+			} catch {
+				throw new CliConfigError('Untrusted Vault configuration');
+			}
+		},
 		getSnapshotRevision(config) {
 			const snapshot = snapshots.get(config);
 			return snapshot && revision(JSON.stringify([snapshot.base, snapshot.overlay, ...snapshot.project.layers]

@@ -38,6 +38,8 @@ export type { CliMcpServers };
 export interface CliConfigStore {
 	load(options?: { context?: string }): Promise<CliConfig>;
 	save(config: CliConfig): Promise<void>;
+	/** The user context before automatic project layers; undefined when no projection is needed. */
+	resolveUserContext?(config: CliConfig): ResolvedCliContext | undefined;
 	/** Native 宿主显式创建物理 overlay，区别于隐式 local 占位。 */
 	createContext?(name: string, options?: { context?: string }): Promise<void>;
 }

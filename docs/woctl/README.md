@@ -66,6 +66,7 @@ woctl --config ./woctl.yaml search 'TypeScript documentation' --limit 5 --json
 | [Apollo](service/apollo.md) | ConfigService、Portal、Admin、release diff/publish 和 namespace 文档 patch |
 | [Prometheus](service/prometheus.md) | Prometheus/VictoriaMetrics 兼容的 PromQL、range、series、labels 和 metadata 查询 |
 | [MCP](service/mcp.md) | stdio/HTTP 服务器、tools、resources、调用 |
+| [Vault / OpenBao](service/vault.md) | 可信 namespace、KV v1/v2、数据库凭据与单租约撤销 |
 | [AI](service/ai.md) | provider、model、prompt、模板、结构化和流式输出 |
 | [system](service/system.md) | 离线服务调用链验证 |
 

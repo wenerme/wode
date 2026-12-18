@@ -42,6 +42,7 @@ Prometheus 后续补齐 `query/range --query` 表达式、文件、stdin 输入�
 | 领域表格输出 | CliTable 交给普通 renderer 的 table 参数，JSON 保留原始数据 | `apps/woctl/src/service-table-output.test.ts` | 先失败复现 headers/rows 被当对象输出，修正后回归与领域集成通过 |
 | system | 本地 info/echo 和通用调用链 | `apps/woctl/src/core.ts`、`wocli.test.ts` | 应用测试通过 |
 | MCP | servers/tools/resources/read/info/call/grep、连接关闭 | `apps/woctl/src/commands/mcp.test.ts`；`packages/wener-client/src/mcp/connectMcpServer.test.ts` | CLI 测试通过；client 本轮未重跑；外部服务器未测 |
+| Vault / OpenBao | 健康、身份、可信 namespace、KV v1/v2、CAS、历史版本、Database 静态读取、动态签发和单租约撤销 | `packages/wener-client/src/vault/client.test.ts`、`packages/wener-common/src/service/vault/provider.test.ts`、`apps/woctl/src/{services,native}/vault.test.ts` | 协议与授权离线回归，独占 `0600` 秘密输出；通用工具仅提供元数据 |
 | AI 目录与 prompt | provider/model/prompt 管理、生成、dump、模板、结构化、SSE | `apps/woctl/src/commands/ai.test.ts`；`packages/common/src/context/AiCatalog.test.ts`、`AiConfig.test.ts`；`packages/common/src/ai/prompt/execute.errors.test.ts` | CLI 测试通过；common AI 测试本轮未重跑；真实 provider 未测 |
 | 输出和 IO | 普通 renderer/字段投影、基础 WebStream adapter | `packages/wener-common/src/service/cli/createServiceCliCommand.test.ts`、`packages/wener-common/src/cli/CliIO.test.ts` | 通过；未证明完整背压/abort |
 | Native 发布入口 | CLI bundle、PDF/Excel 运行依赖、双语 README、第三方许可 | `apps/woctl/src/built-cli.test.ts`、`scripts/build.ts`；独立临时目录 tarball 验证 | 历史4文件安装样本的PDF/XLSX资源验证保留；当前加入NOTICES为5个包自身文件，解包后默认TTS无需额外ws模块，完整MIT通知验证通过；未发布新版 |
@@ -63,6 +64,8 @@ Prometheus 后续补齐 `query/range --query` 表达式、文件、stdin 输入�
 | base/direct | 根 fetch 对自有公开页面一次成功，maxCharacters=300 生效 | 不等同于各种 HTML 网站结构都可精确抽取正文 |
 | Jina / Exa | 未连接真实供应商 | 自有凭据、可用 reader 和额度；协议与错误映射已有离线测试 |
 | MCP stdio/HTTP | 未连接外部服务器 | 可控测试 server，验证握手、tools/resources/call、关闭和取消 |
+| Vault / OpenBao | 临时 OpenBao 2.7.2 HTTPS 验证 KV v1/v2、CAS、历史版本、嵌套 namespace 与限权 token | HashiCorp Vault 尚未实机验证；真实 HA 和钥匙串未验证 |
+| Vault Database | 临时 OpenBao 2.7.2 和真实 MySQL 8.4.13 验证静态读取、动态签发、SELECT 限权和撤销后不能重新登录；PostgreSQL 18.1 另验嵌套 namespace 的静态读取 | PostgreSQL 动态租约未实测；续期与自动 SQL 凭据交接暂不支持 |
 | AI 各协议 | 未连接 | 用户授权 provider/模型与调用额度；分别验证非流式、SSE、JSON/schema |
 | 浏览器 | 未操作真实浏览器 | CORS、宿主注入、文件/存储权限、取消及持续输出 |
 | 远程 service runtime | 未连接 | 兼容 schema/call 服务端及服务端授权、错误和断连验证 |

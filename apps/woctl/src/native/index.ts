@@ -8,10 +8,12 @@ import { CliUsageError } from '@wener/common/cli';
 import { getAgentCliOutputDefaults } from '@wener/common/cli/getAgentCliOutputDefaults';
 import { createNodeFileSystem } from '@wener/common/fs/server';
 import { createFeishuHostExtension } from '../commands/feishu-host';
+import { createSecretCommand } from '../commands/secret';
 import { createTelegramMtprotoCommand } from '../commands/telegram-mtproto';
 import { DEFAULT_CONFIG_DIRECTORY, DEFAULT_CONFIG_FILENAME, ENV, LEGACY_ENV } from '../const';
 import type { CliHost } from '../createCli';
 import { openNativeByteSource } from './byte-source';
+import { createNativeConfigSecretLookup } from './config-secrets';
 import { createFileConfigStore } from './config';
 import { loadNativeEnv } from './env';
 import { createNativeFeishuArchive } from './feishu-archive';
@@ -34,6 +36,7 @@ import { createNativeSecretService } from './secrets';
 import { createNativeSqlDriver } from './sql';
 import { createTelegramMtprotoTerminal } from './telegram-mtproto-terminal';
 import { convertTerminalImageToPng, loadNativeMarkdownImage } from './terminal-image';
+import { createNativeVaultHost } from './vault';
 import { createXlsxCommand } from './xlsx';
 import { createNativeXlsx } from './xlsx/workbook';
 
@@ -93,10 +96,13 @@ export function createNativeHost(options: { config: string }): CliHost {
 	const config = createFileConfigStore(options.config, { cwd, projectLookup: true });
 	const getEnv = (name: string) => (environment ??= loadNativeEnv(cwd))[name] ?? process.env[name];
 	const secrets = createNativeSecretService();
+	const vault = createNativeVaultHost(config, undefined, createNativeConfigSecretLookup(secrets));
 	return {
 		config,
+		vault,
 		getConfigRevision: config.getSnapshotRevision,
 		hostExtensions: [
+			{ name: 'vault', providerPorts: ({ config }) => config ? { vault: { ...vault.connection(config) } } : undefined },
 			createFeishuHostExtension({
 				authStore: createNativeFeishuAuthStore(resolve(homedir(), DEFAULT_CONFIG_DIRECTORY, 'feishu-auth')),
 				authorization: createNativeFeishuAuthorization(),
@@ -105,6 +111,7 @@ export function createNativeHost(options: { config: string }): CliHost {
 			}),
 		],
 		commands: [
+			createSecretCommand(secrets),
 			createPdfCommand(),
 			createXlsxCommand(),
 			createTelegramMtprotoCommand(
