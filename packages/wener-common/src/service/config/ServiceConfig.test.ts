@@ -30,4 +30,15 @@ describe('service configuration environment references', () => {
 		expect(() => resolveCliServiceConfigEnv(normalizeCliServices([{ name: 'demo', type: 'system', baseUrl: 'env://MISSING' }]).demo, () => undefined))
 			.toThrow('Environment variable MISSING is unavailable');
 	});
+
+	it('previews base URL templates offline, validates the effective URL and does not expand twice', () => {
+		const service = normalizeCliServices([{ name: 'demo', type: 'system', baseUrl: 'https://${env.HOST}/v1' }]).demo;
+		expect(service.baseUrl).toBe('https://${env.HOST}/v1');
+		expect(resolveCliServiceConfigEnv(service, () => 'fixture.example.test').baseUrl).toBe('https://fixture.example.test/v1');
+		expect(() => resolveCliServiceConfigEnv(service, () => 'other.example.test/extra')).toThrow('Invalid URL hostname reference');
+		const whole = normalizeCliServices([{ name: 'demo', type: 'system', baseUrl: '${env.URL}' }]).demo;
+		const lookedUp: string[] = [];
+		expect(() => resolveCliServiceConfigEnv(whole, (name) => { lookedUp.push(name); return '${env.OTHER}'; })).toThrow('Invalid service URL');
+		expect(lookedUp).toEqual(['URL']);
+	});
 });

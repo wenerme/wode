@@ -1,11 +1,18 @@
 import { z } from 'zod';
+import { hasConfigEnvTemplate, isWholeConfigEnvReference, previewConfigUrl, resolveConfigEnvString, type ConfigEnvLookup } from './configEnv';
 import { CliConfigError, configErrorMessage, configObject, isConfigRecord } from './configObject';
 
 export const CliConfigNameSchema = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/, 'Invalid configuration name');
 const serviceType = z
 	.string()
 	.min(1)
-	.refine((value) => value.trim().length > 0, 'Invalid service type');
+	.refine((value) => value.trim().length > 0 && !hasConfigEnvTemplate(value), 'Invalid service type');
+
+const absoluteUrl = z.url();
+const configUrl = z.string().refine((value) => {
+	if (isWholeConfigEnvReference(value)) return true;
+	try { return absoluteUrl.safeParse(previewConfigUrl(value)).success; } catch { return false; }
+}, 'Invalid service URL');
 
 /** 输出保持 provider 必填，兼容现有 runtime；公开输入的 type/api 不被替换或丢弃。 */
 const serviceConfig = configObject(
@@ -17,7 +24,7 @@ const serviceConfig = configObject(
 			api: serviceType.optional(),
 			id: z.string().min(1).optional(),
 			title: z.string().optional(),
-			baseUrl: z.url().optional(),
+			baseUrl: configUrl.optional(),
 			headers: z.record(z.string(), z.string()).optional(),
 			readOnly: z.boolean().default(true),
 			enabled: z.boolean().optional(),
@@ -46,10 +53,10 @@ export type CliServiceConfig = z.infer<typeof CliServiceConfigSchema>;
 
 const ENV_REFERENCE = /^env:\/\/([A-Za-z_][A-Za-z0-9_]*)$/u;
 
-/** Resolve exact env:// references without importing a host runtime or mutating the input. */
+/** Resolve baseUrl templates and legacy exact env:// values once, without rewriting the input. */
 export function resolveCliServiceConfigEnv(
 	config: CliServiceConfig,
-	getEnv?: (name: string) => string | undefined,
+	getEnv?: ConfigEnvLookup,
 ): CliServiceConfig {
 	function resolve(value: unknown): unknown {
 		if (typeof value === 'string') {
@@ -64,7 +71,11 @@ export function resolveCliServiceConfigEnv(
 			return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, resolve(entry)]));
 		return value;
 	}
-	const result = CliServiceConfigSchema.safeParse(resolve(config));
+	const { baseUrl, ...fields } = config;
+	const resolved = resolve(fields) as Omit<CliServiceConfig, 'baseUrl'>;
+	const url = baseUrl === undefined ? undefined : resolveConfigEnvString(baseUrl, getEnv, { url: true });
+	if (url !== undefined && !absoluteUrl.safeParse(url).success) throw new CliConfigError('Invalid service URL');
+	const result = CliServiceConfigSchema.safeParse({ ...resolved, ...(url !== undefined && { baseUrl: url }) });
 	if (!result.success) throw new CliConfigError(configErrorMessage(result.error));
 	return result.data;
 }

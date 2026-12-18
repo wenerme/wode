@@ -1,5 +1,5 @@
 import type { CliServiceConfig } from '../config';
-import { CliConfigError, isCliServiceEnabled, normalizeCliServices, resolveCliServiceConfigEnv } from '../config';
+import { assertServiceSecretReferences, CliConfigError, isCliServiceEnabled, normalizeCliServices, resolveCliServiceConfigEnv } from '../config';
 import type { RedisAdapterFactory } from '../redis/IRedisService';
 import type { EdgeTtsSocketFactory } from '@wener/client/tts';
 import type {
@@ -31,6 +31,14 @@ export interface ServiceProviderDefinition<S = unknown> extends ServiceProviderM
 	/** The provider enforces a requested principal before sending any request. */
 	principalBinding?: boolean;
 	optionsSchema?: ServiceOptionsSchema;
+	/** Configuration admission that needs neither environment values nor a client. */
+	checkConfig?(config: Readonly<CliServiceConfig>): void;
+	/** Resolve raw connection fields through the provider's authorized host, not the registry environment. */
+	configResolution?: 'provider';
+	/** Exact credential fields in which the provider can resolve local secret references. */
+	secretFields?: readonly (readonly string[])[];
+	/** This provider cannot delegate CLI tool calls to an independently injected runtime. */
+	localRuntimeOnly?: boolean;
 	contract?: ServiceContract;
 	/** When present, this is the complete tool set, including an explicitly empty set. */
 	operations?: Readonly<Record<string, ServiceOperation<S>>>;
@@ -69,6 +77,9 @@ interface RegisteredProvider {
 	readonly aliases: readonly string[];
 	readonly provides: readonly string[];
 	readonly optionsSchema?: ServiceOptionsSchema;
+	readonly checkConfig?: ServiceProviderDefinition['checkConfig'];
+	readonly configResolution?: ServiceProviderDefinition['configResolution'];
+	readonly secretFields?: ServiceProviderDefinition['secretFields'];
 	readonly contract?: ServiceContract;
 	readonly create: ServiceProviderDefinition['create'];
 }
@@ -219,6 +230,9 @@ export class ServiceRegistry {
 			aliases: Object.freeze([...aliases]),
 			provides: Object.freeze([...provider.provides]) as readonly string[],
 			optionsSchema: provider.optionsSchema,
+			checkConfig: provider.checkConfig,
+			configResolution: provider.configResolution,
+			secretFields: provider.secretFields && Object.freeze(provider.secretFields.map((field) => Object.freeze([...field]))),
 			contract: provider.contract,
 			create: provider.create,
 		};
@@ -267,10 +281,13 @@ export class ServiceRegistry {
 		const existing = this.#entries.get(service.name);
 		if (existing) return existing.promise as Promise<Record<PropertyKey, unknown>>;
 		const promise = Promise.resolve()
-			.then(() =>
-				provider.create({
+			.then(() => {
+				const hasLocalSecret = assertServiceSecretReferences(service.config, provider.secretFields);
+				provider.checkConfig?.(service.config);
+				const providerResolution = provider.configResolution === 'provider' || hasLocalSecret;
+				return provider.create({
 					name: service.name,
-					config: resolveCliServiceConfigEnv(service.config, this.#getEnv),
+					config: providerResolution ? service.config : resolveCliServiceConfigEnv(service.config, this.#getEnv),
 					context: this.#context,
 					fetch: this.#fetch,
 					sqlDriver: this.#sqlDriver,
@@ -278,9 +295,9 @@ export class ServiceRegistry {
 					edgeTtsSocketFactory: this.#edgeTtsSocketFactory,
 					createLocalFileSystem: this.#createLocalFileSystem,
 					hostPorts: this.#providerPorts?.[provider.name],
-					getEnv: this.#getEnv,
-				}),
-			)
+					getEnv: providerResolution ? undefined : this.#getEnv,
+				});
+			})
 			.then((created) => {
 				if (!isObject(created)) invalid('Service provider returned an invalid service');
 				for (const capability of provider.provides) {

@@ -2,7 +2,7 @@ import type { z } from 'zod';
 import { toJsonSchema } from '../../schema';
 import type { ServiceCapability } from '../registry';
 import { defineServiceOperation } from './defineServiceOperation';
-import type { ServiceCallOptions, ServiceOperation } from './types';
+import type { ServiceCallOptions, ServiceOperation, ServiceWriteRisk } from './types';
 
 /** MCP-style tool annotations, attached to an oRPC contract procedure via `.meta()`. */
 export interface ServiceToolMeta {
@@ -10,6 +10,8 @@ export interface ServiceToolMeta {
 	description?: string;
 	readOnlyHint?: boolean;
 	destructiveHint?: boolean;
+	/** Optional enforced CLI risk, independent of descriptive hints. */
+	writeRisk?: ServiceWriteRisk;
 	/** Tool accepts an opt-in `dryRun: true` input flag that previews a write without performing it. */
 	supportsDryRun?: boolean;
 }

@@ -1,7 +1,7 @@
 import type { SqlAdapterFactory } from '../sql/types';
 import type { RedisAdapterFactory } from '../redis';
 import type { EdgeTtsSocketFactory } from '@wener/client/tts';
-import { resolveCliServiceConfigEnv } from '../config';
+import { assertServiceSecretReferences, resolveCliServiceConfigEnv } from '../config';
 import { getEnabledService } from './getEnabledService';
 import { assertDryRunSupported, isDryRunBypass } from './dryRun';
 import type { ServiceProviderRegistry } from './ServiceProviderRegistry';
@@ -41,8 +41,9 @@ export function createServiceRuntime(options: {
 		let pending = clients.get(name);
 		if (!pending) {
 			const provider = options.providers.get(config.provider);
-			pending = Promise.resolve().then(() =>
-				provider.create({
+			pending = Promise.resolve().then(() => {
+				if (!provider.deferConfigResolution) assertServiceSecretReferences(config);
+				return provider.create({
 					name,
 					config: provider.deferConfigResolution ? config : resolveCliServiceConfigEnv(config, options.getEnv),
 					context,
@@ -53,8 +54,8 @@ export function createServiceRuntime(options: {
 					createLocalFileSystem: options.createLocalFileSystem,
 					hostPorts: options.providerPorts?.[provider.name],
 					getEnv: options.getEnv,
-				}),
-			);
+				});
+			});
 			clients.set(name, pending);
 		}
 		return pending;

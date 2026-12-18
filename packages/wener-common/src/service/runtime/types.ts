@@ -31,6 +31,8 @@ export interface ResolvedServiceContext {
 	configuredServices?: Readonly<Record<string, CliServiceConfig>>;
 }
 
+export type ServiceWriteRisk = 'write' | 'high-risk-write';
+
 export interface ServiceTool {
 	title?: string;
 	description?: string;
@@ -124,6 +126,8 @@ export function mergeServiceCallValue(label: 'identity' | 'principal', base?: st
 export type LocalFileSystemFactory = (options: { root: string }) => IFileSystem | Promise<IFileSystem>;
 export interface ServiceProvider extends ServiceProviderMetadata {
 	name: string;
+	/** This provider cannot delegate CLI tool calls to an independently injected runtime. */
+	localRuntimeOnly?: boolean;
 	/** Typed adapters resolve references when loading a capability, after schema discovery. */
 	deferConfigResolution?: boolean;
 	aliases?: readonly string[];

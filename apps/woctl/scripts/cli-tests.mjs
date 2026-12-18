@@ -12,6 +12,10 @@ const catalogFixtures = new Set([
 	'packages/wener-common/src/service/catalog/catalog.test.ts',
 	'packages/wener-common/src/service/runtime/serviceCatalogView.test.ts',
 ]);
+const configFixtures = new Set([
+	'packages/wener-common/src/service/config/configSecrets.test.ts',
+	'packages/wener-common/src/service/config/ServiceConfig.test.ts',
+]);
 const files = [
 	...new Set(
 		execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
@@ -20,7 +24,7 @@ const files = [
 			maxBuffer: 64 * 1024 * 1024,
 		})
 			.split('\0')
-			.filter((file) => (pattern.test(file) || catalogFixtures.has(file)) && !file.includes('ignored') && existsSync(resolve(cwd, file))),
+			.filter((file) => (pattern.test(file) || catalogFixtures.has(file) || configFixtures.has(file)) && !file.includes('ignored') && existsSync(resolve(cwd, file))),
 	),
 ].sort();
 const args = process.argv.slice(2);
