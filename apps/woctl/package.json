@@ -20,7 +20,7 @@
 		"dist/cli.js",
 		"README.md",
 		"README.zh-Hans.md",
-		"THIRD_PARTY_NOTICES.md"
+		"LICENSE"
 	],
 	"exports": {
 		"./node": {

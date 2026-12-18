@@ -92,4 +92,4 @@ The service SDK returns `Uint8Array`. Generic schema/call transport uses a bound
 
 Native woctl supplies the socket and file ports. A browser or custom host injects its own compatible transport and binary output ports. Node `ws` is excluded from the browser core. The CLI bundle contains its Node transport, so CLI users do not install `ws` separately.
 
-Protocol checksum attribution is included in the package's `THIRD_PARTY_NOTICES.md`. Tests use fake transports and local responses; public Edge synthesis has also been tested with a short non-sensitive phrase. Model-backed behavior is validated against mocks rather than a private deployment.
+Protocol checksum attribution is included in the package's [LICENSE](../../../apps/woctl/LICENSE). Tests use fake transports and local responses; public Edge synthesis has also been tested with a short non-sensitive phrase. Model-backed behavior is validated against mocks rather than a private deployment.
