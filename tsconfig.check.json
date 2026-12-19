@@ -1,0 +1,27 @@
+{
+	"files": [],
+	"references": [
+		{ "path": "./apps/apis" },
+		{ "path": "./apps/console" },
+		{ "path": "./apps/server" },
+		{ "path": "./apps/storybook" },
+		{ "path": "./apps/woctl" },
+		{ "path": "./apps/wode" },
+		{ "path": "./packages/common" },
+		{ "path": "./packages/system" },
+		{ "path": "./packages/ui" },
+		{ "path": "./packages/wener-ai" },
+		{ "path": "./packages/wener-api-cli" },
+		{ "path": "./packages/wener-client" },
+		{ "path": "./packages/wener-common" },
+		{ "path": "./packages/wener-console" },
+		{ "path": "./packages/wener-feishu-devdocs-mcp" },
+		{ "path": "./packages/wener-mcp-cli" },
+		{ "path": "./packages/wener-mcps" },
+		{ "path": "./packages/wener-miniquery" },
+		{ "path": "./packages/wener-mssql-mcp" },
+		{ "path": "./packages/wener-reaction" },
+		{ "path": "./packages/wener-server" },
+		{ "path": "./packages/wener-utils" }
+	]
+}

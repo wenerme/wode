@@ -1,0 +1,53 @@
+{
+	"apps/console/.storybook/preview.tsx": {
+		"react-hooks/rules-of-hooks": { "count": 2 }
+	},
+	"packages/common/src/tui/terminal-markdown.ts": {
+		"react-hooks/rules-of-hooks": { "count": 1 }
+	},
+	"packages/wener-console/.storybook/preview.tsx": {
+		"react-hooks/rules-of-hooks": { "count": 2 }
+	},
+	"packages/wener-console/src/components/DynamicRender/showDialog.tsx": {
+		"react-hooks/rules-of-hooks": { "count": 3 }
+	},
+	"packages/wener-console/src/components/ImagePreview/ImagePreview.tsx": {
+		"react-hooks/rules-of-hooks": { "count": 8 }
+	},
+	"packages/wener-console/src/components/ViewModeRenderer.tsx": {
+		"react-hooks/rules-of-hooks": { "count": 1 }
+	},
+	"packages/wener-console/src/components/Zoom/Zoom.tsx": {
+		"react-hooks/rules-of-hooks": { "count": 2 }
+	},
+	"packages/wener-console/src/components/links/NavLink.tsx": {
+		"react-hooks/rules-of-hooks": { "count": 1 }
+	},
+	"packages/wener-console/src/components/renderSettingFormFromSchema.tsx": {
+		"react/jsx-key": { "count": 1 }
+	},
+	"packages/wener-console/src/console/components/ReactRouterTracker.tsx": {
+		"react-hooks/rules-of-hooks": { "count": 3 }
+	},
+	"packages/wener-console/src/console/components/RootRouterReactor.tsx": {
+		"react-hooks/rules-of-hooks": { "count": 2 }
+	},
+	"packages/wener-console/src/floating/Popover.tsx": {
+		"react-hooks/rules-of-hooks": { "count": 8 }
+	},
+	"packages/wener-console/src/floating/Tooltip.tsx": {
+		"react-hooks/rules-of-hooks": { "count": 1 }
+	},
+	"packages/wener-console/src/floating/usePopover.tsx": {
+		"react-hooks/rules-of-hooks": { "count": 4 }
+	},
+	"packages/wener-console/src/pages/NonIdealPage/NonIdealPage.tsx": {
+		"react-hooks/rules-of-hooks": { "count": 3 }
+	},
+	"packages/wener-console/src/react-hook-form/ReactHookForm.tsx": {
+		"react-hooks/rules-of-hooks": { "count": 1 }
+	},
+	"packages/wener-reaction/src/hooks/useDebugRender.tsx": {
+		"react-hooks/rules-of-hooks": { "count": 2 }
+	}
+}

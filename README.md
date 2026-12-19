@@ -31,11 +31,12 @@ Legacy experiments and the former standalone web/playground applications are not
 
 - Node.js `^24.15.0 || >=26.0.0`
 - pnpm `12.4.2`
+- Bun `>=1.5.0` for development lint and type checks (CI pins [`.bun-version`](.bun-version))
 - Just `1.58.0` or newer
 - Buf CLI for protobuf formatting, linting, and generation
 - Chromium for the package Storybook interaction tests
 
-The required package-manager and runtime versions are declared in the root `package.json`. Install pnpm with Corepack or through your preferred system package manager, then install dependencies:
+Install the Node.js and pnpm versions declared in the root `package.json` and Bun from [its releases](https://github.com/oven-sh/bun/releases). pnpm remains the workspace package manager; Bun does not replace Node.js for builds or published packages. Install dependencies with:
 
 ```bash
 corepack enable
@@ -58,14 +59,25 @@ Run commands from the repository root unless a command includes `-C`.
 | `just workspace::build`                 | Build workspace packages and applications through Turbo.                                                |
 | `just workspace::test`                  | Run workspace tests through Turbo.                                                                      |
 | `just tools::fmt`                       | Format TypeScript, TSX, and Markdown with Biome.                                                         |
-| `just tools::lint`                      | Lint with Biome.                                                                                        |
-| `just tools::typecheck`                 | Run every package typecheck that defines one.                                                           |
+| `just tools::lint`                      | Run Bun's native linter (`--quiet` reports errors only).                                                |
+| `just tools::check` / `just tools::typecheck` | Check all workspace projects with Bun; pass `--force` to recheck everything.                       |
+| `just tools::style-check`               | Check formatting and existing Biome rules.                                                              |
 | `just buf::fmt` / `just buf::lint`       | Format or lint the canonical protobuf tree.                                                             |
 | `just buf::gen`                         | Generate protobuf clients and normalize generated output.                                               |
-| `just ci::check`                        | Run the CI baseline: frozen install, protobuf checks, Biome, typechecks, and selected tests.             |
+| `just ci::check`                        | Run the CI baseline: frozen install, protobuf checks, Bun lint/typecheck, Biome lint, and selected tests. |
 | `just ci::test --base origin/main`      | Run the offline CI tests related to changes since a Git base; use `just ci::test` for the full baseline. |
 
 Vite and Vitest own the repository's test workflow. New test files should import test APIs from `vitest` and run through `pnpm exec vitest run` or the package script that wraps it.
+
+The root `lint`, `check`, and `typecheck` scripts use Bun 1.5's built-in tools. The checker uses [`tsconfig.check.json`](tsconfig.check.json) to follow each package's own TypeScript configuration without emitting files. Local incremental results live in ignored `*.bun-check.tsbuildinfo` files; CI passes `--incremental false` for a full check. Add new typecheck-enabled workspaces to the solution. Package-local `pnpm run typecheck` and root `pnpm run typecheck:tsc` retain the TypeScript compiler as an independent reference check.
+
+```bash
+just tools::lint --changed=origin/main
+just tools::typecheck --incremental false
+bun check --no-script -p packages/wener-utils/tsconfig.json
+```
+
+Use `--no-script` for direct native commands when the package also defines that script name. [`bunfig.toml`](bunfig.toml) defines the native lint exclusions. [`eslint-suppressions.json`](eslint-suppressions.json) records the pre-existing React lint violations at the migration boundary; prune resolved entries rather than adding suppressions for new violations. Bun's type-aware lint is available via `--type-aware` when needed. Biome still owns formatting and remains a supplemental lint check in CI during the transition.
 
 The root [`justfile`](justfile) declares domain modules with `mod`. Package justfiles declare `mod package '../../just/package.just'` to expose the shared lifecycle under `package::`. Shared tasks run in the owning package directory, including when invoked from a package subdirectory:
 
@@ -86,7 +98,7 @@ Workspace orchestration lives in `just/workspace.just`, `just/ci.just`, and the 
 
 ```bash
 pnpm -C packages/ui test
-pnpm -C packages/ui typecheck
+bun check --no-script -p packages/ui/tsconfig.json
 pnpm -C packages/ui build
 ```
 
@@ -116,7 +128,7 @@ Generation updates the checked-in clients under `packages/common/src/protos`. CI
 
 ## CI and branches
 
-The GitHub Actions Build workflow runs on `main`, `develop`, and pull requests targeting those branches. It installs the declared pnpm, Node.js, and Just versions, runs `just ci::check`, runs the package UI tests, and builds the package Storybook. The default public branch is `main`; `develop` is the protected integration branch.
+The GitHub Actions Build workflow runs on `main`, `develop`, and pull requests targeting those branches. It installs the declared pnpm, Node.js, Bun, and Just versions, runs `just ci::check`, runs the package UI tests, and builds the package Storybook. The default public branch is `main`; `develop` is the protected integration branch.
 
 Pull requests provide their target commit as `WODE_TEST_BASE`. The CI test wrapper uses Vite+ related testing for ordinary source and Storybook changes, skips documentation-only changes, and falls back to full coverage for dependency, configuration, generated, deleted, or ambiguous inputs. Pushes and manual runs keep the full test baseline.
 
@@ -129,7 +141,7 @@ pnpm -C packages/ui test
 pnpm -C packages/ui build-storybook:static
 ```
 
-The root task entrypoint is `just`; there is no second root Makefile to keep in sync. Keep protobuf output deterministic, use Vite+ commands for new formatting and tests, and keep reusable UI contracts separate from application-specific behavior.
+The root task entrypoint is `just`; there is no second root Makefile to keep in sync. Keep protobuf output deterministic, use Bun for lint/type checks, Biome for formatting, and Vitest for tests. Keep reusable UI contracts separate from application-specific behavior.
 
 ## License
 

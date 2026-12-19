@@ -7,7 +7,8 @@ import { expect, test } from 'vitest';
 function assertPaths(query: AnyDocumentQuery, row: object, expected: boolean, options?: DocumentEvalOptions) {
 	const ast = documentQueryToExpr(query, options);
 	const text = formatDocumentQuery(query, options).join(' AND ') || 'TRUE';
-	expect(compileDocumentPredicate(query, options)(row), text).toBe(expected);
+	// These fixtures deliberately exercise dynamic queries, not a typed row schema.
+	expect(compileDocumentPredicate<any>(query, options)(row), text).toBe(expected);
 	expect(compilePredicate(parseQuery(text), options)(row), text).toBe(expected);
 	if (ast) expect(compilePredicate(parseQuery(formatQuery(ast)), options)(row), text).toBe(expected);
 }
@@ -88,7 +89,7 @@ test('opts in to the same regex and function extension points', () => {
 
 test('does not silently accept a Doc Query that cannot be converted', () => {
 	expect(() => compileDocumentPredicate({ _id: 1 })).toThrow(/Field can not be written/);
-	expect(() => compileDocumentPredicate({ a: { $elemMatch: { b: 1 } } } as AnyDocumentQuery)).toThrow(
+	expect(() => compileDocumentPredicate<any>({ a: { $elemMatch: { b: 1 } } } as AnyDocumentQuery)).toThrow(
 		/Unsupported operator/,
 	);
 	expect(() => compileDocumentPredicate(Object.create({ $$disable: true }))).toThrow(/expected an object/);
@@ -152,7 +153,7 @@ test('generated Doc predicates and rendered MiniQuery agree with an independent 
 	}
 	for (let i = 0; i < 300; i++) {
 		const [query, check] = build(4);
-		const matchDoc = compileDocumentPredicate(query);
+		const matchDoc = compileDocumentPredicate<any>(query);
 		const text = formatDocumentQuery(query).join(' AND ');
 		const matchMini = compilePredicate(parseQuery(text));
 		for (const row of [{}, { a: null }, { a: -1 }, { a: 0 }, { a: 1 }, { a: 2 }]) {

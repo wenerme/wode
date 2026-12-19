@@ -33,6 +33,9 @@ jobs:
         with:
           node-version: 24.15.0
           cache: pnpm
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
 
       - name: Install Buf CLI
         uses: bufbuild/buf-setup-action@v1
@@ -78,10 +81,13 @@ jobs:
         with:
           node-version: 24.15.0
           cache: pnpm
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
       - run: pnpm install --frozen-lockfile
       - name: Build Wode Storybook
         run: |
-          pnpm -C apps/storybook typecheck
+          bun check --no-script -p apps/storybook/tsconfig.json --noEmit --incremental false
           pnpm -C apps/storybook build
       - name: Smoke test static output
         run: |
@@ -101,13 +107,16 @@ jobs:
         with:
           node-version: 24.15.0
           cache: pnpm
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
       - run: pnpm install --frozen-lockfile
       - name: Check and build Waku apps
         env:
           VERCEL: '1'
         run: |
           for app in wode apis; do
-            pnpm -C "apps/$app" typecheck
+            bun check --no-script -p "apps/$app/tsconfig.json" --noEmit --incremental false
             pnpm -C "apps/$app" test
             pnpm -C "apps/$app" build
           done

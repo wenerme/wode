@@ -14,8 +14,9 @@ check:
     git diff --check
     git diff --exit-code -- proto buf.yaml buf.gen.yaml packages/common/src/protos
     just --justfile packages/wener-miniquery/justfile generate-check
+    just tools::lint --quiet
     pnpm exec biome lint .
-    pnpm -r --if-present run typecheck
+    just tools::typecheck --incremental false
     just ci::test
 
 # Without a base, run the complete offline baseline. For PR-like selection:

@@ -1,0 +1,19 @@
+[lint]
+# Keep the generated and experimental source exclusions of the workspace linter.
+# Bun already honors .gitignore when discovering source files.
+ignorePatterns = [
+  "packages/common/src/poc/",
+  "packages/common/src/protos/",
+  "packages/wener-client/libs/WeWorkFinanceSdk/",
+  "**/*.gen.ts",
+  "**/*_pb.d.ts",
+  "**/*_pb.js",
+  "**/*_pb.ts",
+  "**/*_connect.ts",
+  "**/parser.js",
+]
+
+[lint.rules]
+# Like the existing correctness-oriented policy, do not require rewriting
+# protocol boundaries and generic adapters just to eliminate explicit any.
+"@typescript-eslint/no-explicit-any" = "off"

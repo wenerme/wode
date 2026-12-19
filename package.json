@@ -22,9 +22,10 @@
 	},
 	"keywords": [],
 	"scripts": {
-		"typecheck": "pnpm -r --no-bail run typecheck",
-		"lint": "biome lint .",
-		"check": "biome lint .",
+		"typecheck": "node scripts/bun-tool.mjs workspace-check",
+		"typecheck:tsc": "pnpm -r --no-bail run typecheck",
+		"lint": "node scripts/bun-tool.mjs lint",
+		"check": "node scripts/bun-tool.mjs workspace-check",
 		"build": "just workspace::build",
 		"dev": "just workspace::dev",
 		"duplicates:report": "jscpd --config .jscpd.json --workers 4 apps/server/src apps/console/src packages/wener-server/src packages/wener-client/src packages/wener-common/src packages/wener-utils/src packages/wener-ai/src packages/common/src",

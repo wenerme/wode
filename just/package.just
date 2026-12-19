@@ -10,15 +10,15 @@ fmt *args:
 
 [working-directory(justfile_directory())]
 lint *args:
-    pnpm exec biome lint src "$@"
+    node "$(git rev-parse --show-toplevel)/scripts/bun-tool.mjs" lint src "$@"
 
 [working-directory(justfile_directory())]
 lint-fix *args:
-    pnpm exec biome lint --write src "$@"
+    node "$(git rev-parse --show-toplevel)/scripts/bun-tool.mjs" lint --fix src "$@"
 
 [working-directory(justfile_directory())]
 typecheck *args:
-    pnpm exec tsc --noEmit "$@"
+    node "$(git rev-parse --show-toplevel)/scripts/bun-tool.mjs" check --noEmit "$@"
 
 [working-directory(justfile_directory())]
 test *args:

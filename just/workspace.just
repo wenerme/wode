@@ -8,6 +8,7 @@ info:
     printf 'Branch:     %s\n' "$(git branch --show-current)"
     printf 'Commit:     %s\n' "$(git rev-parse --short HEAD)"
     printf 'Node:       %s\n' "$(node --version)"
+    printf 'Bun:        %s\n' "$(bun --version)"
     printf 'pnpm:       %s\n' "$(pnpm --version)"
     printf 'just:       %s\n' "$(just --version)"
 

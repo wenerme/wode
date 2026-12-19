@@ -10,16 +10,18 @@ fmt *args:
     pnpm exec biome format --write "$@" '!packages/common/src/protos/**'
 
 lint *args:
-    pnpm exec biome lint "$@"
+    node scripts/bun-tool.mjs lint "$@"
 
 lint-fix *args:
-    pnpm exec biome lint --write "$@"
+    node scripts/bun-tool.mjs lint --fix "$@"
 
-check *args:
+style-check *args:
     pnpm exec biome check . "$@"
 
-typecheck:
-    pnpm -r --if-present run typecheck
+typecheck *args:
+    node scripts/bun-tool.mjs workspace-check "$@"
+
+alias check := typecheck
 
 vitest-test *args:
     pnpm exec vitest run "$@"
