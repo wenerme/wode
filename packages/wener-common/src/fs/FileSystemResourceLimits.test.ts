@@ -1,11 +1,11 @@
 import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createNodeFileSystem } from '@wener/common/fs/node';
+import { afterEach, describe, expect, it } from 'vitest';
 import { createBrowserFileSystem } from './createBrowserFileSystem';
 import { createWebDavFileSystem } from './createWebDavFileSystem';
 import { createJustBashFileSystemAdapter } from './just-bash';
-import { createNodeFileSystem } from './server/createNodeFileSystem';
 import { createWebDavMockServer } from './tests/createWebDavMockServer';
 
 const temporaryDirectories: string[] = [];

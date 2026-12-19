@@ -79,6 +79,8 @@ bun check --no-script -p packages/wener-utils/tsconfig.json
 
 Use `--no-script` for direct native commands when the package also defines that script name. [`bunfig.toml`](bunfig.toml) defines the native lint exclusions. [`eslint-suppressions.json`](eslint-suppressions.json) records the pre-existing React lint violations at the migration boundary; prune resolved entries rather than adding suppressions for new violations. Bun's type-aware lint is available via `--type-aware` when needed. Biome still owns formatting and remains a supplemental lint check in CI during the transition.
 
+For woctl's optional Bun AOT, JIT and bytecode builds, see [experimental CLI compilation](docs/woctl/compilation.md).
+
 The root [`justfile`](justfile) declares domain modules with `mod`. Package justfiles declare `mod package '../../just/package.just'` to expose the shared lifecycle under `package::`. Shared tasks run in the owning package directory, including when invoked from a package subdirectory:
 
 ```bash

@@ -6,7 +6,7 @@ import { getTelegramMtprotoIdentity, loginTelegramMtproto } from '@wener/client/
 import { createNodeEdgeTtsSocketFactory } from '@wener/client/tts/node';
 import { CliUsageError } from '@wener/common/cli';
 import { getAgentCliOutputDefaults } from '@wener/common/cli/getAgentCliOutputDefaults';
-import { createNodeFileSystem } from '@wener/common/fs/server';
+import { createNodeFileSystem } from '@wener/common/fs/node';
 import { createFeishuHostExtension } from '../commands/feishu-host';
 import { createSecretCommand } from '../commands/secret';
 import { createTelegramMtprotoCommand } from '../commands/telegram-mtproto';

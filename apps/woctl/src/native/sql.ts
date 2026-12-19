@@ -1,7 +1,7 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import type { SqlAdapter, SqlAdapterFactory, SqlCallOptions } from '@wener/common/service/sql';
-import { SQLITE_PROCESS_SOURCE } from './sqlite-process-source';
+import { getSqliteWorkerCommand } from './sqlite-worker-command';
 
 function timeout(value: unknown, fallback = 30_000): number {
 	if (value === undefined) return fallback;
@@ -66,7 +66,7 @@ export function createSqliteAdapter(options: {
 		}
 		pending.clear();
 		closePromise ??=
-			!worker || worker.exitCode !== null || worker.signalCode !== null
+			!worker || worker.pid === undefined || worker.exitCode !== null || worker.signalCode !== null
 				? Promise.resolve()
 				: new Promise<void>((resolve) => {
 						worker!.once('close', () => resolve());
@@ -79,12 +79,23 @@ export function createSqliteAdapter(options: {
 		if (closed) return Promise.reject(new Error('SQL connection is closed'));
 		const timeoutMs = timeout(callOptions.timeoutMs, options.timeoutMs);
 		if (!worker) {
-			worker = spawn(process.execPath, ['-e', SQLITE_PROCESS_SOURCE], {
-				stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
-				serialization: 'advanced',
+			const { executable, args } = getSqliteWorkerCommand();
+			const failure = new Error('SQL connection failed');
+			try {
+				worker = spawn(executable, args, {
+					stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
+					serialization: 'advanced',
+				});
+			} catch {
+				void stop(failure);
+				return Promise.reject(failure);
+			}
+			worker.on('error', () => {
+				void stop(failure);
 			});
-			worker.stderr?.resume();
-			worker.send({ method: 'initialize', input: options });
+			worker.on('exit', () => {
+				void stop(new Error('SQL connection is closed'));
+			});
 			worker.on('message', ({ id, result, error }: { id: number; result: T; error?: string }) => {
 				const call = pending.get(id);
 				if (!call) return;
@@ -93,12 +104,20 @@ export function createSqliteAdapter(options: {
 				if (error) call.reject(new Error('SQL request failed'));
 				else call.resolve(result);
 			});
-			worker.on('error', () => {
-				void stop(new Error('SQL connection failed'));
-			});
-			worker.on('exit', () => {
-				void stop(new Error('SQL connection is closed'));
-			});
+			worker.stderr?.resume();
+			if (!worker.connected || typeof worker.send !== 'function') {
+				void stop(failure);
+				return Promise.reject(failure);
+			}
+			try {
+				worker.send({ method: 'initialize', input: options }, (error) => {
+					if (error) void stop(failure);
+				});
+			} catch {
+				void stop(failure);
+				return Promise.reject(failure);
+			}
+			if (closed) return Promise.reject(failure);
 		}
 		return new Promise<T>((resolve, reject) => {
 			const id = ++sequence;

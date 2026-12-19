@@ -22,8 +22,8 @@ function versionAtLeast(actual, minimum) {
 	return true;
 }
 
-if (!['lint', 'check', 'workspace-check'].includes(command)) {
-	fail('Usage: node scripts/bun-tool.mjs <lint|check|workspace-check> [...args]');
+if (!['lint', 'check', 'workspace-check', 'compile'].includes(command)) {
+	fail('Usage: node scripts/bun-tool.mjs <lint|check|workspace-check|compile> [...args]');
 }
 
 // Before 1.5, `bun lint` can resolve back to the package.json lint script.
@@ -31,7 +31,7 @@ if (!['lint', 'check', 'workspace-check'].includes(command)) {
 const version = spawnSync('bun', ['--version'], { encoding: 'utf8' });
 const actual = version.stdout?.trim() ?? '';
 if (version.status !== 0 || !versionAtLeast(actual, minimum)) {
-	fail(`Bun >=${minimum} is required for lint/check (found ${actual || 'none'}). Install the version in .bun-version.`);
+	fail(`Bun >=${minimum} is required (found ${actual || 'none'}). Install the version in .bun-version.`);
 }
 
 let cwd = process.cwd();

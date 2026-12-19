@@ -4,6 +4,19 @@ set positional-arguments
 default:
     @just --list
 
+# Build an opt-in Bun AOT/JIT/bytecode candidate, separate from the npm CLI.
+compile *args:
+    node --import tsx scripts/compile.ts "$@"
+
+# Inspect the source graph without writing an executable. See `compile --explain=trim` for the external-aware report.
+compile-explain report='summary':
+    #!/usr/bin/env bash
+    set -euo pipefail
+    report=${1:-summary}
+    flag="--explain=$report"
+    if [[ "$report" == summary ]]; then flag=--explain; fi
+    node ../../scripts/bun-tool.mjs check --aot "$flag" src/cli/main.ts
+
 # Run only Git-listed shared CLI and offline host fixtures (`--list` or repeatable `--only FILE`).
 cli-test *args:
     node scripts/cli-tests.mjs "$@"

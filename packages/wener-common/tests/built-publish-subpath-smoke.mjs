@@ -7,7 +7,8 @@ const packageRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const packageJson = JSON.parse(await readFile(join(packageRoot, 'package.json'), 'utf8'));
 const subpath = './server/utils';
 const publishExports = packageJson.publishConfig?.exports;
-if (!publishExports || typeof publishExports !== 'object' || !publishExports['./*']) throw new Error(`Missing publish export for ${subpath}`);
+if (!publishExports || typeof publishExports !== 'object' || !publishExports['./*'])
+	throw new Error(`Missing publish export for ${subpath}`);
 
 const temporaryRoot = await mkdtemp(join(tmpdir(), 'wener-common-publish-smoke-'));
 try {
@@ -66,6 +67,8 @@ try {
 		smokeModule,
 		`import { loadEnvConf, parseDotEnv } from '@wener/common/server/utils';
 import { createMemoryServiceCatalog } from '@wener/common/service/catalog';
+import { createNodeFileSystem } from '@wener/common/fs/node';
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 
 const parsed = parseDotEnv('APP_PORT=8022\\n');
@@ -80,10 +83,15 @@ if (config.port !== 8022) throw new Error('loadEnvConf runtime export failed');
 const { catalog, registerService } = createMemoryServiceCatalog();
 registerService({ id: 'builtin', key: 'example', type: 'demo', readonly: true });
 if ((await catalog.getService({ key: 'example' }))?.id !== 'builtin') throw new Error('Service catalog runtime export failed');
+
+const fs = createNodeFileSystem({ root: fileURLToPath(new URL('.', import.meta.url)) });
+if (!(await fs.readFile('/smoke.mjs', { encoding: 'text', maxBytes: 8192 })).includes('createNodeFileSystem')) {
+  throw new Error('Node filesystem runtime export failed');
+}
 `,
 	);
 	await import(`${pathToFileURL(smokeModule).href}?run=${Date.now()}`);
-	console.log('built publish subpath smoke: @wener/common/server/utils and @wener/common/service/catalog loaded from lib');
+	console.log('built publish subpath smoke: server/utils, service/catalog and fs/node loaded from lib');
 } finally {
 	await rm(temporaryRoot, { force: true, recursive: true });
 }
