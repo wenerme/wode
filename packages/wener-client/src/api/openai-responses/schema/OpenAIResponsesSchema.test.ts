@@ -1,5 +1,10 @@
 import { describe, expect, test } from 'vitest';
+import { OpenAIResponsesCompactRequestSchema } from '../../openai-response-compact/schema';
 import {
+	OpenAIResponseConfigurationUpdateInputItemSchema,
+	OpenAIResponseConfigurationUpdateItemSchema,
+	OpenAIResponseCustomToolCallOutputItemSchema,
+	OpenAIResponseFunctionCallOutputItemSchema,
 	OpenAIResponseInputAudioContentPartSchema,
 	OpenAIResponseInputVideoReferenceSchema,
 	OpenAIResponseKnownStreamEventSchema,
@@ -9,6 +14,8 @@ import {
 	OpenAIResponsesRequestSchema,
 	OpenAIResponsesResponseSchema,
 	OpenAIResponsesStreamEventSchema,
+	OpenAIResponseToolAudioContentPartSchema,
+	OpenAIResponseToolUpdateSchema,
 	OpenAIResponseUsageSchema,
 	OpenAIResponseVideoMetadataCallOutputInputItemSchema,
 	OpenAIResponseVideoReadCallInputItemSchema,
@@ -21,6 +28,64 @@ import {
 } from './index';
 
 describe('OpenAI Responses schemas', () => {
+	test('distinguishes incremental tool updates from replacement in request and returned history', () => {
+		const entry = { definition: { type: 'function', name: 'lookup', parameters: { type: 'object' } } };
+		const reference = { type: 'mcp', server_label: 'registry' };
+		const changes = { add: [entry, { reference }], remove: [{ type: 'clock' }], providerField: null };
+		for (const tools of [changes, { replace: [] }, { replace: [{ reference, extension: true }] }, {}]) {
+			const input = { type: 'configuration_update', tools };
+			expect(OpenAIResponseToolUpdateSchema.parse(tools)).toStrictEqual(tools);
+			for (const idFields of [{ id: null }, {}]) {
+				const item = { ...input, ...idFields };
+				expect(OpenAIResponseConfigurationUpdateInputItemSchema.parse(item)).toStrictEqual(item);
+				const request = { input: [item] };
+				expect(OpenAIResponsesRequestSchema.parse(request)).toStrictEqual(request);
+				expect(OpenAIResponsesInputTokensRequestSchema.parse(request)).toStrictEqual(request);
+				expect(OpenAIResponsesCompactRequestSchema.parse(request)).toStrictEqual(request);
+			}
+			const item = { ...input, id: 'update-1' };
+			const frame = { type: 'response.output_item.done', sequence_number: 1, output_index: 0, item };
+			expect(OpenAIResponseConfigurationUpdateItemSchema.parse(item)).toStrictEqual(item);
+			expect(OpenAIResponseKnownStreamEventSchema.parse(frame)).toStrictEqual(frame);
+			expect(OpenAIResponseConfigurationUpdateItemSchema.safeParse(input).success).toBe(false);
+		}
+		for (const tools of [{ replace: [], add: [] }, { add: [{ ...entry, reference }] }, { remove: [{ reference }] }]) {
+			expect(OpenAIResponseToolUpdateSchema.safeParse(tools).success).toBe(false);
+		}
+		const partial = { type: 'configuration_update', reasoning: { experimental: {} } };
+		expect(OpenAIResponseConfigurationUpdateInputItemSchema.parse(partial)).toStrictEqual(partial);
+		expect(OpenAIResponseConfigurationUpdateItemSchema.safeParse({ ...partial, id: 'update-1' }).success).toBe(false);
+		const future = { type: 'configuration_update', id: 'update-2', tools: { remove: [{ type: 'provider_tool' }] } };
+		const response = { id: 'r', model: 'm', object: 'response', created_at: 1, output: [future] };
+		expect(OpenAIResponsesResponseSchema.parse(response)).toStrictEqual(response);
+	});
+
+	test('preserves audio files or data URLs in function and custom tool outputs', () => {
+		const file = {
+			type: 'input_audio',
+			file_id: 'audio-1',
+			format: { type: 'audio/pcm', providerField: true },
+			prompt_cache_breakpoint: null,
+		};
+		const url = { type: 'input_audio', audio_url: 'data:audio/wav;base64,AA==' };
+		for (const part of [file, url]) expect(OpenAIResponseToolAudioContentPartSchema.parse(part)).toStrictEqual(part);
+		for (const part of [{ ...file, ...url }, { type: 'input_audio' }, { ...file, format: null }]) {
+			expect(OpenAIResponseToolAudioContentPartSchema.safeParse(part).success).toBe(false);
+		}
+		const output = [{ type: 'input_text', text: 'recording' }, file, url];
+		const functionResult = { type: 'function_call_output', call_id: 'call-1', output };
+		const customResult = { ...functionResult, type: 'custom_tool_call_output', caller: null };
+		expect(OpenAIResponseFunctionCallOutputItemSchema.parse(functionResult)).toStrictEqual(functionResult);
+		expect(OpenAIResponseCustomToolCallOutputItemSchema.parse(customResult)).toStrictEqual(customResult);
+		const request = { input: [functionResult, customResult] };
+		expect(OpenAIResponsesRequestSchema.parse(request)).toStrictEqual(request);
+		expect(OpenAIResponsesInputTokensRequestSchema.parse(request)).toStrictEqual(request);
+		expect(OpenAIResponsesCompactRequestSchema.parse(request)).toStrictEqual(request);
+		const item = { ...customResult, id: 'custom-1' };
+		const frame = { type: 'response.output_item.done', sequence_number: 1, output_index: 0, item };
+		expect(OpenAIResponseKnownStreamEventSchema.parse(frame)).toStrictEqual(frame);
+	});
+
 	test('preserves media references in the native HTTP request and returned history', () => {
 		const audioFile = {
 			type: 'input_audio',

@@ -3,6 +3,7 @@ import {
 	OpenAIResponseInputAudioContentPartSchema,
 	OpenAIResponseInputVideoReferenceSchema,
 	OpenAIResponseReturnedInputAudioContentPartSchema,
+	OpenAIResponseToolAudioContentPartSchema,
 	OpenAIResponseVideoMetadataCallInputItemSchema,
 	OpenAIResponseVideoMetadataCallItemSchema,
 	OpenAIResponseVideoMetadataCallOutputInputItemSchema,
@@ -123,6 +124,63 @@ export const OpenAIResponseToolSchema = z.union([
 	OpenAIResponseExtensionToolSchema,
 ]);
 
+export const OpenAIResponseToolReferenceSchema = z.discriminatedUnion('type', [
+	z.looseObject({ type: z.enum(['function', 'custom']), name: z.string(), namespace: z.string().optional() }),
+	z.looseObject({ type: z.literal('namespace'), name: z.string() }),
+	z.looseObject({ type: z.literal('mcp'), server_label: z.string(), name: z.string().optional() }),
+	z.looseObject({
+		type: z.enum([
+			'code_interpreter',
+			'programmatic_tool_calling',
+			'clock',
+			'tool_search',
+			'file_search',
+			'web_search',
+			'web_search_preview',
+			'web_search_preview_2025_03_11',
+			'web_search_2025_08_26',
+			'image_generation',
+			'computer',
+			'computer_use_preview',
+			'shell',
+			'apply_patch',
+		]),
+	}),
+]);
+
+const toolUpdateEntry = z.union([
+	z.looseObject({ definition: OpenAIResponseToolSchema, reference: z.never().optional() }),
+	z.looseObject({ reference: OpenAIResponseToolReferenceSchema, definition: z.never().optional() }),
+]);
+
+export const OpenAIResponseToolUpdateSchema = z.union([
+	z.looseObject({ replace: z.array(toolUpdateEntry), add: z.never().optional(), remove: z.never().optional() }),
+	z.looseObject({
+		replace: z.never().optional(),
+		add: z.array(toolUpdateEntry).optional(),
+		remove: z.array(OpenAIResponseToolReferenceSchema).optional(),
+	}),
+]);
+
+const persistentReasoning = z.looseObject({ deadline: z.string().describe('Reasoning time limit, such as 24h') });
+const configurationReasoning = z.looseObject({
+	effort: z.string().nullish(),
+	experimental: z.looseObject({ persistent: persistentReasoning }).optional(),
+});
+export const OpenAIResponseConfigurationUpdateItemSchema = z.looseObject({
+	type: z.literal('configuration_update'),
+	id: z.string(),
+	reasoning: configurationReasoning.optional(),
+	text: z.looseObject({ format: z.looseObject({ type: z.string() }) }).optional(),
+	tools: OpenAIResponseToolUpdateSchema.optional().describe('Tool changes for later responses'),
+});
+export const OpenAIResponseConfigurationUpdateInputItemSchema = OpenAIResponseConfigurationUpdateItemSchema.extend({
+	id: z.string().nullish(),
+	reasoning: configurationReasoning
+		.extend({ experimental: z.looseObject({ persistent: persistentReasoning.optional() }).optional() })
+		.optional(),
+});
+
 export const OpenAIResponseFunctionCallItemSchema = z.looseObject({
 	type: z.literal('function_call'),
 	call_id: z.string().describe('Tool call identifier'),
@@ -132,16 +190,34 @@ export const OpenAIResponseFunctionCallItemSchema = z.looseObject({
 	status: z.string().optional().describe('Call status'),
 });
 
+// Preserve the existing permissive content boundary, with the exact tool-audio form first.
+const toolOutput = z.union([
+	z.string(),
+	z.array(z.union([OpenAIResponseToolAudioContentPartSchema, OpenAIResponseContentPartSchema])),
+]);
 export const OpenAIResponseFunctionCallOutputItemSchema = z.looseObject({
 	type: z.literal('function_call_output'),
 	call_id: z.string().describe('Associated tool call identifier'),
-	output: z.union([z.string(), z.array(OpenAIResponseContentPartSchema)]).describe('Tool output'),
+	output: toolOutput.describe('Tool output'),
 	id: z.string().optional(),
 	status: z.string().optional(),
 });
 
 export const OpenAIResponseFunctionCallOutputResourceSchema = OpenAIResponseFunctionCallOutputItemSchema.extend({
 	call_id: z.string().optional().describe('Associated tool call identifier'),
+});
+
+export const OpenAIResponseCustomToolCallOutputItemSchema = z.looseObject({
+	type: z.literal('custom_tool_call_output'),
+	call_id: z.string().describe('Associated custom tool call identifier'),
+	output: toolOutput.describe('Tool output'),
+	id: z.string().optional(),
+	caller: z
+		.discriminatedUnion('type', [
+			z.looseObject({ type: z.literal('direct') }),
+			z.looseObject({ type: z.literal('program'), caller_id: z.string() }),
+		])
+		.nullish(),
 });
 
 export const OpenAIResponseReasoningItemSchema = z.looseObject({
@@ -207,6 +283,8 @@ export const OpenAIResponseItemSchema = z.union([
 	OpenAIResponseMessageItemSchema,
 	OpenAIResponseFunctionCallItemSchema,
 	OpenAIResponseFunctionCallOutputResourceSchema,
+	OpenAIResponseCustomToolCallOutputItemSchema,
+	OpenAIResponseConfigurationUpdateItemSchema,
 	OpenAIResponseReasoningItemSchema,
 	OpenAIResponseCompactionItemSchema,
 	OpenAIResponseWebSearchCallItemSchema,
@@ -223,6 +301,8 @@ export const OpenAIResponseInputItemSchema = z.union([
 	OpenAIResponseFunctionCallItemSchema,
 	OpenAIResponseFunctionCallOutputItemSchema,
 	OpenAIResponseFunctionCallOutputResourceSchema,
+	OpenAIResponseCustomToolCallOutputItemSchema,
+	OpenAIResponseConfigurationUpdateInputItemSchema,
 	OpenAIResponseReasoningItemSchema,
 	OpenAIResponseInputCompactionItemSchema,
 	OpenAIResponseInputItemReferenceSchema,
@@ -262,7 +342,7 @@ export const OpenAIResponseReasoningOptionsSchema = z.looseObject({
 	summary: z.string().nullish(),
 	experimental: z
 		.looseObject({
-			persistent: z.looseObject({ deadline: z.string().describe('Reasoning time limit, such as 24h') }).optional(),
+			persistent: persistentReasoning.optional(),
 		})
 		.optional()
 		.describe('Experimental reasoning options'),
@@ -479,8 +559,15 @@ export type OpenAIResponseCustomTool = z.infer<typeof OpenAIResponseCustomToolSc
 export type OpenAIResponseFileSearchTool = z.infer<typeof OpenAIResponseFileSearchToolSchema>;
 export type OpenAIResponseCodeInterpreterTool = z.infer<typeof OpenAIResponseCodeInterpreterToolSchema>;
 export type OpenAIResponseTool = z.infer<typeof OpenAIResponseToolSchema>;
+export type OpenAIResponseToolReference = z.infer<typeof OpenAIResponseToolReferenceSchema>;
+export type OpenAIResponseToolUpdate = z.infer<typeof OpenAIResponseToolUpdateSchema>;
+export type OpenAIResponseConfigurationUpdateItem = z.infer<typeof OpenAIResponseConfigurationUpdateItemSchema>;
+export type OpenAIResponseConfigurationUpdateInputItem = z.infer<
+	typeof OpenAIResponseConfigurationUpdateInputItemSchema
+>;
 export type OpenAIResponseFunctionCallItem = z.infer<typeof OpenAIResponseFunctionCallItemSchema>;
 export type OpenAIResponseFunctionCallOutputItem = z.infer<typeof OpenAIResponseFunctionCallOutputItemSchema>;
+export type OpenAIResponseCustomToolCallOutputItem = z.infer<typeof OpenAIResponseCustomToolCallOutputItemSchema>;
 export type OpenAIResponseReasoningItem = z.infer<typeof OpenAIResponseReasoningItemSchema>;
 export type OpenAIResponseCompactionItem = z.infer<typeof OpenAIResponseCompactionItemSchema>;
 export type OpenAIResponseInputCompactionItem = z.infer<typeof OpenAIResponseInputCompactionItemSchema>;

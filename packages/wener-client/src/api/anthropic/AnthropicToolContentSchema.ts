@@ -54,8 +54,9 @@ const toolReference = z.looseObject({ type: z.literal('tool_reference'), tool_na
 const toolReferenceParam = toolReference.extend({ cache_control: cacheControl });
 // Document source payloads, citations and browser state changes are preserved shallowly.
 const documentBlock = z.looseObject({ type: z.literal('document'), source: z.looseObject({ type: z.string() }) });
+const base64ImageSource = z.looseObject({ type: z.literal('base64'), media_type: z.string(), data: z.string() });
 const knownImageSource = z.discriminatedUnion('type', [
-	z.looseObject({ type: z.literal('base64'), media_type: z.string(), data: z.string() }),
+	base64ImageSource,
 	z.looseObject({ type: z.literal('url'), url: z.string() }),
 	z.looseObject({ type: z.literal('file'), file_id: z.string() }),
 ]);
@@ -104,6 +105,33 @@ export const AnthropicToolResultContentBlockSchema = z
 function resultBlock<T extends string, C extends z.ZodType>(type: T, content: C) {
 	return z.looseObject({ type: z.literal(type), tool_use_id: z.string(), content });
 }
+
+// Beta Messages MCP results from @anthropic-ai/sdk 1.23.0. These images use base64, not URL or file sources.
+const mcpResultImage = z.looseObject({ type: z.literal('image'), source: base64ImageSource });
+const textCitations = z.array(z.looseObject({ type: z.string() }));
+const mcpResultText = z.looseObject({ type: z.literal('text'), text: z.string(), citations: textCitations.nullable() });
+export const AnthropicBetaMcpToolResultBlockSchema = resultBlock(
+	'mcp_tool_result',
+	z.union([z.string(), z.array(z.discriminatedUnion('type', [mcpResultText, mcpResultImage]))]),
+).extend({ is_error: z.boolean() });
+export const AnthropicBetaMcpToolResultParamSchema = AnthropicBetaMcpToolResultBlockSchema.extend({
+	content: z
+		.union([
+			z.string(),
+			z.array(
+				z.discriminatedUnion('type', [
+					textParam.extend({ citations: textCitations.nullish() }),
+					mcpResultImage.extend({
+						transformations: z.looseObject({ oversized_image: z.string().optional() }).nullish(),
+					}),
+				]),
+			),
+		])
+		.optional(),
+	is_error: z.boolean().optional(),
+	cache_control: cacheControl,
+});
+
 const commonErrors = ['invalid_tool_input', 'unavailable', 'too_many_requests'] as const;
 const executionErrors = [...commonErrors, 'execution_time_exceeded'] as const;
 
@@ -272,6 +300,8 @@ export type AnthropicToolUseContentBlock = z.infer<typeof AnthropicToolUseConten
 export type AnthropicServerToolUseContentBlock = z.infer<typeof AnthropicServerToolUseContentBlockSchema>;
 export type AnthropicServerToolUseParam = z.infer<typeof AnthropicServerToolUseParamSchema>;
 export type AnthropicToolResultContentBlock = z.infer<typeof AnthropicToolResultContentBlockSchema>;
+export type AnthropicBetaMcpToolResultBlock = z.infer<typeof AnthropicBetaMcpToolResultBlockSchema>;
+export type AnthropicBetaMcpToolResultParam = z.infer<typeof AnthropicBetaMcpToolResultParamSchema>;
 export type AnthropicWebSearchToolResultBlock = z.infer<typeof AnthropicWebSearchToolResultBlockSchema>;
 export type AnthropicWebFetchToolResultBlock = z.infer<typeof AnthropicWebFetchToolResultBlockSchema>;
 export type AnthropicCodeExecutionToolResultBlock = z.infer<typeof AnthropicCodeExecutionToolResultBlockSchema>;

@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import {
+	AnthropicBetaMcpToolResultBlockSchema,
+	AnthropicBetaMcpToolResultParamSchema,
 	AnthropicCacheControlSchema,
 	AnthropicOutputToolUseContentBlockSchema,
 	AnthropicServerToolResultContentBlockSchema,
@@ -57,6 +59,7 @@ export const AnthropicInputContentBlockSchema = z.union([
 	AnthropicToolResultContentBlockSchema,
 	AnthropicServerToolUseParamSchema,
 	AnthropicServerToolResultParamSchema,
+	AnthropicBetaMcpToolResultParamSchema,
 	AnthropicThinkingContentBlockSchema,
 	AnthropicRedactedThinkingContentBlockSchema,
 	AnthropicContainerUploadParamSchema,
@@ -68,6 +71,7 @@ export const AnthropicOutputContentBlockSchema = z.union([
 	AnthropicOutputToolUseContentBlockSchema,
 	AnthropicServerToolUseContentBlockSchema,
 	AnthropicServerToolResultContentBlockSchema,
+	AnthropicBetaMcpToolResultBlockSchema,
 	AnthropicThinkingContentBlockSchema,
 	AnthropicRedactedThinkingContentBlockSchema,
 	AnthropicContainerUploadContentBlockSchema,

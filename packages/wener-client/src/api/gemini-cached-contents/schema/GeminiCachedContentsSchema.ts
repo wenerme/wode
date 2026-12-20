@@ -30,17 +30,24 @@ export const GeminiCachedContentSchema = z.looseObject({
 export const GeminiCachedContentCreateRequestSchema = z.looseObject({
 	model: z.string().min(1),
 	displayName: z.string().optional(),
-	contents: z.array(GeminiContentSchema).min(1),
+	contents: z.array(GeminiContentSchema).optional(),
 	systemInstruction: GeminiContentSchema.optional(),
 	tools: z.array(GeminiToolSchema).optional(),
 	toolConfig: GeminiToolConfigSchema.optional(),
 	ttl: z.string().optional(),
+	expireTime: z.string().optional(),
 });
 
-/** Patch request for Gemini Cached Contents. */
-export const GeminiCachedContentPatchRequestSchema = z.looseObject({
-	cachedContent: GeminiCachedContentSchema,
+/** The native PATCH body is a flat CachedContent resource; updateMask is a query parameter. */
+export const GeminiCachedContentPatchBodySchema = GeminiCachedContentSchema;
+export const GeminiCachedContentPatchQuerySchema = z.looseObject({
 	updateMask: z.string().optional(),
+});
+
+/** Accept the native body as well as the existing combined request shape, without rewriting either. */
+export const GeminiCachedContentPatchRequestSchema = GeminiCachedContentPatchBodySchema.extend({
+	cachedContent: GeminiCachedContentSchema.optional(),
+	...GeminiCachedContentPatchQuerySchema.shape,
 });
 
 export const GeminiCachedContentListResponseSchema = z.looseObject({
@@ -50,4 +57,6 @@ export const GeminiCachedContentListResponseSchema = z.looseObject({
 
 export type GeminiCachedContent = z.infer<typeof GeminiCachedContentSchema>;
 export type GeminiCachedContentCreateRequest = z.infer<typeof GeminiCachedContentCreateRequestSchema>;
+export type GeminiCachedContentPatchBody = z.infer<typeof GeminiCachedContentPatchBodySchema>;
+export type GeminiCachedContentPatchQuery = z.infer<typeof GeminiCachedContentPatchQuerySchema>;
 export type GeminiCachedContentPatchRequest = z.infer<typeof GeminiCachedContentPatchRequestSchema>;

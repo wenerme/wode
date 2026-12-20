@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
+	AnthropicBetaMcpToolResultBlockSchema,
+	AnthropicBetaMcpToolResultParamSchema,
 	AnthropicClientToolSchema,
 	AnthropicCustomToolSchema,
 	AnthropicKnownToolSchema,
@@ -35,6 +37,48 @@ describe('Anthropic Messages schemas', () => {
 		const frame = { type: 'content_block_start', index: 1, content_block: block };
 		expect(AnthropicMessagesStreamEventSchema.parse(frame)).toStrictEqual(frame);
 		expect(AnthropicContainerUploadContentBlockSchema.safeParse({ type: 'container_upload' }).success).toBe(false);
+	});
+
+	test('preserves beta MCP image results in history, responses and SSE', () => {
+		const image = {
+			type: 'image',
+			source: { type: 'base64', media_type: 'image/png', data: 'AA==', providerField: null },
+		};
+		const base = { type: 'mcp_tool_result', tool_use_id: 'tool-1' };
+		const block = { ...base, is_error: false, content: [{ type: 'text', text: 'result', citations: null }, image] };
+		const history = {
+			...base,
+			cache_control: null,
+			content: [{ ...image, transformations: { oversized_image: 'error' } }],
+		};
+		expect(AnthropicBetaMcpToolResultBlockSchema.parse(block)).toStrictEqual(block);
+		expect(AnthropicBetaMcpToolResultParamSchema.parse(history)).toStrictEqual(history);
+		expect(AnthropicBetaMcpToolResultParamSchema.parse(base)).toStrictEqual(base);
+		expect(AnthropicBetaMcpToolResultBlockSchema.safeParse(history).success).toBe(false);
+		const urlImage = { type: 'image', source: { type: 'url', url: 'https://example.test/image.png' } };
+		expect(AnthropicBetaMcpToolResultBlockSchema.safeParse({ ...block, content: [urlImage] }).success).toBe(false);
+		const request = { model: 'claude', messages: [{ role: 'assistant', content: [history] }] };
+		expect(AnthropicMessagesCountTokensRequestSchema.parse(request)).toStrictEqual(request);
+		expect(AnthropicMessagesRequestSchema.parse({ ...request, max_tokens: 16 })).toStrictEqual({
+			...request,
+			max_tokens: 16,
+		});
+		const response = {
+			id: 'msg',
+			type: 'message',
+			role: 'assistant',
+			model: 'claude',
+			content: [block],
+			stop_reason: 'end_turn',
+			stop_sequence: null,
+			usage: { input_tokens: 1, output_tokens: 2 },
+		};
+		expect(AnthropicMessagesResponseSchema.parse(response)).toStrictEqual(response);
+		const future = { ...block, content: [{ type: 'provider_result', value: null }] };
+		for (const content_block of [block, future]) {
+			const frame = { type: 'content_block_start', index: 0, content_block };
+			expect(AnthropicMessagesStreamEventSchema.parse(frame)).toStrictEqual(frame);
+		}
 	});
 
 	test('数值保留整数语义但不承担 provider 下界校验', () => {

@@ -10,6 +10,28 @@ describe('OpenAI Managed Agents Beta wire', () => {
 		const update = { prompt_cache_options: null, spend_control: { limit: null } };
 		expect(wire.OpenAIAgentSessionUpdateRequestSchema.parse(update)).toEqual(update);
 	});
+	it('allows sessions to omit environment and preserves default environment overrides', () => {
+		const create = { agent_id: 'a', input: 'hello' };
+		expect(wire.OpenAIAgentSessionCreateRequestSchema.parse(create)).toStrictEqual(create);
+		expect(wire.OpenAIAgentSessionCreateRequestSchema.safeParse({ ...create, environment: null }).success).toBe(false);
+		const hosted = {
+			type: 'openai_hosted',
+			container_size: null,
+			env: JSON.parse('{"__proto__":"literal","TEST_VALUE":"fixture"}'),
+			packages: null,
+			providerField: [null],
+		};
+		expect(wire.OpenAIAgentDefaultEnvironmentParamSchema.parse(hosted)).toStrictEqual(hosted);
+		expect(wire.OpenAIAgentDefaultEnvironmentSchema.safeParse(hosted).success).toBe(false);
+		for (const default_environment of [hosted, { type: 'none' }, null, { type: 'provider_sandbox', extra: true }]) {
+			const agent = { model: 'model', default_environment };
+			const update = { default_environment };
+			expect(wire.OpenAIAgentCreateRequestSchema.parse(agent)).toStrictEqual(agent);
+			expect(wire.OpenAIAgentUpdateRequestSchema.parse(update)).toStrictEqual(update);
+			const request = { ...create, agent };
+			expect(wire.OpenAIAgentSessionCreateRequestSchema.parse(request)).toStrictEqual(request);
+		}
+	});
 	it('validates metadata values without dropping literal JSON map keys', () => {
 		const request = JSON.parse('{"model":"m","metadata":{"__proto__":"label","constructor":"value"}}');
 		const parsed = wire.OpenAIAgentCreateRequestSchema.parse(request);
@@ -52,6 +74,21 @@ describe('OpenAI Managed Agents Beta wire', () => {
 		};
 		const resource = { ...agent, object: 'agent', created_at: 1, updated_at: 2, metadata: {} };
 		expect(wire.OpenAIAgentSchema.parse(resource)).toEqual(resource);
+		const defaultEnvironment = {
+			type: 'openai_hosted',
+			container_size: null,
+			desktop: null,
+			network: null,
+			packages: {},
+			setup_commands: null,
+			skills: null,
+			providerField: true,
+		};
+		expect(wire.OpenAIAgentDefaultEnvironmentSchema.parse(defaultEnvironment)).toStrictEqual(defaultEnvironment);
+		for (const default_environment of [defaultEnvironment, null, { type: 'openai_hosted', providerField: true }]) {
+			const value = { ...resource, default_environment };
+			expect(wire.OpenAIAgentSchema.parse(value)).toStrictEqual(value);
+		}
 		const persistent = { ...resource, reasoning: { effort: 'persistent', summary: null } };
 		expect(wire.OpenAIAgentSchema.parse(persistent)).toStrictEqual(persistent);
 		const session = {
@@ -94,6 +131,7 @@ describe('OpenAI Managed Agents Beta wire', () => {
 			expect(wire.OpenAIAgentSessionSchema.parse(snapshot)).toStrictEqual(snapshot);
 		}
 		expect(wire.OpenAIAgentSessionSchema.safeParse({ ...session, spend_control: undefined }).success).toBe(false);
+		expect(wire.OpenAIAgentSessionSchema.safeParse({ ...session, environment: undefined }).success).toBe(false);
 		expect(wire.OpenAIAgentSessionSchema.safeParse({ ...session, prompt_cache_options: {} }).success).toBe(false);
 	});
 	it('accepts outcome inputs both at session creation and on the event submission route', () => {

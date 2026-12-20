@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-// Responses HTTP media wire types from openai@7.77.0, not the WebSocket buffer protocol.
+// Responses HTTP media wire types from openai@7.80.0, not the WebSocket buffer protocol.
 const audioFormat = z.discriminatedUnion('type', [
 	z.looseObject({ type: z.enum(['audio/wav', 'audio/mpeg', 'audio/mp4', 'audio/webm', 'audio/ogg']) }),
 	z.looseObject({ type: z.literal('audio/pcm'), sample_rate: z.number().describe('PCM sample rate in hertz') }),
@@ -24,6 +24,17 @@ export const OpenAIResponseReturnedInputAudioContentPartSchema = z.looseObject({
 	format: z.looseObject({ type: z.string(), sample_rate: z.number().optional() }).optional(),
 	prompt_cache_breakpoint: mediaCacheBreakpoint.optional(),
 });
+
+// Tool output audio has its own open encoding descriptor and nullable cache breakpoint.
+const toolAudio = {
+	type: z.literal('input_audio'),
+	format: z.looseObject({ type: z.string(), sample_rate: z.number().optional() }).optional(),
+	prompt_cache_breakpoint: mediaCacheBreakpoint.nullish(),
+};
+export const OpenAIResponseToolAudioContentPartSchema = z.union([
+	z.looseObject({ ...toolAudio, audio_url: z.string(), file_id: z.never().optional() }),
+	z.looseObject({ ...toolAudio, file_id: z.string(), audio_url: z.never().optional() }),
+]);
 
 const videoReference = {
 	type: z.literal('input_video_reference'),

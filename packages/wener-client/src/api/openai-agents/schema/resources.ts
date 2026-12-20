@@ -8,10 +8,10 @@ import {
 
 export { OpenAIAgentSessionInputMessageSchema, OpenAIAgentTypedPayloadSchema };
 
-// Wire resources from openai@7.77.0, src/resources/beta/agents.
+// Wire resources from openai@7.80.0, src/resources/beta/agents.
 export const OpenAIAgentsBetaHeaders = Object.freeze({ 'OpenAI-Beta': 'agents=v1' } as const);
 // Validate the map without copying keys through a plain object's prototype setter.
-const metadata = z
+const stringMap = z
 	.unknown()
 	.refine((value): value is Record<string, string> => {
 		if (typeof value !== 'object' || value === null) return false;
@@ -32,6 +32,38 @@ const text = z.looseObject({ verbosity: z.enum(['low', 'medium', 'high']), forma
 const multiAgent = z.looseObject({ enabled: z.boolean(), max_concurrent_subagents: z.number().nullable() });
 const compaction = z.looseObject({ async: z.boolean() });
 const experimental = z.looseObject({ time_awareness: z.boolean() });
+const noDefaultSandbox = z.looseObject({ type: z.literal('none') });
+
+export const OpenAIAgentDefaultEnvironmentParamSchema = z.discriminatedUnion('type', [
+	noDefaultSandbox,
+	z.looseObject({
+		type: z.literal('openai_hosted'),
+		capability_directories: z.array(z.string()).nullish(),
+		container_size: z.string().nullish(),
+		desktop: z.looseObject({}).nullish(),
+		env: stringMap.nullish(),
+		files: z.array(z.looseObject({})).nullish(),
+		network: z.looseObject({}).nullish(),
+		packages: z.looseObject({}).nullish(),
+		plugins: z.array(z.looseObject({})).nullish(),
+		setup_commands: z.array(z.looseObject({})).nullish(),
+		skills: z.array(z.looseObject({})).nullish(),
+	}),
+]);
+
+export const OpenAIAgentDefaultEnvironmentSchema = z.discriminatedUnion('type', [
+	noDefaultSandbox,
+	z.looseObject({
+		type: z.literal('openai_hosted'),
+		container_size: z.string().nullable(),
+		desktop: z.looseObject({}).nullable(),
+		network: z.looseObject({}).nullable(),
+		packages: z.looseObject({}),
+		setup_commands: z.array(z.looseObject({})).nullable(),
+		skills: z.array(z.looseObject({})).nullish(),
+	}),
+]);
+
 const agentSnapshot = z.looseObject({
 	id: z.string(),
 	model: z.string(),
@@ -47,9 +79,10 @@ const agentSnapshot = z.looseObject({
 });
 export const OpenAIAgentSchema = agentSnapshot.extend({
 	object: z.literal('agent'),
-	metadata,
+	metadata: stringMap,
 	created_at: z.number(),
 	updated_at: z.number(),
+	default_environment: z.union([OpenAIAgentDefaultEnvironmentSchema, typed]).nullish(),
 });
 const agentParams = z.looseObject({
 	model: z.string().optional(),
@@ -61,9 +94,10 @@ const agentParams = z.looseObject({
 	service_tier: tier.nullish(),
 	compaction: z.looseObject({ async: z.boolean().nullish() }).nullish(),
 	experimental: experimental.partial().optional(),
+	default_environment: z.union([OpenAIAgentDefaultEnvironmentParamSchema, typed]).nullish(),
 });
 export const OpenAIAgentUpdateRequestSchema = agentParams.extend({
-	metadata: metadata.nullish(),
+	metadata: stringMap.nullish(),
 	name: z.string().nullish(),
 });
 export const OpenAIAgentCreateRequestSchema = OpenAIAgentUpdateRequestSchema.extend({ model: z.string() });
@@ -127,7 +161,7 @@ export const OpenAIAgentSessionSchema = z.looseObject({
 	last_active_at: z.number(),
 	agent: agentSnapshot,
 	environment,
-	metadata,
+	metadata: stringMap,
 	error: z.string().nullable(),
 	status: z.enum(['idle', 'in_progress', 'requires_action', 'failed', 'budget_reached']),
 	required_actions: typed.array(),
@@ -144,7 +178,7 @@ export const OpenAIAgentSessionUpdateRequestSchema = z.looseObject({
 		.pick({ model: true, tools: true, service_tier: true })
 		.extend({ reasoning: reasoning.pick({ effort: true }).partial().optional() })
 		.optional(),
-	metadata: metadata.nullish(),
+	metadata: stringMap.nullish(),
 	expires_after: expiresAfter,
 	prompt_cache_options: cache.partial().nullish(),
 	review: review.optional(),
@@ -154,7 +188,7 @@ export const OpenAIAgentSessionUpdateRequestSchema = z.looseObject({
 export const OpenAIAgentSessionCreateRequestSchema = OpenAIAgentSessionUpdateRequestSchema.extend({
 	agent: agentParams.optional(),
 	agent_id: z.string().optional(),
-	environment,
+	environment: environment.optional().describe('Session execution environment, or omit to use a saved default'),
 	events: OpenAIAgentSessionInputSchema.array().nullish().describe('Initial session input events in submission order'),
 	input: z.union([z.string(), OpenAIAgentSessionInputMessageSchema.array()]).nullish(),
 	stream: z.boolean().optional(),
@@ -163,7 +197,7 @@ export const OpenAIAgentSessionCreateRequestSchema = OpenAIAgentSessionUpdateReq
 export const OpenAIAgentSessionListRequestSchema = OpenAIAgentListRequestSchema.extend({
 	agent_id: z.string().optional(),
 	fleet_id: z.string().optional().describe('Filter sessions by fleet membership'),
-	metadata: metadata.optional(),
+	metadata: stringMap.optional(),
 });
 export const OpenAIAgentSessionListSchema = z.looseObject({
 	data: OpenAIAgentSessionSchema.array(),
@@ -174,6 +208,8 @@ export const OpenAIAgentSessionDeletedSchema = OpenAIAgentDeletedSchema.extend({
 });
 
 export type OpenAIAgentTypedPayload = z.infer<typeof OpenAIAgentTypedPayloadSchema>;
+export type OpenAIAgentDefaultEnvironmentParam = z.infer<typeof OpenAIAgentDefaultEnvironmentParamSchema>;
+export type OpenAIAgentDefaultEnvironment = z.infer<typeof OpenAIAgentDefaultEnvironmentSchema>;
 export type OpenAIAgent = z.infer<typeof OpenAIAgentSchema>;
 export type OpenAIAgentUpdateRequest = z.infer<typeof OpenAIAgentUpdateRequestSchema>;
 export type OpenAIAgentCreateRequest = z.infer<typeof OpenAIAgentCreateRequestSchema>;
