@@ -8,6 +8,16 @@ default:
 compile *args:
     node --import tsx scripts/compile.ts "$@"
 
+# Build and install the AOT binary itself, with no launcher or symlink.
+install target:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [[ "$1" != local ]]; then
+        echo 'Usage: just install local' >&2
+        exit 2
+    fi
+    node --import tsx scripts/compile.ts --outfile="$HOME/.local/bin/woctl"
+
 # Inspect the source graph without writing an executable. See `compile --explain=trim` for the external-aware report.
 compile-explain report='summary':
     #!/usr/bin/env bash

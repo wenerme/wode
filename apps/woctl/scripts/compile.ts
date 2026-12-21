@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rename, rm, stat } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { smokeCompiledCli } from './compiled-smoke';
@@ -10,14 +10,16 @@ const { values } = parseArgs({
 		mode: { type: 'string', default: 'aot' },
 		trim: { type: 'boolean' },
 		explain: { type: 'string', multiple: true },
-		outdir: { type: 'string', default: 'dist/compiled' },
+		outdir: { type: 'string' },
+		outfile: { type: 'string' },
 		help: { type: 'boolean', short: 'h' },
 	},
 });
 if (values.help) {
 	console.log(`Build an experimental woctl executable with Bun 1.5.
-Usage: just compile [--mode=aot|jit|bytecode] [--trim] [--explain=summary|json|trim|guards|guards-json|allocations] [--outdir=PATH]
-The output is separate from the npm CLI. See docs/woctl/compilation.md for runtime limits.`);
+Usage: just compile [--mode=aot|jit|bytecode] [--trim] [--explain=summary|json|trim|guards|guards-json|allocations] [--outdir=PATH | --outfile=FILE]
+By default, the output is separate from the npm CLI in dist/compiled. Use just install local to install the AOT binary in ~/.local/bin/woctl.
+See docs/woctl/compilation.md for runtime limits.`);
 	process.exit(0);
 }
 
@@ -29,12 +31,13 @@ if (reports.some((report) => !['summary', 'json', 'trim', 'guards', 'guards-json
 }
 const trim = values.trim || reports.includes('trim');
 if (mode !== 'aot' && (trim || reports.length)) throw new Error('Trim and explanation reports require AOT mode');
+if (values.outdir !== undefined && values.outfile !== undefined) throw new Error('Choose either --outdir or --outfile');
 
 const app = fileURLToPath(new URL('../', import.meta.url));
 const tool = fileURLToPath(new URL('../../../scripts/bun-tool.mjs', import.meta.url));
-const outdir = resolve(app, values.outdir);
 const name = `woctl-${mode}${trim ? '-trim' : ''}${process.platform === 'win32' ? '.exe' : ''}`;
-const output = join(outdir, name);
+const output = resolve(app, values.outfile ?? join(values.outdir ?? 'dist/compiled', name));
+const outdir = dirname(output);
 
 // Preserve the same runtime package boundary as the npm CLI (including WASM,
 // worker and native addon resources). Do not claim a self-contained distribution.
@@ -46,6 +49,7 @@ const externals = ['pg-native', ...Object.keys({ ...manifest.dependencies, ...ma
 
 await mkdir(outdir, { recursive: true });
 const staging = await mkdtemp(join(outdir, '.compile-'));
+const candidate = join(staging, basename(output));
 let signal: NodeJS.Signals | null = null;
 try {
 	const result = spawnSync(
@@ -68,7 +72,7 @@ try {
 			...externals.flatMap((dependency) => ['--external', dependency]),
 			'--define',
 			'__WOCTL_COMPILED__=true',
-			`--outfile=${join(staging, name)}`,
+			`--outfile=${candidate}`,
 			'src/cli/main.ts',
 		],
 		{ cwd: app, stdio: 'inherit' },
@@ -78,7 +82,6 @@ try {
 		process.exitCode = result.status ?? 1;
 		signal = result.signal;
 	} else {
-		const candidate = join(staging, name);
 		await smokeCompiledCli(candidate);
 		await rename(candidate, output);
 		console.error(`Experimental executable: ${output} (${(await stat(output)).size} bytes)`);

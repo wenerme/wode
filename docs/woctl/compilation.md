@@ -12,7 +12,18 @@ just compile --explain=trim              # AOT with --trim; print the retention 
 just compile --explain=summary           # AOT; explain slow paths
 ```
 
-Use `--outdir=/some/directory` to keep experiments separate from the current checkout. The build compiles the native CLI entry, preserves the CLI's runtime package boundary, disables environment-variable inlining and executable autoload of dotenv, bunfig, tsconfig and package.json, and does not replace `dist/cli.js` or the normal launcher. A candidate is installed at its output path only after isolated smoke checks pass for version, help, usage errors, prompt rendering, Markdown stdin, a SQLite query and controlled failure with the worker runtime missing. The compiled output directory is not included in the npm package.
+Use `--outdir=/some/directory` to keep experiments separate from the current checkout, or `--outfile=/some/file` to specify an exact executable path. The build compiles the native CLI entry, preserves the CLI's runtime package boundary, and disables environment-variable inlining and executable autoload of dotenv, bunfig, tsconfig and package.json. The default output does not replace `dist/cli.js` or the normal launcher. A candidate is installed at its output path only after isolated smoke checks pass for version, help, usage errors, prompt rendering, Markdown stdin, a SQLite query and controlled failure with the worker runtime missing. The compiled output directory is not included in the npm package.
+
+## Install locally
+
+From `apps/woctl` on macOS or Linux:
+
+```sh
+just install local
+file ~/.local/bin/woctl
+```
+
+This builds the AOT executable, runs the same isolated smoke checks, and atomically replaces `~/.local/bin/woctl` with the executable file itself, including when the previous entry is a symlink. There is no shell wrapper, symlink, or automatic runtime selection. Run `just install local` again to update it; `just compile` alone does not update the installed file. The npm entry point remains unchanged, and the runtime limits below still apply.
 
 ## Analyze before building
 
