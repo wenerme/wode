@@ -61,7 +61,10 @@ try {
 			'--format=esm',
 			'--keep-names',
 			'--env=disable',
+			// The trust marker must stay paired with disabled compile-time dotenv autoload.
 			'--no-compile-autoload-dotenv',
+			'--define',
+			'__WOCTL_COMPILED_NO_DOTENV__=true',
 			'--no-compile-autoload-bunfig',
 			'--no-compile-autoload-tsconfig',
 			'--no-compile-autoload-package-json',
