@@ -79,7 +79,7 @@
 	"dependencies": {
 		"@base-ui/react": "^1.9.0",
 		"@tanstack/react-virtual": "^3.14.32",
-		"@wener/common": "workspace:^3.0.0",
+		"@wener/common": "workspace:^4.0.0",
 		"date-fns": "^4.4.0",
 		"dayjs": "^1.11.23",
 		"emittery": "^2.2.0",

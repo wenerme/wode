@@ -1,6 +1,6 @@
 {
 	"name": "@wener/client",
-	"version": "1.0.29",
+	"version": "2.0.0",
 	"type": "module",
 	"description": "Client for Wechat, Wecom, Xunfei, FunAsr, etc.",
 	"repository": {

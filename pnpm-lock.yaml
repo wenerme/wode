@@ -457,10 +457,10 @@ importers:
         specifier: ^2.0.0
         version: 2.0.0(@urql/core@6.0.4(graphql@16.15.0))
       '@wener/client':
-        specifier: workspace:^1.0.29
+        specifier: workspace:^2.0.0
         version: link:../../packages/wener-client
       '@wener/common':
-        specifier: workspace:^3.0.0
+        specifier: workspace:^4.0.0
         version: link:../../packages/wener-common
       '@wener/console':
         specifier: workspace:^3.0.2
@@ -887,10 +887,10 @@ importers:
         specifier: ^2.4.7
         version: 2.4.7(supports-color@10.2.2)
       '@wener/client':
-        specifier: workspace:^1.0.29
+        specifier: workspace:^2.0.0
         version: link:../../packages/wener-client
       '@wener/common':
-        specifier: workspace:^3.0.0
+        specifier: workspace:^4.0.0
         version: link:../../packages/wener-common
       '@wener/console':
         specifier: workspace:^3.0.2
@@ -1333,7 +1333,7 @@ importers:
         specifier: workspace:^
         version: link:../wener-client
       '@wener/common':
-        specifier: workspace:^3.0.0
+        specifier: workspace:^4.0.0
         version: link:../wener-common
       '@wener/utils':
         specifier: workspace:^1.1.59
@@ -1684,10 +1684,10 @@ importers:
         specifier: 2.4.0
         version: 2.4.0
       '@wener/client':
-        specifier: workspace:^1.0.29
+        specifier: workspace:^2.0.0
         version: link:../wener-client
       '@wener/common':
-        specifier: workspace:^3.0.0
+        specifier: workspace:^4.0.0
         version: link:../wener-common
       better-sqlite3:
         specifier: ^13.2.0
@@ -2006,7 +2006,7 @@ importers:
         specifier: ^3.14.32
         version: 3.14.32(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@wener/common':
-        specifier: workspace:^3.0.0
+        specifier: workspace:^4.0.0
         version: link:../wener-common
       date-fns:
         specifier: ^4.4.0
@@ -2356,10 +2356,10 @@ importers:
         specifier: workspace:^0.1.21
         version: link:../wener-ai
       '@wener/client':
-        specifier: workspace:^1.0.29
+        specifier: workspace:^2.0.0
         version: link:../wener-client
       '@wener/common':
-        specifier: workspace:^3.0.0
+        specifier: workspace:^4.0.0
         version: link:../wener-common
       '@wener/server':
         specifier: workspace:^3.0.0
@@ -2568,7 +2568,7 @@ importers:
         specifier: '*'
         version: 0.5.24
       '@wener/common':
-        specifier: workspace:^3.0.0
+        specifier: workspace:^4.0.0
         version: link:../wener-common
       '@wener/utils':
         specifier: workspace:^1.1.59

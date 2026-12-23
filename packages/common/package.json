@@ -74,7 +74,7 @@
 		"@sinclair/typebox": "^0.34.52",
 		"@types/json-schema": "^7.0.15",
 		"@wener/client": "workspace:^",
-		"@wener/common": "workspace:^3.0.0",
+		"@wener/common": "workspace:^4.0.0",
 		"@wener/utils": "workspace:^1.1.59",
 		"ajv": "^8.20.0",
 		"ajv-formats": "^3.0.1",

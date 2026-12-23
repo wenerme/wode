@@ -88,8 +88,8 @@
 		"@modelcontextprotocol/client": "2.4.0",
 		"@modelcontextprotocol/core": "2.4.0",
 		"@modelcontextprotocol/server": "2.4.0",
-		"@wener/client": "workspace:^1.0.29",
-		"@wener/common": "workspace:^3.0.0",
+		"@wener/client": "workspace:^2.0.0",
+		"@wener/common": "workspace:^4.0.0",
 		"better-sqlite3": "^13.2.0",
 		"consola": "^3.4.2",
 		"zod": "^4.6.7"
