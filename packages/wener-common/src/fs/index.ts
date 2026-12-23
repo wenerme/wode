@@ -32,7 +32,7 @@ export {
 	safeFileSystemErrorDiagnostic,
 } from './FileSystemError';
 export { findMimeType } from './findMimeType';
-export type * from './IFileSystem';
+export * from './IFileSystem';
 export {
 	isDirectoryPickerFileSystemSupported,
 	type PickDirectoryFileSystemOptions,

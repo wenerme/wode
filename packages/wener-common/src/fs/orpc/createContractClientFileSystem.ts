@@ -73,14 +73,21 @@ class ContractFS implements IFileSystem {
 		}
 		switch (enc) {
 			case 'text':
-				return ArrayBuffers.toString(buf);
+				return new TextDecoder('utf-8', { ignoreBOM: true }).decode(buf);
 		}
 		return buf;
 	}
 
 	async writeFile(path: string, data: WritableData, options?: WriteFileOptions) {
-		let buf = resolveData(data);
-		await this.client.writeFile({ path, base64: ArrayBuffers.toBase64(buf as BufferSource), ...options });
+		const buf = ArrayBuffer.isView(data)
+			? new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+			: resolveData(data);
+		// A subarray or pooled Node Buffer must not expose unrelated bytes on the wire.
+		const bytes =
+			buf.buffer instanceof ArrayBuffer && buf.byteLength === buf.buffer.byteLength
+				? buf.buffer
+				: Uint8Array.from(buf).buffer;
+		await this.client.writeFile({ path, base64: ArrayBuffers.toBase64(bytes), ...options });
 	}
 
 	async rename(oldPath: string, newPath: string, options?: RenameOptions) {

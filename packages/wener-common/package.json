@@ -68,6 +68,7 @@
 		"consola": "^3.4.2",
 		"date-fns": "^4.4.0",
 		"es-toolkit": "^1.53.2",
+		"micromatch": "^4.0.8",
 		"pathe": "^2.0.3",
 		"s3mini": "^1.0.3",
 		"std-env": "^4.3.0",
@@ -97,7 +98,6 @@
 		"emittery": "^2.2.0",
 		"just-bash": "^3.6.2",
 		"kysely": "^0.29.9",
-		"micromatch": "^4.0.8",
 		"mime-types": "^3.0.2",
 		"minio": "^8.0.7",
 		"zod": "^4.6.7"

@@ -12,6 +12,7 @@ export const FileSystemErrorCode = {
 	EACCES: 'EACCES',
 	EPERM: 'EPERM',
 	EINVAL: 'EINVAL',
+	EFBIG: 'EFBIG',
 	ENOTSUP: 'ENOTSUP',
 	EOVERFLOW: 'EOVERFLOW',
 	/** Read-only filesystem or an unmounted write target. */

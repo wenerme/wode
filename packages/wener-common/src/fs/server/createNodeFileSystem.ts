@@ -1,7 +1,9 @@
+import { addAbortListener } from 'node:events';
 import { createReadStream as nodeCreateReadStream, createWriteStream as nodeCreateWriteStream } from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
-import { Readable, type Writable } from 'node:stream';
+import { Readable, Transform, type Writable } from 'node:stream';
+import { finished, pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
 import { FileSystemError } from '../FileSystemError';
 import type {
@@ -31,6 +33,15 @@ import {
 export type INodeFileSystem = IServerFileSystem & {
 	readonly root: string;
 	resolvePath(filePath: string): string;
+	writeFile(path: string, data: WritableData | Blob | Readable, options?: WriteFileOptions): Promise<void>;
+	createReadableStream(filePath: string, options?: CreateReadStreamOptions): ReadableStream;
+	createWritableStream(filePath: string, options?: CreateWriteStreamOptions): WritableStream;
+};
+
+type NodeFileSystemOptions = {
+	root?: string;
+	/** Listing only: omit symlinks instead of rejecting the directory. Never follow them. */
+	readdirSymlinks?: 'reject' | 'skip';
 };
 
 /**
@@ -42,23 +53,114 @@ export type INodeFileSystem = IServerFileSystem & {
  * @param options Configuration options for the filesystem
  * @param options.root Optional root directory to restrict all operations within
  */
-export function createNodeFileSystem(options: { root?: string } = {}): INodeFileSystem {
+export function createNodeFileSystem(options: NodeFileSystemOptions = {}): INodeFileSystem {
 	return new NodeFs(options);
 }
 
 type IFS = typeof import('fs/promises');
 
+/**
+ * Open lazily: a failed, locked or invalid source must not truncate a target
+ * before the first valid write. Unlike Writable.toWeb(), abort/error also waits
+ * for the underlying file stream to close (including an outstanding open).
+ */
+function createNodeWebWriter(
+	open: () => Writable,
+	{ signal, onUploadProgress }: Pick<WriteFileOptions, 'signal' | 'onUploadProgress'> = {},
+) {
+	let output: { stream: Writable; completion: Promise<void>; closed: Promise<void> } | undefined;
+	let failure: { reason: unknown } | undefined;
+	let abortSubscription: Disposable | undefined;
+	let loaded = 0;
+	let controller: WritableStreamDefaultController | undefined;
+	const unsubscribe = () => {
+		abortSubscription?.[Symbol.dispose]();
+		abortSubscription = undefined;
+	};
+	const fail = async (reason: unknown) => {
+		failure ??= { reason };
+		unsubscribe();
+		if (output) {
+			if (!output.stream.destroyed) output.stream.destroy();
+			await output.closed;
+		}
+		// Abort reasons and thrown values can themselves be thenables. Only
+		// await the native cleanup, never assimilate the reason as a promise.
+		return failure;
+	};
+	const reportFailure = async (reason: unknown) => {
+		controller?.error((await fail(reason)).reason);
+	};
+	const checkFailed = () => {
+		if (failure) throw failure.reason;
+		signal?.throwIfAborted();
+	};
+	const startOutput = () => {
+		checkFailed();
+		if (output) return output;
+		const stream = open();
+		const closed = stream.closed ? Promise.resolve() : new Promise<void>((resolve) => stream.once('close', resolve));
+		const completion = finished(stream);
+		output = { stream, completion, closed };
+		// Propagate asynchronous destination failures even when the source is idle.
+		// An intentional destroy preserves the original source/progress/abort error.
+		void completion.catch(async (error) => {
+			if (!failure) await reportFailure(error);
+		});
+		return output;
+	};
+	const writable = new WritableStream({
+		start(value) {
+			controller = value;
+			// A public writer must respond to cancellation even if its source
+			// hasn't produced a chunk and the native file has not been opened.
+			if (signal) abortSubscription = addAbortListener(signal, () => void reportFailure(signal.reason));
+		},
+		async write(chunk: unknown) {
+			try {
+				checkFailed();
+				let bytes: Buffer;
+				if (typeof chunk === 'string') bytes = Buffer.from(chunk, 'utf8');
+				else if (ArrayBuffer.isView(chunk)) bytes = Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+				else if (chunk instanceof ArrayBuffer) bytes = Buffer.from(chunk);
+				else throw new TypeError('Expected a string or byte buffer in the Web stream');
+				loaded += bytes.byteLength;
+				onUploadProgress?.({ loaded, total: -1 });
+				const { stream } = startOutput();
+				await new Promise<void>((resolve, reject) => {
+					stream.write(bytes, (error) => (error ? reject(error) : resolve()));
+				});
+				checkFailed();
+			} catch (error) {
+				throw (await fail(error)).reason;
+			}
+		},
+		async close() {
+			try {
+				// A successfully closed empty source is a valid empty-file write.
+				const { stream, completion, closed } = startOutput();
+				stream.end();
+				await completion;
+				await closed;
+				checkFailed();
+				unsubscribe();
+			} catch (error) {
+				throw (await fail(error)).reason;
+			}
+		},
+		async abort(reason) {
+			await fail(reason);
+		},
+	});
+	return { writable, fail };
+}
+
 class NodeFs implements IServerFileSystem, INodeFileSystem {
 	readonly root: string;
 	private readonly fs: IFS;
+	private readonly skipSymlinks: boolean;
 
-	constructor({
-		root,
-		fs = fsp,
-	}: {
-		root?: string;
-		fs?: IFS;
-	} = {}) {
+	constructor({ root, readdirSymlinks, fs = fsp }: NodeFileSystemOptions & { fs?: IFS } = {}) {
 		// Normalize the root path if provided
 		if (root) {
 			this.root = path.resolve(root);
@@ -66,13 +168,12 @@ class NodeFs implements IServerFileSystem, INodeFileSystem {
 			this.root = '';
 		}
 		this.fs = fs;
+		this.skipSymlinks = readdirSymlinks === 'skip';
 	}
 
 	// Helper method to handle aborted signals consistently
 	private checkAborted(signal?: AbortSignal): void {
-		if (signal?.aborted) {
-			throw new Error('The operation was aborted');
-		}
+		signal?.throwIfAborted();
 	}
 
 	/**
@@ -143,10 +244,11 @@ class NodeFs implements IServerFileSystem, INodeFileSystem {
 		return readNodeDirectory({
 			dir: resolvedDir,
 			fs,
+			skipSymlinks: this.skipSymlinks,
 			maxEntries,
 			options,
 			readdir: (path, nextOptions) => this.readdir(path, nextOptions),
-			stripRoot: (value) => this.stripRoot(value),
+			stripRoot: this.root ? (value) => this.stripRoot(value) : undefined,
 			throwIfAborted: () => this.checkAborted(signal),
 		});
 	}
@@ -162,9 +264,7 @@ class NodeFs implements IServerFileSystem, INodeFileSystem {
 
 		try {
 			const stat = await fs.stat(resolvedPath);
-			return toNodeFileStat(resolvedPath, path.basename(resolvedPath), stat.isDirectory(), stat, (value) =>
-				this.stripRoot(value),
-			);
+			return toNodeFileStat(resolvedPath, stat, this.root ? (value) => this.stripRoot(value) : undefined);
 		} catch (err: any) {
 			if (err.code === 'ENOENT') {
 				throw new FileSystemError(`File not found: ${filePath}`, 'ENOENT');
@@ -181,6 +281,7 @@ class NodeFs implements IServerFileSystem, INodeFileSystem {
 
 		const resolvedPath = this.resolvePath(dirPath);
 		await this.assertSafePath(resolvedPath, true);
+		this.checkAborted(signal);
 
 		try {
 			await fs.mkdir(resolvedPath, { recursive });
@@ -204,6 +305,7 @@ class NodeFs implements IServerFileSystem, INodeFileSystem {
 
 		const resolvedPath = this.resolvePath(path);
 		await this.assertSafePath(resolvedPath);
+		this.checkAborted(signal);
 		if (maxBytes !== undefined) {
 			return readBoundedNodeFile({ encoding, fs, maxBytes, onDownloadProgress, path: resolvedPath, signal });
 		}
@@ -239,9 +341,9 @@ class NodeFs implements IServerFileSystem, INodeFileSystem {
 
 			// Standard file reading
 			if (encoding === 'text') {
-				return await fs.readFile(resolvedPath, { encoding: 'utf-8' });
+				return await fs.readFile(resolvedPath, { encoding: 'utf-8', signal });
 			} else {
-				return await fs.readFile(resolvedPath);
+				return await fs.readFile(resolvedPath, { signal });
 			}
 		} catch (err: any) {
 			if (err.code === 'ENOENT') {
@@ -251,7 +353,7 @@ class NodeFs implements IServerFileSystem, INodeFileSystem {
 		}
 	}
 
-	async writeFile(path: string, data: WritableData, options: WriteFileOptions = {}): Promise<void> {
+	async writeFile(path: string, data: WritableData | Blob | Readable, options: WriteFileOptions = {}): Promise<void> {
 		const { fs } = this;
 
 		const { signal, overwrite = true, onUploadProgress } = options;
@@ -259,83 +361,70 @@ class NodeFs implements IServerFileSystem, INodeFileSystem {
 
 		const resolvedPath = this.resolvePath(path);
 		await this.assertSafePath(resolvedPath, true);
-
-		// Check if file exists and overwrite is false
-		if (!overwrite) {
-			const exists = await this.exists(path);
-			if (exists) {
-				throw new Error(`File already exists: ${path}`);
-			}
+		// Reject before consuming a source. The final 'wx' still protects against races.
+		if (!overwrite && (await this.exists(path))) {
+			throw new FileSystemError(`File already exists: ${path}`, 'EEXIST');
 		}
-
-		// Create parent directories if they don't exist
-		const directory = this.getDirectoryName(resolvedPath);
-		if (directory !== resolvedPath) {
-			try {
-				await this.mkdir(this.stripRoot(directory), { recursive: true });
-			} catch (err: any) {
-				// Ignore directory exists error
-				if (err?.code !== 'EEXIST') {
-					throw err;
-				}
-			}
-		}
-
-		if (data instanceof Readable) {
-			let _data = data;
-			return new Promise((resolve, reject) => {
-				const writeStream = this.createWriteStream(path, options);
-				let totalBytes = 0;
-
-				if (onUploadProgress) {
-					_data.on('data', (chunk) => {
-						totalBytes += chunk.length;
-						onUploadProgress({ loaded: totalBytes, total: -1 });
-					});
-				}
-
-				_data.pipe(writeStream);
-
-				writeStream.on('finish', () => resolve());
-				writeStream.on('error', reject);
-
-				if (signal) {
-					signal.addEventListener('abort', () => {
-						_data.destroy();
-						writeStream.destroy();
-						reject(new Error('The operation was aborted'));
-					});
-				}
+		if (data instanceof ReadableStream || data instanceof Blob) {
+			const existing = await fs.lstat(resolvedPath).catch((error: NodeJS.ErrnoException) => {
+				if (error.code !== 'ENOENT') throw error;
+				return undefined;
 			});
-		} else if (data instanceof ReadableStream) {
-			// Handle web ReadableStream
-			const reader = data.getReader();
-			const chunks: Uint8Array[] = [];
-			let loaded = 0;
-			while (true) {
-				const { done, value } = await reader.read();
-				if (done) break;
-				if (value) {
-					chunks.push(value);
-					loaded += value.length;
-					if (onUploadProgress) {
-						onUploadProgress({ loaded, total: -1 });
-					}
-				}
-			}
-			await fs.writeFile(resolvedPath, Buffer.concat(chunks));
-		} else {
-			// Convert ArrayBuffer/ArrayBufferView to Buffer if necessary
-			let writeData: string | Buffer;
-			if (data instanceof ArrayBuffer) {
-				writeData = Buffer.from(data);
-			} else if (ArrayBuffer.isView(data)) {
-				writeData = Buffer.from(data.buffer, data.byteOffset, data.byteLength);
-			} else {
-				writeData = data;
-			}
-			await fs.writeFile(resolvedPath, writeData);
+			if (existing?.isDirectory()) throw new FileSystemError(`Is a directory: ${path}`, 'EISDIR');
 		}
+		if (data instanceof ReadableStream && data.locked) throw new TypeError('Input stream is locked');
+
+		const directory = this.getDirectoryName(resolvedPath);
+		if (directory !== resolvedPath && resolvedPath !== this.root) {
+			await this.mkdir(this.stripRoot(directory), { recursive: true, signal });
+		}
+
+		this.checkAborted(signal);
+		if (data instanceof Blob) data = data.stream();
+		if (data instanceof ReadableStream) {
+			// A reader may have acquired the lock during mkdir. Recheck before opening with 'w'.
+			if (data.locked) throw new TypeError('Input stream is locked');
+			// The sink owns signal handling and the native destination lifecycle.
+			const sink = createNodeWebWriter(() => this.createWriteStream(path, { overwrite }), {
+				signal,
+				onUploadProgress,
+			});
+			try {
+				// pipeTo releases both locks. Cancel explicitly afterward so a
+				// rejected async source cleanup cannot mask the original write error.
+				await data.pipeTo(sink.writable, { preventCancel: true });
+			} catch (error) {
+				const { reason } = await sink.fail(error);
+				if (!data.locked) await data.cancel(reason).catch(() => {});
+				throw reason;
+			}
+			return;
+		}
+		if (data instanceof Readable) {
+			const output = this.createWriteStream(path, { overwrite });
+			if (!onUploadProgress) return pipeline(data, output, { signal });
+			let loaded = 0;
+			const progress = new Transform({
+				transform(chunk, _encoding, callback) {
+					loaded += chunk.byteLength;
+					try {
+						onUploadProgress({ loaded, total: -1 });
+					} catch (error) {
+						callback(error as Error);
+						return;
+					}
+					callback(null, chunk);
+				},
+			});
+			return pipeline(data, progress, output, { signal });
+		}
+		const content =
+			typeof data === 'string'
+				? data
+				: ArrayBuffer.isView(data)
+					? Buffer.from(data.buffer, data.byteOffset, data.byteLength)
+					: Buffer.from(data);
+		await fs.writeFile(resolvedPath, content, { flag: overwrite ? 'w' : 'wx', signal });
 	}
 
 	async rm(path: string, options: RmOptions = {}): Promise<void> {
@@ -345,11 +434,20 @@ class NodeFs implements IServerFileSystem, INodeFileSystem {
 		this.checkAborted(signal);
 
 		const resolvedPath = this.resolvePath(path);
+		if (this.root && resolvedPath === this.root)
+			throw new FileSystemError('Cannot remove the filesystem root', 'EBUSY');
 		await this.assertSafePath(resolvedPath, force);
+		this.checkAborted(signal);
 
 		try {
 			await fs.rm(resolvedPath, { recursive, force });
 		} catch (err: any) {
+			if (!recursive && (err.code === 'ERR_FS_EISDIR' || err.code === 'EISDIR')) {
+				await fs.rmdir(resolvedPath).catch((error) => {
+					if (!force || error.code !== 'ENOENT') throw error;
+				});
+				return;
+			}
 			if (force && err.code === 'ENOENT') {
 				return;
 			}
@@ -365,8 +463,15 @@ class NodeFs implements IServerFileSystem, INodeFileSystem {
 
 		const resolvedOldPath = this.resolvePath(oldPath);
 		const resolvedNewPath = this.resolvePath(newPath);
+		if (this.root && (resolvedOldPath === this.root || resolvedNewPath === this.root)) {
+			throw new FileSystemError('Cannot rename the filesystem root', 'EPERM');
+		}
 		await this.assertSafePath(resolvedOldPath);
 		await this.assertSafePath(resolvedNewPath, true);
+		const relative = path.relative(resolvedOldPath, resolvedNewPath);
+		if (relative && relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative)) {
+			throw new FileSystemError('Cannot rename a path into its own descendant', 'EINVAL');
+		}
 
 		// Check if target exists and overwrite is false
 		if (!overwrite) {
@@ -376,6 +481,11 @@ class NodeFs implements IServerFileSystem, INodeFileSystem {
 			}
 		}
 
+		const parent = path.dirname(resolvedNewPath);
+		if (parent !== resolvedNewPath) {
+			await this.mkdir(this.stripRoot(parent), { recursive: true, signal });
+		}
+		this.checkAborted(signal);
 		try {
 			await fs.rename(resolvedOldPath, resolvedNewPath);
 		} catch (err: any) {
@@ -441,28 +551,38 @@ class NodeFs implements IServerFileSystem, INodeFileSystem {
 	}
 
 	createReadStream(filePath: string, options: CreateReadStreamOptions = {}): Readable {
+		this.checkAborted(options.signal);
 		const resolvedPath = this.resolvePath(filePath);
 		this.assertSafePathSync(resolvedPath);
 		const { signal, range } = options;
-		const stream = nodeCreateReadStream(resolvedPath, {
+		return nodeCreateReadStream(resolvedPath, {
 			start: range?.start,
 			end: range?.end,
+			signal,
 		});
-
-		signal?.addEventListener('abort', () => stream.destroy(new Error('The operation was aborted')));
-
-		return stream;
 	}
 
 	createWriteStream(filePath: string, options: CreateWriteStreamOptions = {}): Writable {
+		this.checkAborted(options.signal);
 		const resolvedPath = this.resolvePath(filePath);
 		this.assertSafePathSync(resolvedPath, true);
-		const { signal } = options;
-		const stream = nodeCreateWriteStream(resolvedPath, { flags: options.overwrite === false ? 'wx' : 'w' });
+		return nodeCreateWriteStream(resolvedPath, {
+			flags: options.overwrite === false ? 'wx' : 'w',
+			signal: options.signal,
+		});
+	}
 
-		signal?.addEventListener('abort', () => stream.destroy(new Error('The operation was aborted')));
+	createReadableStream(filePath: string, options?: CreateReadStreamOptions): ReadableStream {
+		// Node and DOM declare different BYOB overloads for the same Web Stream.
+		return Readable.toWeb(this.createReadStream(filePath, options)) as unknown as ReadableStream;
+	}
 
-		return stream;
+	createWritableStream(filePath: string, options?: CreateWriteStreamOptions): WritableStream {
+		this.checkAborted(options?.signal);
+		this.assertSafePathSync(this.resolvePath(filePath), true);
+		return createNodeWebWriter(() => this.createWriteStream(filePath, { overwrite: options?.overwrite }), {
+			signal: options?.signal,
+		}).writable;
 	}
 
 	// Helper to extract directory name correctly

@@ -417,7 +417,8 @@ class MemoryFileSystemImplementation implements MemoryFileSystem {
 		const maxBytes = validateReadFileMaxBytes(options?.maxBytes) ?? node.content.byteLength;
 		const content = node.content.slice(0, maxBytes);
 		options?.onDownloadProgress?.({ loaded: content.byteLength, total: node.content.byteLength });
-		return options?.encoding === 'text' ? new TextDecoder().decode(content) : content;
+		// Match Node's utf8 reads: a leading BOM is part of the file, not a transport marker.
+		return options?.encoding === 'text' ? new TextDecoder('utf-8', { ignoreBOM: true }).decode(content) : content;
 	}
 
 	writeFile(path: string, data: WritableData, options: WriteFileOptions = {}): Promise<void> {

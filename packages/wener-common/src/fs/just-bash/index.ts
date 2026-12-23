@@ -19,6 +19,7 @@ export {
 	MaxJustBashAdapterCopyEntries,
 	MaxJustBashAdapterDirectoryEntries,
 } from './adapterLimits';
+export { utf8ByteLength } from './encoding';
 export {
 	type CreateJustBashAgentSessionOptions,
 	createJustBashAgentSession,

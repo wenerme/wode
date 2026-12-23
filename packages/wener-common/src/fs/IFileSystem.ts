@@ -9,6 +9,7 @@ export type ReaddirOptions = FileSystemOperationOptions & {
 	glob?: string;
 	recursive?: boolean;
 	depth?: number;
+	cursor?: string;
 	kind?: FileKind;
 	hidden?: boolean;
 	/** Reject before allocating a result that would exceed this entry count. */

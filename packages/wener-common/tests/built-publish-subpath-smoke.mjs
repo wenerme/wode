@@ -88,6 +88,9 @@ const fs = createNodeFileSystem({ root: fileURLToPath(new URL('.', import.meta.u
 if (!(await fs.readFile('/smoke.mjs', { encoding: 'text', maxBytes: 8192 })).includes('createNodeFileSystem')) {
   throw new Error('Node filesystem runtime export failed');
 }
+if (!(await fs.readdir('/', { glob: '**/*.mjs' })).some((entry) => entry.path === '/smoke.mjs')) {
+  throw new Error('Node filesystem glob runtime dependency or ESM interop failed');
+}
 `,
 	);
 	await import(`${pathToFileURL(smokeModule).href}?run=${Date.now()}`);

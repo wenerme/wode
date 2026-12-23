@@ -1,5 +1,4 @@
 import { implement } from '@orpc/server';
-import { ArrayBuffers } from '@wener/utils';
 import type { IFileSystem } from '../../IFileSystem';
 import { FileSystemContract } from '../FileSystemContract';
 
@@ -10,6 +9,7 @@ export function createFileSystemContractImpl(ifs: IFileSystem) {
 		readdir: os.readdir.handler(async ({ input }) => {
 			return {
 				data: await ifs.readdir(input.dir, {
+					cursor: input.cursor,
 					depth: input.depth,
 					glob: input.glob,
 					hidden: input.hidden,
@@ -49,11 +49,8 @@ export function createFileSystemContractImpl(ifs: IFileSystem) {
 			return {};
 		}),
 		readFile: os.readFile.handler(async ({ input }) => {
-			return {
-				base64: ArrayBuffers.toBase64(
-					(await ifs.readFile(input.path, { encoding: 'binary', maxBytes: input.maxBytes })) as BufferSource,
-				),
-			};
+			const bytes = await ifs.readFile(input.path, { encoding: 'binary', maxBytes: input.maxBytes });
+			return { base64: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64') };
 		}),
 		writeFile: os.writeFile.handler(async ({ input }) => {
 			await ifs.writeFile(input.path, Buffer.from(input.base64, 'base64'), {

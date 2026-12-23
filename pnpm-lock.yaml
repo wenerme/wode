@@ -1902,6 +1902,9 @@ importers:
       es-toolkit:
         specifier: ^1.53.2
         version: 1.53.2
+      micromatch:
+        specifier: ^4.0.8
+        version: 4.0.8
       pathe:
         specifier: ^2.0.3
         version: 2.0.3
@@ -1984,9 +1987,6 @@ importers:
       kysely:
         specifier: ^0.29.9
         version: 0.29.9
-      micromatch:
-        specifier: ^4.0.8
-        version: 4.0.8
       mime-types:
         specifier: ^3.0.2
         version: 3.0.2

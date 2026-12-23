@@ -1,5 +1,6 @@
 import type { Stats } from 'node:fs';
 import path from 'node:path';
+import { toStatLocation } from '../base/paths';
 import { FileSystemError } from '../FileSystemError';
 import type { IFileStat, ReaddirOptions } from '../IFileSystem';
 import { assertReaddirEntryLimit } from '../readdirLimit';
@@ -11,37 +12,34 @@ export async function readNodeDirectory(options: {
 	dir: string;
 	fs: NodeFsPromises;
 	maxEntries?: number;
+	skipSymlinks: boolean;
 	options: ReaddirOptions;
 	readdir(dir: string, options: ReaddirOptions): Promise<IFileStat[]>;
-	stripRoot(path: string): string;
+	stripRoot?(path: string): string;
 	throwIfAborted(): void;
 }): Promise<IFileStat[]> {
 	const { depth = 1, glob, hidden = true, kind, recursive } = options.options;
 	if (options.maxEntries !== undefined) {
-		if (glob || recursive || depth > 1 || kind || !hidden) {
+		if (glob || recursive || depth > 1 || kind) {
 			rejectUnsupportedFileSystemLimit('readdir', 'maxEntries', options.maxEntries);
 		}
-		return readBoundedNodeDirectory(options);
+		return readBoundedNodeDirectory(options, hidden);
 	}
 
 	const entries = await options.fs.readdir(options.dir, { withFileTypes: true });
-	for (const entry of entries) {
-		if (entry.isSymbolicLink()) throw symlinkError(path.join(options.dir, entry.name));
-	}
 	let results = await Promise.all(
 		entries
+			.filter((entry) => {
+				if (!entry.isSymbolicLink()) return true;
+				if (options.skipSymlinks) return false;
+				throw symlinkError(path.join(options.dir, entry.name));
+			})
 			.filter((entry) => hidden || !entry.name.startsWith('.'))
 			.filter((entry) => !kind || (kind === 'directory' ? entry.isDirectory() : entry.isFile()))
 			.map(async (entry) => {
 				options.throwIfAborted();
 				const entryPath = path.join(options.dir, entry.name);
-				return toNodeFileStat(
-					entryPath,
-					entry.name,
-					entry.isDirectory(),
-					await options.fs.stat(entryPath),
-					options.stripRoot,
-				);
+				return toNodeFileStat(entryPath, await options.fs.stat(entryPath), options.stripRoot);
 			}),
 	);
 
@@ -55,30 +53,33 @@ export async function readNodeDirectory(options: {
 		}
 	}
 	if (glob) {
-		const { matcher } = await import('micromatch');
-		const match = matcher(glob);
+		const { default: micromatch } = await import('micromatch');
+		const match = micromatch.matcher(glob);
 		results = results.filter((entry) => match(entry.path));
 	}
 	return results;
 }
 
-async function readBoundedNodeDirectory(options: {
-	dir: string;
-	fs: NodeFsPromises;
-	maxEntries?: number;
-	stripRoot(path: string): string;
-	throwIfAborted(): void;
-}): Promise<IFileStat[]> {
+async function readBoundedNodeDirectory(
+	options: Parameters<typeof readNodeDirectory>[0],
+	hidden: boolean,
+): Promise<IFileStat[]> {
 	const entries: IFileStat[] = [];
+	let scanned = 0;
 	const directory = await options.fs.opendir(options.dir);
 	try {
 		for await (const entry of directory) {
 			options.throwIfAborted();
-			assertReaddirEntryLimit(entries.length + 1, options.maxEntries, options.dir);
+			// Hidden entries and skipped links still consume the scan budget.
+			assertReaddirEntryLimit(++scanned, options.maxEntries, options.dir);
 			const entryPath = path.join(options.dir, entry.name);
-			if (entry.isSymbolicLink()) throw symlinkError(entryPath);
+			if (entry.isSymbolicLink()) {
+				if (options.skipSymlinks) continue;
+				throw symlinkError(entryPath);
+			}
+			if (!hidden && entry.name.startsWith('.')) continue;
 			const stat = await options.fs.stat(entryPath);
-			entries.push(toNodeFileStat(entryPath, entry.name, entry.isDirectory(), stat, options.stripRoot));
+			entries.push(toNodeFileStat(entryPath, stat, options.stripRoot));
 		}
 	} finally {
 		await directory.close().catch(() => undefined);
@@ -86,18 +87,12 @@ async function readBoundedNodeDirectory(options: {
 	return entries;
 }
 
-export function toNodeFileStat(
-	fullPath: string,
-	name: string,
-	directoryEntry: boolean,
-	stat: Stats,
-	stripRoot: (path: string) => string,
-): IFileStat {
+export function toNodeFileStat(fullPath: string, stat: Stats, stripRoot?: (path: string) => string): IFileStat {
+	const logicalPath = stripRoot ? stripRoot(fullPath) : fullPath;
 	return {
-		directory: stripRoot(path.dirname(fullPath)) || '/',
-		path: stripRoot(fullPath),
-		name,
-		kind: directoryEntry ? 'directory' : 'file',
+		...(stripRoot ? toStatLocation(logicalPath) : { directory: path.dirname(fullPath), name: path.basename(fullPath) }),
+		path: logicalPath,
+		kind: stat.isDirectory() ? 'directory' : 'file',
 		mtime: stat.mtimeMs,
 		size: stat.size,
 		meta: {},
