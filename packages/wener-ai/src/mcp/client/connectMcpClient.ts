@@ -8,6 +8,7 @@ import {
 	StreamableHTTPClientTransport,
 	type Transport,
 } from '@modelcontextprotocol/client';
+import { createPatternFreeJsonSchemaValidator } from './createPatternFreeJsonSchemaValidator';
 
 export type ConnectMcpClientInput = {
 	/** 每次连接尝试新建一个 transport（transport 不能复用：协商失败回退时要重建）。 */
@@ -53,7 +54,11 @@ async function connectOnce(
 	transport: Transport,
 	mode: 'auto' | 'legacy',
 ): Promise<ConnectedMcpClient> {
-	const client = new Client(input.clientInfo, { ...input.clientOptions, versionNegotiation: { mode } });
+	const client = new Client(input.clientInfo, {
+		...input.clientOptions,
+		jsonSchemaValidator: input.clientOptions?.jsonSchemaValidator ?? createPatternFreeJsonSchemaValidator(),
+		versionNegotiation: { mode },
+	});
 	input.onAttempt?.({ client, transport });
 	try {
 		await client.connect(transport, input.requestOptions);
