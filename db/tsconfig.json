@@ -1,0 +1,11 @@
+{
+	"extends": "../tsconfig.base.json",
+	"compilerOptions": {
+		"rootDir": ".",
+		"lib": ["esnext"],
+		"types": ["node", "bun-types"],
+		"allowImportingTsExtensions": true,
+		"incremental": false
+	},
+	"include": ["scripts/**/*.ts"]
+}

@@ -1,0 +1,30 @@
+set positional-arguments
+
+render_script := justfile_directory() / "scripts/render-region.ts"
+
+[private]
+@default:
+    just --list --justfile {{quote(justfile())}}
+
+# Render all managed SQL regions, or only the given files/directories.
+[no-cd]
+render *paths:
+    bun --no-env-file {{quote(render_script)}} "$@"
+
+# Read-only drift and region-validation gate; defaults to db/schemas.
+[no-cd]
+check *paths:
+    bun --no-env-file {{quote(render_script)}} --check "$@"
+
+# List the available mixins and parameters.
+list:
+    bun --no-env-file {{quote(render_script)}} --list
+
+test:
+    bun --no-env-file test scripts
+
+typecheck:
+    bun check --no-script --noEmit --incremental false -p tsconfig.json
+
+lint:
+    bun lint --no-script scripts
