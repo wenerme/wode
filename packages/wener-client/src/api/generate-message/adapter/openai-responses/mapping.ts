@@ -1,4 +1,4 @@
-import type { OpenAIResponsesRequest, OpenAIResponsesResponse } from '../../../openai-responses/schema';
+import type { OpenAIResponsesRequest, OpenAIResponsesResponse } from '../../../openai/responses/OpenAIResponsesSchema';
 import { ApiType } from '../../../schema/ApiType';
 import type { GenerateMessageAdapterContext } from '../context';
 import type {

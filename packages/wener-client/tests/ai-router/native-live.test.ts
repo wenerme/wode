@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { describe, test } from 'vitest';
 import { createAiRouter } from '../../src/ai/router';
-import { SystemOneDecisionResponseSchema } from '../../src/api/systemone-decision/schema/SystemOneDecisionSchema';
+import { SystemOneDecisionResponseSchema } from '../../src/api/systemone/SystemOneDecisionSchema';
 import {
 	assertEmbeddings,
 	assertPng,

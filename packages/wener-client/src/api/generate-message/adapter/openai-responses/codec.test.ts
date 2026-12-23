@@ -5,7 +5,7 @@ import {
 	type OpenAIResponsesResponse,
 	OpenAIResponsesResponseSchema,
 	OpenAIResponsesStreamEventSchema,
-} from '../../../openai-responses/schema';
+} from '../../../openai/responses/OpenAIResponsesSchema';
 import { ApiType } from '../../../schema/ApiType';
 import { createGenerateMessageAdapterContext } from '../context';
 import type { GenerateMessageRequest, GenerateMessageResponse, GenerateMessageStreamEvent } from '../types';

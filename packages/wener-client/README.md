@@ -63,6 +63,44 @@ import { createFetchWithProxy } from '@wener/utils/server';
 }
 ```
 
+## AI wire schemas
+
+The wire schemas in `@wener/client/api` are organized by protocol family. The old operation-level `api/<operation>/schema` paths have been removed without aliases. Existing schema names and wire formats are unchanged except for the combined Gemini Cached Contents PATCH schema described below. `ApiType` values are unchanged.
+
+Use the new family entry points:
+
+```ts
+import { OpenAIChatCompletionsRequestSchema } from '@wener/client/api/openai';
+import { AnthropicMessagesRequestSchema } from '@wener/client/api/anthropic';
+import { GeminiGenerateContentRequestSchema } from '@wener/client/api/gemini';
+import { JinaRerankRequestSchema } from '@wener/client/api/jina';
+import { SDAPITxt2ImgRequestSchema } from '@wener/client/api/sdapi';
+import { SystemOneDecisionRequestSchema } from '@wener/client/api/systemone';
+```
+
+| Previous entry pattern | New entry |
+| --- | --- |
+| `@wener/client/api/openai-*/schema` | `@wener/client/api/openai` |
+| `@wener/client/api/anthropic-*/schema` | `@wener/client/api/anthropic` |
+| `@wener/client/api/gemini-*/schema` | `@wener/client/api/gemini` |
+| `@wener/client/api/jina-rerank/schema` | `@wener/client/api/jina` |
+| `@wener/client/api/sdapi/schema`, `@wener/client/api/sdapi-*/schema` | `@wener/client/api/sdapi` |
+| `@wener/client/api/systemone-decision/schema` | `@wener/client/api/systemone` |
+| `GeminiCachedContentPatchRequestSchema` / `GeminiCachedContentPatchRequest` | `GeminiCachedContentPatchBodySchema` / `GeminiCachedContentPatchBody` and `GeminiCachedContentPatchQuerySchema` / `GeminiCachedContentPatchQuery` from `@wener/client/api/gemini` |
+
+OpenAI Agents, Files, Responses (including Compact), and Uploads also have narrower entries at `@wener/client/api/openai/agents`, `/files`, `/responses`, and `/uploads` respectively. The root `@wener/client/api`, protocol metadata (`api/schema`), GenerateMessage schema and adapter entries, and `api/server` remain available at the same paths. The wire schemas do not replace the transport clients such as `@wener/client/openai`.
+
+For Gemini Cached Contents PATCH, send a flat JSON body and put `updateMask` in the URL query:
+
+```ts
+import { GeminiCachedContentPatchBodySchema, GeminiCachedContentPatchQuerySchema } from '@wener/client/api/gemini';
+
+const body = GeminiCachedContentPatchBodySchema.parse({ ttl: '3600s' });
+const query = GeminiCachedContentPatchQuerySchema.parse({ updateMask: 'ttl' });
+```
+
+Do not send the old `{ cachedContent, updateMask }` wrapper as the body. The body schema preserves unknown fields; it does not recognize or unwrap `cachedContent`.
+
 ## OpenAI
 
 ```ts

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { GeminiUsageMetadataSchema } from '../../gemini-generate-content/schema';
+import { GeminiUsageMetadataSchema } from '../../gemini/GeminiGenerateContentSchema';
 
 const tokenCount = z.number().int().nonnegative();
 

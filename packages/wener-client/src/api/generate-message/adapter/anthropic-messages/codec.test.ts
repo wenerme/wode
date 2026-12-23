@@ -6,7 +6,7 @@ import {
 	AnthropicMessagesResponseSchema,
 	type AnthropicMessagesStreamEvent,
 	AnthropicMessagesStreamEventSchema,
-} from '../../../anthropic-messages/schema';
+} from '../../../anthropic/AnthropicMessagesSchema';
 import { ApiType } from '../../../schema/ApiType';
 import { createGenerateMessageAdapter } from '../adapter';
 import { createGenerateMessageAdapterContext } from '../context';

@@ -1,4 +1,7 @@
-import { type OpenAIResponsesStreamEvent, OpenAIResponsesStreamEventSchema } from '../../../openai-responses/schema';
+import {
+	type OpenAIResponsesStreamEvent,
+	OpenAIResponsesStreamEventSchema,
+} from '../../../openai/responses/OpenAIResponsesSchema';
 import type { GenerateMessageStreamTransform } from '../codec';
 import type {
 	GenerateMessageNode,

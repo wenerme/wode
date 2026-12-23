@@ -5,7 +5,7 @@ import {
 	GeminiGenerateContentRequestSchema,
 	type GeminiGenerateContentResponse,
 	GeminiGenerateContentResponseSchema,
-} from '../../../gemini-generate-content/schema';
+} from '../../../gemini/GeminiGenerateContentSchema';
 import { ApiType } from '../../../schema/ApiType';
 import { createGenerateMessageAdapter } from '../adapter';
 import { createGenerateMessageAdapterContext } from '../context';
