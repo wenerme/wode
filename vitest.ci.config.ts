@@ -5,6 +5,7 @@ import { defineConfig } from 'vite';
 export default defineConfig({
 	test: {
 		include: [
+			'scripts/bun-tool.test.ts',
 			'scripts/run-ci-tests.test.ts',
 			'packages/wener-ai/src/mcp/credentialRedirect.test.ts',
 			'packages/wener-ai/src/mcp/tencent-cls/tools/search.test.ts',

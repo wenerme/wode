@@ -13,13 +13,20 @@ function fail(message) {
 }
 
 function versionAtLeast(actual, minimum) {
-	const stableVersion = /^\d+\.\d+\.\d+$/;
-	if (!stableVersion.test(actual) || !stableVersion.test(minimum)) return false;
-	const required = minimum.split('.').map(Number);
-	for (const [index, part] of actual.split('.').map(Number).entries()) {
-		if (part !== required[index]) return part > required[index];
+	const semver =
+		/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/u;
+	const actualMatch = semver.exec(actual);
+	const minimumMatch = semver.exec(minimum);
+	// .bun-version pins a stable release. Build metadata does not affect precedence.
+	if (!actualMatch || !minimumMatch || minimumMatch[4] !== undefined) return false;
+	if (actualMatch[4]?.split('.').some((part) => /^0\d+$/u.test(part))) return false;
+	for (let index = 1; index <= 3; index++) {
+		const part = BigInt(actualMatch[index]);
+		const required = BigInt(minimumMatch[index]);
+		if (part !== required) return part > required;
 	}
-	return true;
+	// The same numeric version with a prerelease suffix is older than the stable pin.
+	return actualMatch[4] === undefined;
 }
 
 if (!['lint', 'check', 'workspace-check', 'compile'].includes(command)) {
