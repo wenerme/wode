@@ -14,7 +14,24 @@
 	"exports": {
 		".": "./src/index.ts",
 		"./api": "./src/api/index.ts",
-		"./api/*": "./src/api/*/index.ts",
+		"./api/anthropic": "./src/api/anthropic/index.ts",
+		"./api/gemini": "./src/api/gemini/index.ts",
+		"./api/jina": "./src/api/jina/index.ts",
+		"./api/openai": "./src/api/openai/index.ts",
+		"./api/openai/agents": "./src/api/openai/agents/index.ts",
+		"./api/openai/files": "./src/api/openai/files/index.ts",
+		"./api/openai/responses": "./src/api/openai/responses/index.ts",
+		"./api/openai/uploads": "./src/api/openai/uploads/index.ts",
+		"./api/sdapi": "./src/api/sdapi/index.ts",
+		"./api/systemone": "./src/api/systemone/index.ts",
+		"./api/schema": "./src/api/schema/index.ts",
+		"./api/generate-message/schema": "./src/api/generate-message/schema/index.ts",
+		"./api/generate-message/adapter": "./src/api/generate-message/adapter/index.ts",
+		"./api/generate-message/adapter/anthropic-messages": "./src/api/generate-message/adapter/anthropic-messages/index.ts",
+		"./api/generate-message/adapter/gemini-generate-content": "./src/api/generate-message/adapter/gemini-generate-content/index.ts",
+		"./api/generate-message/adapter/openai-chat-completions": "./src/api/generate-message/adapter/openai-chat-completions/index.ts",
+		"./api/generate-message/adapter/openai-responses": "./src/api/generate-message/adapter/openai-responses/index.ts",
+		"./api/server": "./src/api/server/index.ts",
 		"./ai/router": "./src/ai/router/index.ts",
 		"./ai/message-generation": "./src/ai/message-generation/index.ts",
 		"./ai/message-generation/*": "./src/ai/message-generation/*.ts",
@@ -186,9 +203,77 @@
 				"types": "./src/api/index.ts",
 				"default": "./lib/api/index.js"
 			},
-			"./api/*": {
-				"types": "./src/api/*/index.ts",
-				"default": "./lib/api/*/index.js"
+			"./api/anthropic": {
+				"types": "./src/api/anthropic/index.ts",
+				"default": "./lib/api/anthropic/index.js"
+			},
+			"./api/gemini": {
+				"types": "./src/api/gemini/index.ts",
+				"default": "./lib/api/gemini/index.js"
+			},
+			"./api/jina": {
+				"types": "./src/api/jina/index.ts",
+				"default": "./lib/api/jina/index.js"
+			},
+			"./api/openai": {
+				"types": "./src/api/openai/index.ts",
+				"default": "./lib/api/openai/index.js"
+			},
+			"./api/openai/agents": {
+				"types": "./src/api/openai/agents/index.ts",
+				"default": "./lib/api/openai/agents/index.js"
+			},
+			"./api/openai/files": {
+				"types": "./src/api/openai/files/index.ts",
+				"default": "./lib/api/openai/files/index.js"
+			},
+			"./api/openai/responses": {
+				"types": "./src/api/openai/responses/index.ts",
+				"default": "./lib/api/openai/responses/index.js"
+			},
+			"./api/openai/uploads": {
+				"types": "./src/api/openai/uploads/index.ts",
+				"default": "./lib/api/openai/uploads/index.js"
+			},
+			"./api/sdapi": {
+				"types": "./src/api/sdapi/index.ts",
+				"default": "./lib/api/sdapi/index.js"
+			},
+			"./api/systemone": {
+				"types": "./src/api/systemone/index.ts",
+				"default": "./lib/api/systemone/index.js"
+			},
+			"./api/schema": {
+				"types": "./src/api/schema/index.ts",
+				"default": "./lib/api/schema/index.js"
+			},
+			"./api/generate-message/schema": {
+				"types": "./src/api/generate-message/schema/index.ts",
+				"default": "./lib/api/generate-message/schema/index.js"
+			},
+			"./api/generate-message/adapter": {
+				"types": "./src/api/generate-message/adapter/index.ts",
+				"default": "./lib/api/generate-message/adapter/index.js"
+			},
+			"./api/generate-message/adapter/anthropic-messages": {
+				"types": "./src/api/generate-message/adapter/anthropic-messages/index.ts",
+				"default": "./lib/api/generate-message/adapter/anthropic-messages/index.js"
+			},
+			"./api/generate-message/adapter/gemini-generate-content": {
+				"types": "./src/api/generate-message/adapter/gemini-generate-content/index.ts",
+				"default": "./lib/api/generate-message/adapter/gemini-generate-content/index.js"
+			},
+			"./api/generate-message/adapter/openai-chat-completions": {
+				"types": "./src/api/generate-message/adapter/openai-chat-completions/index.ts",
+				"default": "./lib/api/generate-message/adapter/openai-chat-completions/index.js"
+			},
+			"./api/generate-message/adapter/openai-responses": {
+				"types": "./src/api/generate-message/adapter/openai-responses/index.ts",
+				"default": "./lib/api/generate-message/adapter/openai-responses/index.js"
+			},
+			"./api/server": {
+				"types": "./src/api/server/index.ts",
+				"default": "./lib/api/server/index.js"
 			},
 			"./ai/router": {
 				"types": "./src/ai/router/index.ts",

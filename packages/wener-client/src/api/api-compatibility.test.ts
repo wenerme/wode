@@ -19,7 +19,7 @@ import {
 	OpenAIResponsesCompactResponseSchema,
 	OpenAIResponsesRequestSchema,
 } from '@wener/client/api';
-import { SDAPITxt2ImgRequestSchema } from '@wener/client/api/sdapi-txt2img/schema';
+import { SDAPITxt2ImgRequestSchema } from '@wener/client/api/sdapi';
 import { describe, expect, test } from 'vitest';
 
 const message = {
@@ -34,7 +34,7 @@ const message = {
 };
 
 describe('公开 API 包入口与兼容服务载荷', () => {
-	test('根入口与嵌套 schema 子路径可共同使用', () => {
+	test('根入口与协议家族入口可共同使用', () => {
 		expect(SDAPITxt2ImgRequestSchema.parse({ model: 'local/image', prompt: 'landscape' }).model).toBe('local/image');
 		expect(OpenAIImageGenerationsResponseSchema.parse({ created: 1, data: [{ b64_json: 'AA==' }] })).toEqual(
 			OpenAIImageEditsResponseSchema.parse({ created: 1, data: [{ b64_json: 'AA==' }] }),

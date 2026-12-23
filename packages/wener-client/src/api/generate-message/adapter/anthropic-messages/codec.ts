@@ -2,7 +2,7 @@ import type {
 	AnthropicMessagesRequest,
 	AnthropicMessagesResponse,
 	AnthropicMessagesStreamEvent,
-} from '../../../anthropic-messages/schema';
+} from '../../../anthropic/AnthropicMessagesSchema';
 import { ApiType } from '../../../schema/ApiType';
 import type { GenerateMessageCodec } from '../codec';
 import type { GenerateMessageAdapterContext } from '../context';

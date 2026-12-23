@@ -6,7 +6,7 @@ import {
 	type OpenAIChatCompletionsResponse,
 	OpenAIChatCompletionsResponseSchema,
 	OpenAIChatCompletionsStreamEventSchema,
-} from '../../../openai-chat-completions/schema';
+} from '../../../openai/OpenAIChatCompletionsSchema';
 import { ApiType } from '../../../schema/ApiType';
 import type { GenerateMessageCodec, GenerateMessageWireError } from '../codec';
 import type { GenerateMessageAdapterContext } from '../context';

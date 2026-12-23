@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { OpenAIAudioSpeechRequestSchema } from '../api/openai-audio-speech/schema/OpenAIAudioSpeechSchema';
+import { OpenAIAudioSpeechRequestSchema } from '../api/openai/OpenAIAudioSpeechSchema';
 import {
 	TTS_MAX_AUDIO_BYTES,
 	TTS_MAX_TEXT_BYTES,

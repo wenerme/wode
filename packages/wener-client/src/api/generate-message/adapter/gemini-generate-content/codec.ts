@@ -7,7 +7,7 @@ import type {
 	GeminiGenerateContentResponse,
 	GeminiPartSchema,
 	GeminiUsageMetadata,
-} from '../../../gemini-generate-content/schema';
+} from '../../../gemini/GeminiGenerateContentSchema';
 import { ApiType } from '../../../schema/ApiType';
 import type { GenerateMessageCodec, GenerateMessageWireError } from '../codec';
 import type { GenerateMessageAdapterContext } from '../context';

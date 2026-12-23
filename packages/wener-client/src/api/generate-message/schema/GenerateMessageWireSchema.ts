@@ -5,27 +5,27 @@ import {
 	AnthropicMessagesRequestSchema,
 	AnthropicMessagesResponseSchema,
 	AnthropicMessagesStreamEventSchema,
-} from '../../anthropic-messages/schema/AnthropicMessagesSchema';
+} from '../../anthropic/AnthropicMessagesSchema';
 import {
 	GeminiContentSchema,
 	GeminiGenerateContentRequestSchema,
 	GeminiGenerateContentResponseSchema,
 	GeminiPartSchema,
-} from '../../gemini-generate-content/schema/GeminiGenerateContentSchema';
+} from '../../gemini/GeminiGenerateContentSchema';
 import {
 	OpenAIChatCompletionsRequestSchema,
 	OpenAIChatCompletionsResponseSchema,
 	OpenAIChatCompletionsStreamEventSchema,
 	OpenAIChatContentPartSchema,
 	OpenAIChatMessageSchema,
-} from '../../openai-chat-completions/schema/OpenAIChatCompletionsSchema';
+} from '../../openai/OpenAIChatCompletionsSchema';
 import {
 	OpenAIResponseContentPartSchema,
 	OpenAIResponseInputMessageItemSchema,
 	OpenAIResponsesRequestSchema,
 	OpenAIResponsesResponseSchema,
 	OpenAIResponsesStreamEventSchema,
-} from '../../openai-responses/schema/OpenAIResponsesSchema';
+} from '../../openai/responses/OpenAIResponsesSchema';
 
 /** 原生 wire 请求的联合，沿用各协议约束，不转换字段或注入默认值。 */
 export const GenerateMessageWireRequestSchema = z
