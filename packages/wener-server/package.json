@@ -64,7 +64,7 @@
 		"@nats-io/services": "^3.5.0",
 		"@nats-io/transport-node": "^3.5.0",
 		"@wener/common": "workspace:^4.0.0",
-		"@wener/utils": "workspace:^1.1.59",
+		"@wener/utils": "workspace:^1.1.61",
 		"dotenv": "^16.6.1",
 		"reflect-metadata": "^0.2.2",
 		"zod": "^4.6.7"

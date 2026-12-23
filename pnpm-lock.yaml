@@ -478,7 +478,7 @@ importers:
         specifier: workspace:^0.1.0
         version: link:../../packages/ui
       '@wener/utils':
-        specifier: workspace:^1.1.59
+        specifier: workspace:^1.1.61
         version: link:../../packages/wener-utils
       ajv:
         specifier: ^8.20.0
@@ -902,7 +902,7 @@ importers:
         specifier: workspace:^3.0.0
         version: link:../../packages/wener-server
       '@wener/utils':
-        specifier: workspace:^1.1.59
+        specifier: workspace:^1.1.61
         version: link:../../packages/wener-utils
       '@zxing/library':
         specifier: ^0.23.0
@@ -1336,7 +1336,7 @@ importers:
         specifier: workspace:^4.0.0
         version: link:../wener-common
       '@wener/utils':
-        specifier: workspace:^1.1.59
+        specifier: workspace:^1.1.61
         version: link:../wener-utils
       ajv:
         specifier: ^8.20.0
@@ -1544,7 +1544,7 @@ importers:
         specifier: ^19.3.0
         version: 19.3.0(@types/react@19.3.3)
       '@wener/utils':
-        specifier: workspace:^1.1.59
+        specifier: workspace:^1.1.61
         version: link:../wener-utils
       jsdom:
         specifier: ^31.0.1
@@ -2241,7 +2241,7 @@ importers:
         specifier: ^24.13.5
         version: 24.13.5
       '@wener/utils':
-        specifier: workspace:^1.1.59
+        specifier: workspace:^1.1.61
         version: link:../wener-utils
       commander:
         specifier: ^15.1.0
@@ -2428,7 +2428,7 @@ importers:
   packages/wener-miniquery:
     dependencies:
       '@wener/utils':
-        specifier: workspace:^1.1.59
+        specifier: workspace:^1.1.61
         version: link:../wener-utils
       ts-pattern:
         specifier: ^5.9.2
@@ -2532,7 +2532,7 @@ importers:
         specifier: ^0.34.1
         version: 0.34.1(@types/react@19.3.3)
       '@wener/utils':
-        specifier: workspace:^1.1.59
+        specifier: workspace:^1.1.61
         version: link:../wener-utils
       clsx:
         specifier: ^2.1.1
@@ -2571,7 +2571,7 @@ importers:
         specifier: workspace:^4.0.0
         version: link:../wener-common
       '@wener/utils':
-        specifier: workspace:^1.1.59
+        specifier: workspace:^1.1.61
         version: link:../wener-utils
       dotenv:
         specifier: ^16

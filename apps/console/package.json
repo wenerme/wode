@@ -59,7 +59,7 @@
 		"@wener/reaction": "workspace:^1.2.27",
 		"@wener/server": "workspace:^3.0.0",
 		"@wener/ui": "workspace:^0.1.0",
-		"@wener/utils": "workspace:^1.1.59",
+		"@wener/utils": "workspace:^1.1.61",
 		"ajv": "^8.20.0",
 		"ajv-formats": "^3.0.1",
 		"ajv-i18n": "^4.2.0",

@@ -65,7 +65,7 @@
 	"peerDependencies": {
 		"@floating-ui/dom": "*",
 		"@floating-ui/react": "*",
-		"@wener/utils": "workspace:^1.1.59",
+		"@wener/utils": "workspace:^1.1.61",
 		"clsx": "*",
 		"react": "*",
 		"react-dom": "*",

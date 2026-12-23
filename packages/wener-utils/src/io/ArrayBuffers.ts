@@ -74,8 +74,11 @@ export namespace ArrayBuffers {
 	 * isNativeBufferAvailable check if the native {@link Buffer} is available
 	 */
 	export function isNativeBufferAvailable(): boolean {
-		// eslint-disable-next-line no-return-assign
-		return (isBufferAvailable ??= !(getGlobalThis().Buffer as any)?.isPollyfill?.());
+		if (isBufferAvailable === undefined) {
+			const buffer = getGlobalThis().Buffer;
+			isBufferAvailable = Boolean(buffer) && !(buffer as any).isPollyfill?.();
+		}
+		return isBufferAvailable;
 	}
 
 	export function isNativeBufferAllowed(): boolean {
@@ -414,10 +417,11 @@ export namespace ArrayBuffers {
 		}
 
 		if (ArrayBuffer.isView(v)) {
-			if (v.byteOffset > 0) {
-				throw new Error('ArrayBuffers.toArrayBuffer does not support view with offset');
+			const { buffer, byteOffset, byteLength } = v;
+			if (byteOffset === 0 && byteLength === buffer.byteLength) {
+				return buffer;
 			}
-			return v.buffer;
+			return buffer.slice(byteOffset, byteOffset + byteLength);
 		}
 
 		throw new Error(`ArrayBuffers.toArrayBuffer unsupported type ${classOf(v)}`);

@@ -54,7 +54,7 @@
 		"test:sql": "vitest run tests/sql.test.ts tests/postgres.test.ts tests/sql-entry-points.test.ts tests/schema-entry-points.test.ts src/mysql/ddl.test.ts src/mysql/schema src/postgres src/sqlite"
 	},
 	"dependencies": {
-		"@wener/utils": "workspace:^1.1.59",
+		"@wener/utils": "workspace:^1.1.61",
 		"ts-pattern": "^5.9.2"
 	},
 	"devDependencies": {

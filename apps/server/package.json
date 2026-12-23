@@ -54,7 +54,7 @@
 		"@wener/console": "workspace:^3.0.2",
 		"@wener/miniquery": "workspace:^1.0.1",
 		"@wener/server": "workspace:^3.0.0",
-		"@wener/utils": "workspace:^1.1.59",
+		"@wener/utils": "workspace:^1.1.61",
 		"@zxing/library": "^0.23.0",
 		"ajv": "^8.20.0",
 		"ajv-formats": "^3.0.1",
