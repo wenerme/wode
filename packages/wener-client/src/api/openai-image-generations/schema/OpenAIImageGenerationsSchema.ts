@@ -18,6 +18,7 @@ export const OpenAIImageUsageSchema = z.looseObject({
 
 export const OpenAIImageSchema = z.looseObject({
 	b64_json: z.string().optional(),
+	encrypted_edit_state: z.string().optional().describe('Opaque state to continue editing this image'),
 	revised_prompt: z.string().optional(),
 	url: z.url().optional(),
 });

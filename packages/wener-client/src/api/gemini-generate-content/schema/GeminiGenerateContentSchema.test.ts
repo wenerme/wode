@@ -55,6 +55,20 @@ describe('Gemini GenerateContent schemas', () => {
 		).toThrow();
 	});
 
+	test('preserves integer Developer and fractional Vertex topK values without coercion', () => {
+		const request = { contents: [{ parts: [{ text: 'hello' }] }] };
+		for (const topK of [40, 40.5]) {
+			const input = { ...request, generationConfig: { topK, providerOption: null } };
+			expect(GeminiGenerateContentRequestSchema.parse(input)).toStrictEqual(input);
+		}
+		expect(GeminiGenerateContentRequestSchema.parse(request)).toStrictEqual(request);
+		for (const topK of [null, '40', true]) {
+			expect(GeminiGenerateContentRequestSchema.safeParse({ ...request, generationConfig: { topK } }).success).toBe(
+				false,
+			);
+		}
+	});
+
 	test('解析多模态、function tool和generation config请求', () => {
 		const request = GeminiGenerateContentRequestSchema.parse({
 			contents: [

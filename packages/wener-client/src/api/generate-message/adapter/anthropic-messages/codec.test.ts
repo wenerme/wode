@@ -69,6 +69,38 @@ function roundTripResponse(wire: AnthropicMessagesResponse) {
 	return decoded;
 }
 
+it('keeps beta resumption options and non-streaming incomplete content opaque on the same protocol', () => {
+	const request = {
+		model: 'claude',
+		max_tokens: 32,
+		messages: [{ role: 'user', content: 'Continue' }],
+		resumption: { type: 'enabled', token: 'opaque-token' },
+		server_timeout_minutes: 15,
+	};
+	roundTripRequest(request);
+	const response = {
+		id: 'msg-paused',
+		type: 'message',
+		role: 'assistant',
+		model: 'claude',
+		content: [],
+		incomplete_content: [
+			{
+				type: 'incomplete_tool_use',
+				name: 'lookup',
+				partial_json: '{"key":',
+				tool_use_id: 'toolu_1',
+				toolset_name: null,
+			},
+		],
+		stop_reason: 'pause_turn',
+		stop_details: { type: 'pause_turn', resumption: { type: 'available', token: 'opaque-token' } },
+		stop_sequence: null,
+		usage: { input_tokens: 2, output_tokens: 1 },
+	};
+	expect(roundTripResponse(response).choices[0].message.content).toEqual([]);
+});
+
 function encodeStream(events: GenerateMessageStreamEvent[], ctx = makeCtx()) {
 	const encoder = codec.createStreamEncoder(ctx);
 	const out = [...events.flatMap((e) => encoder.push(e)), ...encoder.end()];
@@ -607,6 +639,125 @@ const streamEvents: AnthropicMessagesStreamEvent[] = [
 ];
 
 describe('AnthropicMessagesCodec stream', () => {
+	it('replays beta deltas unchanged while reconstructing the current complete tool block', () => {
+		const frames: AnthropicMessagesStreamEvent[] = [
+			streamEvents[0]!,
+			{
+				type: 'content_block_start',
+				index: 0,
+				content_block: { type: 'tool_use', id: 'toolu_1', name: 'lookup', input: {}, caller: { type: 'direct' } },
+			},
+			{
+				type: 'content_block_delta',
+				index: 0,
+				delta: { type: 'input_json_delta', partial_json: '{"key":', providerField: null },
+				replayed: true,
+				providerEvent: { keep: true },
+			},
+			{
+				type: 'content_block_delta',
+				index: 0,
+				delta: { type: 'input_json_delta', partial_json: '1}' },
+				replayed: false,
+			},
+			{ type: 'content_block_stop', index: 0, incomplete: false },
+			streamEvents.at(-2)!,
+			{ type: 'message_stop' },
+		];
+		const ctx = makeCtx();
+		const decoder = codec.createStreamDecoder(ctx);
+		const events = [...frames.flatMap((frame) => decoder.push(frame)), ...decoder.end()];
+		expect(events.find((event) => event.type === 'part-end')).toMatchObject({
+			part: { type: 'tool-call', arguments: '{"key":1}' },
+		});
+		expect(encodeStream(events, ctx)).toStrictEqual(frames);
+		expect(ctx.diagnostics).toEqual([]);
+	});
+
+	it('does not finalize an incomplete beta tool block and replays a same-index fallback', () => {
+		const frames: AnthropicMessagesStreamEvent[] = [
+			streamEvents[0]!,
+			{
+				type: 'content_block_start',
+				index: 0,
+				content_block: { type: 'tool_use', id: 'toolu_1', name: 'lookup', input: {}, caller: { type: 'direct' } },
+			},
+			{ type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: '{"key":' } },
+			{ type: 'content_block_stop', index: 0, incomplete: true },
+			{
+				type: 'content_block_start',
+				index: 0,
+				content_block: {
+					type: 'fallback',
+					from: { model: 'claude-first' },
+					to: { model: 'claude-fallback' },
+					trigger: { type: 'refusal' },
+				},
+			},
+			{ type: 'content_block_stop', index: 0, incomplete: false },
+			{ type: 'content_block_start', index: 1, content_block: { type: 'text', text: '' } },
+			{ type: 'content_block_delta', index: 1, delta: { type: 'text_delta', text: 'hello' } },
+			{ type: 'content_block_stop', index: 1 },
+			{ type: 'message_delta', delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: 2 } },
+			{ type: 'message_stop' },
+		];
+		const ctx = makeCtx();
+		const decoder = codec.createStreamDecoder(ctx);
+		const events = [...frames.flatMap((frame) => decoder.push(frame)), ...decoder.end()];
+		const firstEnd = events.find((event) => event.type === 'part-end');
+		expect(firstEnd).toMatchObject({ type: 'part-end', index: 0, extensions: { [API]: { incomplete: true } } });
+		expect(firstEnd).not.toHaveProperty('part');
+		expect(encodeStream(events, ctx)).toStrictEqual(frames);
+		expect(ctx.diagnostics).toEqual([]);
+	});
+
+	it.each([ApiType.OpenAIChatCompletions, ApiType.OpenAIResponses, ApiType.GoogleGenerativeAI])(
+		'rejects unsupported resumption markers in cross-protocol streams for %s',
+		(source) => {
+			for (const event of [
+				{ type: 'content_block_stop', index: 0, incomplete: true },
+				{ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'already shown' }, replayed: true },
+			]) {
+				const ctx = makeCtx(source, API);
+				const decoder = codec.createStreamDecoder(ctx);
+				decoder.push(streamEvents[0]!);
+				decoder.push({
+					type: 'content_block_start',
+					index: 0,
+					content_block: { type: 'tool_use', id: 'toolu_1', name: 'lookup', input: {} },
+				});
+				decoder.push({ type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: '{' } });
+				expect(() => decoder.push(event)).toThrow('Anthropic resumption');
+				expect(decoder.end()).toEqual([]);
+				expect(ctx.diagnostics).toContainEqual(expect.objectContaining({ code: 'invalid' }));
+			}
+		},
+	);
+
+	it('preserves the new failed stop reason without claiming successful cross-protocol conversion', () => {
+		const response = {
+			...responseSamples['plain text']!,
+			content: [{ type: 'tool_use', id: 'toolu_1', name: 'lookup', input: { key: 1 }, caller: { type: 'direct' } }],
+			stop_reason: 'schema_enforcement_failed',
+			stop_details: { type: 'schema_enforcement_failed' },
+		};
+		expect(roundTripResponse(response).choices[0].finishReason).toBe('error');
+		const failed: AnthropicMessagesStreamEvent = {
+			type: 'message_delta',
+			delta: { stop_reason: 'schema_enforcement_failed', stop_sequence: null, stop_details: response.stop_details },
+			usage: { output_tokens: 1 },
+		};
+		const frames = [streamEvents[0]!, failed, { type: 'message_stop' }];
+		const ctx = makeCtx();
+		const decoder = codec.createStreamDecoder(ctx);
+		const events = [...frames.flatMap((frame) => decoder.push(frame)), ...decoder.end()];
+		expect(events.find((event) => event.type === 'finish')).toMatchObject({ finishReason: 'error' });
+		expect(encodeStream(events, ctx)).toStrictEqual(frames);
+		const cross = makeCtx(ApiType.OpenAIChatCompletions, API);
+		expect(() => codec.decodeResponse(response, cross)).toThrow('Anthropic schema enforcement failed');
+		expect(() => codec.createStreamDecoder(cross).push(failed)).toThrow('Anthropic schema enforcement failed');
+	});
+
 	it('replays a null tool_use input placeholder without changing streamed arguments', () => {
 		const frames: AnthropicMessagesStreamEvent[] = [
 			streamEvents[0]!,

@@ -735,6 +735,22 @@ function clampSampling(value: number, path: string, ctx: Ctx): number {
 
 const RESPONSE_KEYS = ['id', 'type', 'role', 'content', 'model', 'stop_reason', 'usage'];
 
+function unsupportedResult(ctx: Ctx, path: string, message: string): never {
+	ctx.report({ code: 'invalid', path, message, api: API });
+	throw new Error(message);
+}
+
+function checkStopReason(reason: unknown, ctx: Ctx): void {
+	// A failed strict output must not become a normal successful completion in another protocol.
+	if (reason === 'schema_enforcement_failed' && !sameProtocol(ctx)) {
+		unsupportedResult(
+			ctx,
+			'stop_reason',
+			'Anthropic schema enforcement failed; cross-protocol conversion is unsupported',
+		);
+	}
+}
+
 function decodeStopReason(reason: unknown): GenerateMessageFinishReason | undefined {
 	if (typeof reason !== 'string' || !reason.trim()) return undefined;
 	switch (reason) {
@@ -748,6 +764,8 @@ function decodeStopReason(reason: unknown): GenerateMessageFinishReason | undefi
 			return 'tool-calls';
 		case 'refusal':
 			return 'content-filter';
+		case 'schema_enforcement_failed':
+			return 'error';
 		default:
 			return 'other';
 	}
@@ -840,7 +858,8 @@ function nonnegative(value: number | undefined, path: string, ctx: Ctx): number 
 	return 0;
 }
 
-function decodeResponse(wire: AnthropicMessagesResponse): GenerateMessageResponse {
+function decodeResponse(wire: AnthropicMessagesResponse, ctx: Ctx): GenerateMessageResponse {
+	checkStopReason(wire.stop_reason, ctx);
 	const choice: GenerateMessageChoice = {
 		index: 0,
 		message: { role: wire.role, content: wire.content.map((block) => decodeBlock(block)) },
@@ -1024,7 +1043,17 @@ function createStreamDecoder(ctx: Ctx) {
 		const event: StreamEvent<'part-end'> = { type: 'part-end', choice: 0, index };
 		const part = parts.get(index);
 		parts.delete(index);
-		const final = part && finalizePart(part);
+		if (extra?.incomplete === true && !sameProtocol(ctx)) {
+			parts.clear();
+			unsupportedResult(
+				ctx,
+				'content_block_stop.incomplete',
+				'Anthropic resumption incomplete blocks cannot be converted',
+			);
+		}
+		// The beta explicitly leaves incomplete blocks out of the final content. Preserve the
+		// wire stop marker, but do not present incomplete tool arguments as a completed part.
+		const final = part && extra?.incomplete !== true && finalizePart(part);
 		if (final) event.part = final;
 		return extra ? withExt(event, extra, ['type', 'index']) : event;
 	};
@@ -1064,18 +1093,30 @@ function createStreamDecoder(ctx: Ctx) {
 				case 'content_block_delta': {
 					const delta = event.delta;
 					const field = isRecord(delta) && typeof delta.type === 'string' ? DELTA_FIELDS[delta.type] : undefined;
+					if (event.replayed === true && !sameProtocol(ctx)) {
+						parts.clear();
+						unsupportedResult(
+							ctx,
+							'content_block_delta.replayed',
+							'Anthropic resumption replayed deltas cannot be converted',
+						);
+					}
+					if (!field || !isRecord(delta) || typeof event.index !== 'number' || typeof delta[field[0]] !== 'string')
+						break;
+					const replayFlag = typeof event.replayed === 'boolean';
+					const nativeReplay = replayFlag && sameProtocol(ctx);
 					const plain =
-						field &&
-						typeof event.index === 'number' &&
-						Object.keys(event).length === 3 &&
-						isRecord(delta) &&
-						Object.keys(delta).length === 2 &&
-						typeof delta[field[0]] === 'string';
+						Object.keys(event).every(
+							(key) => key === 'type' || key === 'index' || key === 'delta' || (replayFlag && key === 'replayed'),
+						) && Object.keys(delta).every((key) => key === 'type' || key === field[0]);
 					// Citations and unknown deltas stay native so the same protocol can replay them.
-					if (!plain || !field || !isRecord(delta) || typeof event.index !== 'number') break;
+					if (!plain && !nativeReplay) break;
 					const value = delta[field[0]] as string;
 					const part = parts.get(event.index);
 					if (part) appendDelta(part, field[1], value);
+					// Replay the flag and original delta unchanged while still accumulating the block
+					// of this exchange. No token handling or cross-exchange replay/deduplication.
+					if (nativeReplay) return [{ type: 'native', api: API, value: wire }];
 					return [{ type: 'part-delta', choice: 0, index: event.index, delta: { [field[1]]: value } }];
 				}
 				case 'content_block_stop':
@@ -1083,6 +1124,8 @@ function createStreamDecoder(ctx: Ctx) {
 					return [partEnd(event.index, event)];
 				case 'message_delta': {
 					const delta = isRecord(event.delta) ? event.delta : {};
+					if (delta.stop_reason === 'schema_enforcement_failed' && !sameProtocol(ctx)) parts.clear();
+					checkStopReason(delta.stop_reason, ctx);
 					const finish: StreamEvent<'finish'> = { type: 'finish', choice: 0 };
 					const finishReason = decodeStopReason(delta.stop_reason);
 					if (finishReason) finish.finishReason = finishReason;
@@ -1111,6 +1154,7 @@ interface EncoderBlock {
 	/** The signature stream belongs to the Anthropic family. */
 	signable: boolean;
 	open: boolean;
+	incomplete?: boolean;
 	reported: Set<string>;
 }
 
@@ -1204,7 +1248,7 @@ function createStreamEncoder(ctx: Ctx) {
 		ctx.report({ code: 'drop', path, message });
 	};
 
-	const openBlock = (event: StreamEvent<'part-start'>, out: Wire[]) => {
+	const openBlock = (event: StreamEvent<'part-start'>, out: Wire[], reuseIndex?: number) => {
 		const { part, index } = event;
 		const path = `choices[0].message.content[${index}]`;
 		let contentBlock: Wire | undefined;
@@ -1228,7 +1272,7 @@ function createStreamEncoder(ctx: Ctx) {
 		}
 		const signature = part.type === 'reasoning' ? part.signature : undefined;
 		const block: EncoderBlock = {
-			index: nextIndex++,
+			index: reuseIndex ?? nextIndex++,
 			kind: blockKind(contentBlock.type),
 			signable: signature ? isFamily(signature.api) : hasOwnHints(part),
 			open: true,
@@ -1318,13 +1362,25 @@ function createStreamEncoder(ctx: Ctx) {
 					if (started) deltaUsage = mergeUsage(deltaUsage, event.usage);
 					else startUsage = mergeUsage(startUsage, event.usage);
 					break;
-				case 'part-start':
-					if (!acceptChoice(event.choice) || blocks.has(event.index) || skipped.has(event.index)) break;
+				case 'part-start': {
+					const previous = blocks.get(event.index);
+					// A fallback block can replace the incomplete block at the same index on beta Messages.
+					const reuseIndex =
+						sameProtocol(ctx) &&
+						previous?.incomplete &&
+						!previous.open &&
+						event.part.type === 'native' &&
+						isRecord(event.part.value) &&
+						event.part.value.type === 'fallback'
+							? previous.index
+							: undefined;
+					if (!acceptChoice(event.choice) || (previous && reuseIndex === undefined) || skipped.has(event.index)) break;
 					ensureStart(out);
 					// Anthropic streams one content block at a time.
 					closeBlocks(out);
-					openBlock(event, out);
+					openBlock(event, out, reuseIndex);
 					break;
+				}
 				case 'part-delta':
 					if (!acceptChoice(event.choice) || skipped.has(event.index)) break;
 					ensureStart(out);
@@ -1335,6 +1391,7 @@ function createStreamEncoder(ctx: Ctx) {
 					const block = blocks.get(event.index);
 					if (!block?.open) break;
 					block.open = false;
+					block.incomplete = ext(event, 'incomplete') === true;
 					out.push(applyExt(event, { type: 'content_block_stop', index: block.index }, ctx, 'part-end'));
 					break;
 				}
@@ -1391,7 +1448,7 @@ export const AnthropicMessagesCodec: GenerateMessageCodec<
 	api: API,
 	decodeRequest: (wire) => decodeRequest(wire),
 	encodeRequest,
-	decodeResponse: (wire) => decodeResponse(wire),
+	decodeResponse,
 	encodeResponse,
 	createStreamDecoder,
 	createStreamEncoder,

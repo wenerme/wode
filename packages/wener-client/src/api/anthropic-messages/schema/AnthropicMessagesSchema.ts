@@ -1,7 +1,10 @@
 import { z } from 'zod';
 import {
+	AnthropicBetaIncompleteContentBlockSchema,
 	AnthropicBetaMcpToolResultBlockSchema,
 	AnthropicBetaMcpToolResultParamSchema,
+	AnthropicBetaResumptionParamSchema,
+	AnthropicBetaStopDetailsSchema,
 	AnthropicCacheControlSchema,
 	AnthropicOutputToolUseContentBlockSchema,
 	AnthropicServerToolResultContentBlockSchema,
@@ -87,6 +90,12 @@ export const AnthropicMessageParamSchema = z.looseObject({
 
 const AnthropicMessageRequestOptions = {
 	cache_control: AnthropicCacheControlSchema.nullish().describe('Request-level cache control'),
+	// Keep the generic wire envelope compatible with future and incomplete known variants;
+	// use AnthropicBetaResumptionParamSchema to validate the exact official shape.
+	resumption: z
+		.union([AnthropicBetaResumptionParamSchema, z.looseObject({ type: z.string() })])
+		.nullish()
+		.describe('Beta continuation options'),
 	speed: z.string().nullish().describe('Inference speed'),
 	user_profile_id: z.string().optional(),
 	workspace_id: z.string().optional(),
@@ -96,6 +105,7 @@ export const AnthropicMessagesRequestSchema = z.looseObject({
 	...AnthropicMessageRequestOptions,
 	model: z.string().describe('Model identifier'),
 	max_tokens: z.number().multipleOf(1).describe('Maximum output tokens'),
+	server_timeout_minutes: z.number().multipleOf(1).min(15).max(60).nullish().describe('Beta server timeout in minutes'),
 	messages: z.array(AnthropicMessageParamSchema).describe('Conversation messages'),
 	system: z
 		.union([z.string(), z.array(z.unknown())])
@@ -166,15 +176,23 @@ export const AnthropicMessageStreamUsageSchema = AnthropicMessageUsageSchema.par
 	output_tokens: z.number().multipleOf(1).optional().describe('Output token count'),
 });
 
+const AnthropicWireStopDetailsSchema = z
+	.union([AnthropicBetaStopDetailsSchema, z.looseObject({ type: z.string() })])
+	.nullish();
+
 export const AnthropicMessagesResponseSchema = z.looseObject({
 	id: z.string().describe('Message identifier'),
 	container: z.looseObject({}).nullish(),
 	type: z.string().min(1),
 	role: z.string().min(1),
 	content: z.array(AnthropicOutputContentBlockSchema).describe('Output content parts'),
+	incomplete_content: z
+		.array(z.union([AnthropicBetaIncompleteContentBlockSchema, AnthropicUnknownContentBlockSchema]))
+		.optional()
+		.describe('Beta content omitted before completion; not request history or executable tool calls'),
 	model: z.string().describe('Model identifier'),
 	stop_reason: z.string().nullable().describe('Stop reason'),
-	stop_details: z.looseObject({ type: z.string() }).nullish(),
+	stop_details: AnthropicWireStopDetailsSchema,
 	stop_sequence: z.string().nullable().describe('Stop sequence'),
 	usage: AnthropicMessageUsageSchema.describe('Token usage'),
 });
@@ -207,18 +225,20 @@ export const AnthropicContentBlockDeltaEventSchema = z.looseObject({
 	type: z.literal('content_block_delta'),
 	index: z.number().multipleOf(1),
 	delta: z.union([AnthropicKnownContentBlockDeltaSchema, z.looseObject({ type: z.string() })]),
+	replayed: z.boolean().optional().describe('Beta output already shown by the response that issued the token'),
 });
 
 export const AnthropicContentBlockStopEventSchema = z.looseObject({
 	type: z.literal('content_block_stop'),
 	index: z.number().multipleOf(1),
+	incomplete: z.boolean().optional().describe('Beta block omitted because it did not finish'),
 });
 
 export const AnthropicMessageDeltaEventSchema = z.looseObject({
 	type: z.literal('message_delta'),
 	delta: z.looseObject({
 		container: z.looseObject({}).nullish(),
-		stop_details: z.looseObject({ type: z.string() }).nullish(),
+		stop_details: AnthropicWireStopDetailsSchema,
 		stop_reason: z.string().nullable(),
 		stop_sequence: z.string().nullable(),
 	}),

@@ -21,6 +21,16 @@ const imageReference = z
 		(value) => (value.file_id !== undefined) !== (value.image_url !== undefined),
 		'exactly one image reference is required',
 	);
+const imageReferences = z.array(imageReference).min(1).max(16).describe('Image references to edit');
+const imageContinuationOptions = {
+	previous_request_id: z.string().min(1).max(128).optional().describe('Request ID of a stored JSON image edit'),
+	store: z.boolean().optional().describe('Store this eligible JSON edit for later continuation'),
+	encrypted_edit_state: z
+		.string()
+		.max(33_555_456)
+		.optional()
+		.describe('Opaque edit state to replay with the first image unchanged'),
+};
 
 const editOptions = {
 	model: wireString.describe('Image editing model'),
@@ -39,29 +49,44 @@ const editOptions = {
 	user: z.string().optional(),
 };
 
-export const OpenAIImageEditsRequestSchema = z.looseObject({
-	...editOptions,
-	model: z.string().nullish().describe('Image editing model'),
-	background: editOptions.background.nullable(),
-	input_fidelity: editOptions.input_fidelity.nullable(),
-	moderation: editOptions.moderation.nullable(),
-	n: z.number().multipleOf(1).min(1).max(10).nullish().describe('Number of generated images'),
-	output_compression: z.number().multipleOf(1).min(0).max(100).nullish(),
-	output_format: editOptions.output_format.nullable(),
-	partial_images: z.number().multipleOf(1).min(0).max(3).nullish(),
-	quality: z
-		.enum(['standard', 'low', 'medium', 'high', 'xhigh', 'max', 'auto'])
-		.nullish()
-		.describe('Image generation quality'),
-	size: z.string().nullish().describe('Image generation size'),
-	stream: z.boolean().nullish(),
-	images: z.array(imageReference).min(1).max(16).describe('Image references to edit'),
-	mask: imageReference.optional(),
-});
+export const OpenAIImageEditsRequestSchema = z
+	.looseObject({
+		...editOptions,
+		...imageContinuationOptions,
+		model: z.string().nullish().describe('Image editing model'),
+		background: editOptions.background.nullable(),
+		input_fidelity: editOptions.input_fidelity.nullable(),
+		moderation: editOptions.moderation.nullable(),
+		n: z.number().multipleOf(1).min(1).max(10).nullish().describe('Number of generated images'),
+		output_compression: z.number().multipleOf(1).min(0).max(100).nullish(),
+		output_format: editOptions.output_format.nullable(),
+		partial_images: z.number().multipleOf(1).min(0).max(3).nullish(),
+		quality: z
+			.enum(['standard', 'low', 'medium', 'high', 'xhigh', 'max', 'auto'])
+			.nullish()
+			.describe('Image generation quality'),
+		size: z.string().nullish().describe('Image generation size'),
+		stream: z.boolean().nullish(),
+		images: imageReferences.optional(),
+		mask: imageReference.optional(),
+	})
+	.refine((value) => value.images !== undefined || value.previous_request_id !== undefined, {
+		path: ['images'],
+		message: 'images are required unless continuing a stored edit',
+	})
+	.meta({ if: { required: ['previous_request_id'] }, else: { required: ['images'] } });
 
 export const OpenAIImageEditsMultipartRequestSchema = z.looseObject({
 	...editOptions,
-	image: z.union([multipartFile, z.array(multipartFile).min(1).max(16)]),
+	...imageContinuationOptions,
+	model: editOptions.model.nullish(),
+	// Multipart fields may still have their raw form string representation. Do not coerce new fields.
+	store: z
+		.union([z.boolean(), z.enum(['true', 'false'])])
+		.optional()
+		.describe('Stored edit option as a form value'),
+	image: z.union([multipartFile, z.array(multipartFile).min(1).max(16)]).optional(),
+	images: imageReferences.optional(),
 	mask: multipartFile.optional(),
 });
 

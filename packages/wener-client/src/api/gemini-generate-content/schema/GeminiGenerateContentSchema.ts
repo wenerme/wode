@@ -133,7 +133,7 @@ export const GeminiGenerationConfigSchema = z.looseObject({
 	maxOutputTokens: z.number().multipleOf(1).optional().describe('Maximum output tokens'),
 	temperature: z.number().optional().describe('Sampling temperature'),
 	topP: z.number().optional().describe('Nucleus sampling threshold'),
-	topK: z.number().multipleOf(1).optional().describe('Top-k sampling count'),
+	topK: z.number().optional().describe('Top-k sampling threshold (Developer API integer or Vertex AI number)'),
 	seed: z.number().multipleOf(1).optional().describe('Sampling random seed'),
 	responseMimeType: z.string().optional().describe('Output MIME type'),
 	responseSchema: z.unknown().optional().describe('Output schema'),

@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'vitest';
+import { z } from 'zod';
 import {
 	OpenAIImageGenerationStreamEventSchema,
 	OpenAIImageGenerationsRequestSchema,
+	OpenAIImageSchema,
 	OpenAIImagesResponseSchema,
 } from './OpenAIImageGenerationsSchema';
 
@@ -70,6 +72,15 @@ describe('OpenAI Image Generations schemas', () => {
 				usage,
 			}),
 		).toMatchObject({ type: 'image_generation.completed', usage });
+	});
+
+	test('preserves encrypted edit state only when present in a generated image', () => {
+		const response = { created: 1, data: [{ b64_json: 'AA==' }, { b64_json: 'Ag==', encrypted_edit_state: 'opaque' }] };
+		expect(OpenAIImagesResponseSchema.parse(response)).toStrictEqual(response);
+		expect(z.toJSONSchema(OpenAIImageSchema.shape.encrypted_edit_state)).not.toHaveProperty('maxLength');
+		expect(OpenAIImagesResponseSchema.safeParse({ created: 1, data: [{ encrypted_edit_state: 1 }] }).success).toBe(
+			false,
+		);
 	});
 
 	test('preserves the image model, SVG usage and published stream qualities', () => {

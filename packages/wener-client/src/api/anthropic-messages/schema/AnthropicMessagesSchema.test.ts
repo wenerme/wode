@@ -1,7 +1,10 @@
 import { describe, expect, test } from 'vitest';
 import {
+	AnthropicBetaIncompleteContentBlockSchema,
 	AnthropicBetaMcpToolResultBlockSchema,
 	AnthropicBetaMcpToolResultParamSchema,
+	AnthropicBetaResumptionParamSchema,
+	AnthropicBetaStopDetailsSchema,
 	AnthropicClientToolSchema,
 	AnthropicCustomToolSchema,
 	AnthropicKnownToolSchema,
@@ -18,6 +21,8 @@ import {
 import {
 	AnthropicContainerUploadContentBlockSchema,
 	AnthropicContainerUploadParamSchema,
+	AnthropicContentBlockDeltaEventSchema,
+	AnthropicContentBlockStopEventSchema,
 	AnthropicImageContentBlockSchema,
 	AnthropicMessagesCountTokensRequestSchema,
 	AnthropicMessagesCountTokensResponseSchema,
@@ -161,6 +166,156 @@ describe('Anthropic Messages schemas', () => {
 				usage: { output_tokens: 5 },
 			}),
 		).toMatchObject({ type: 'message_delta', usage: { output_tokens: 5 } });
+	});
+});
+
+describe('Anthropic beta resumption wire schemas', () => {
+	const request = { model: 'claude', messages: [{ role: 'user', content: 'Continue' }] };
+	const response = {
+		id: 'msg-1',
+		type: 'message',
+		role: 'assistant',
+		model: 'claude',
+		content: [],
+		stop_reason: 'server_timeout',
+		stop_sequence: null,
+		usage: { input_tokens: 2, output_tokens: 1 },
+	};
+
+	test('keeps resumption opt-in, token omission and null distinct in create and count tokens', () => {
+		expect(AnthropicMessagesRequestSchema.parse({ ...request, max_tokens: 32 })).toStrictEqual({
+			...request,
+			max_tokens: 32,
+		});
+		for (const resumption of [
+			{ type: 'disabled' },
+			{ type: 'enabled' },
+			{ type: 'enabled', token: null },
+			{ type: 'enabled', token: 'opaque-resumption-token', providerField: null },
+			null,
+		]) {
+			const input = { ...request, max_tokens: 32, resumption, server_timeout_minutes: 15 };
+			expect(AnthropicMessagesRequestSchema.parse(input)).toStrictEqual(input);
+			expect(AnthropicMessagesCountTokensRequestSchema.parse({ ...request, resumption })).toStrictEqual({
+				...request,
+				resumption,
+			});
+			if (resumption) expect(AnthropicBetaResumptionParamSchema.parse(resumption)).toStrictEqual(resumption);
+		}
+		for (const server_timeout_minutes of [60, null]) {
+			const input = { ...request, max_tokens: 32, server_timeout_minutes };
+			expect(AnthropicMessagesRequestSchema.parse(input)).toStrictEqual(input);
+		}
+		for (const server_timeout_minutes of [14, 61, 15.5, '15']) {
+			expect(
+				AnthropicMessagesRequestSchema.safeParse({ ...request, max_tokens: 32, server_timeout_minutes }).success,
+			).toBe(false);
+		}
+		expect(Object.hasOwn(AnthropicMessagesCountTokensRequestSchema.shape, 'server_timeout_minutes')).toBe(false);
+		expect(AnthropicBetaResumptionParamSchema.safeParse({ type: 'enabled', token: 1 }).success).toBe(false);
+		// The public wire boundary preserves an invalid known variant rather than rewriting or dropping it.
+		const compatible = { ...request, resumption: { type: 'enabled', token: 1, providerField: null } };
+		expect(AnthropicMessagesCountTokensRequestSchema.parse(compatible)).toStrictEqual(compatible);
+		expect(AnthropicMessagesRequestSchema.parse({ ...compatible, max_tokens: 32 })).toStrictEqual({
+			...compatible,
+			max_tokens: 32,
+		});
+		const future = { ...request, max_tokens: 32, resumption: { type: 'provider_mode', data: [null] } };
+		expect(AnthropicMessagesRequestSchema.parse(future)).toStrictEqual(future);
+		const thinking = { ...request, max_tokens: 32, thinking: { type: 'adaptive', display: 'titles' } };
+		expect(AnthropicMessagesRequestSchema.parse(thinking)).toStrictEqual(thinking);
+	});
+
+	test('distinguishes resumable limit stops, refusals and schema failures without synthesizing tokens', () => {
+		const available = { type: 'available', token: 'opaque-token', providerField: null };
+		const unavailable = { type: 'unavailable' };
+		const refusal = {
+			type: 'refusal',
+			category: 'provider-category',
+			explanation: null,
+			fallback_credit_token: null,
+			fallback_has_prefill_claim: null,
+			recommended_model: null,
+		};
+		const details = [
+			{ type: 'server_timeout', resumption: available },
+			{ type: 'max_tokens', resumption: unavailable },
+			{ type: 'pause_turn', resumption: available },
+			{ ...refusal, resumption: null },
+			{ ...refusal, resumption: unavailable },
+			{ ...refusal, resumption: { type: 'available_on_other_model', token: 'opaque-fallback-token' } },
+			{ type: 'schema_enforcement_failed' },
+			{ type: 'end_turn' },
+			{ type: 'tool_use' },
+			{ type: 'stop_sequence' },
+			{ type: 'compaction' },
+			{ type: 'model_context_window_exceeded' },
+		];
+		for (const stop_details of details) {
+			expect(AnthropicBetaStopDetailsSchema.parse(stop_details)).toStrictEqual(stop_details);
+			const message = { ...response, stop_reason: stop_details.type, stop_details };
+			expect(AnthropicMessagesResponseSchema.parse(message)).toStrictEqual(message);
+			const event = {
+				type: 'message_delta',
+				delta: { stop_reason: stop_details.type, stop_sequence: null, stop_details },
+				usage: { output_tokens: 1 },
+			};
+			expect(AnthropicMessagesStreamEventSchema.parse(event)).toStrictEqual(event);
+		}
+		expect(AnthropicBetaStopDetailsSchema.safeParse({ type: 'server_timeout' }).success).toBe(false);
+		expect(
+			AnthropicBetaStopDetailsSchema.safeParse({ type: 'max_tokens', resumption: { type: 'available' } }).success,
+		).toBe(false);
+		expect(AnthropicBetaStopDetailsSchema.safeParse(refusal).success).toBe(false);
+		expect(AnthropicBetaStopDetailsSchema.safeParse({ ...refusal, resumption: available }).success).toBe(false);
+		// Stable/compatible envelopes can still emit the older refusal shape or future stop-detail types.
+		for (const stop_details of [{ type: 'refusal', explanation: null }, { type: 'provider_stop', value: 3 }, null]) {
+			const message = { ...response, stop_details };
+			expect(AnthropicMessagesResponseSchema.parse(message)).toStrictEqual(message);
+		}
+	});
+
+	test('preserves incomplete blocks separately from completed content and never parses partial JSON', () => {
+		const partial = { name: 'lookup', partial_json: '{"q":', tool_use_id: 'toolu-1' };
+		const incomplete_content = [
+			{ type: 'incomplete_text', text: 'draft', citations: null },
+			{ type: 'incomplete_text', text: 'draft with citation', citations: [{ type: 'provider_citation', page: 1 }] },
+			{ type: 'incomplete_thinking', thinking: 'partial', providerField: null },
+			{ type: 'incomplete_tool_use', ...partial, toolset_name: null, caller: { type: 'direct' } },
+			{ type: 'incomplete_server_tool_use', ...partial, name: 'web_search', partial_json: '' },
+			{ type: 'incomplete_mcp_tool_use', ...partial, server_name: 'server-1' },
+		];
+		for (const block of incomplete_content)
+			expect(AnthropicBetaIncompleteContentBlockSchema.parse(block)).toStrictEqual(block);
+		const message = { ...response, incomplete_content };
+		expect(AnthropicMessagesResponseSchema.parse(message)).toStrictEqual(message);
+		const start = { type: 'message_start', message: { ...response, stop_reason: null, incomplete_content: [] } };
+		expect(AnthropicMessagesStreamEventSchema.parse(start)).toStrictEqual(start);
+		const future = { ...response, incomplete_content: [{ type: 'provider_partial', value: null }] };
+		expect(AnthropicMessagesResponseSchema.parse(future)).toStrictEqual(future);
+		for (const block of [
+			{ type: 'incomplete_text', text: 'missing citations' },
+			{ type: 'incomplete_tool_use', ...partial },
+			{ type: 'incomplete_mcp_tool_use', ...partial },
+			{ type: 'incomplete_server_tool_use', ...partial, partial_json: {} },
+		]) {
+			expect(AnthropicBetaIncompleteContentBlockSchema.safeParse(block).success).toBe(false);
+		}
+	});
+
+	test('preserves replayed and incomplete SSE flags, including explicit false and omission', () => {
+		const delta = { type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: '{' } };
+		const stop = { type: 'content_block_stop', index: 0 };
+		for (const event of [delta, { ...delta, replayed: true }, { ...delta, replayed: false }]) {
+			expect(AnthropicContentBlockDeltaEventSchema.parse(event)).toStrictEqual(event);
+			expect(AnthropicMessagesStreamEventSchema.parse(event)).toStrictEqual(event);
+		}
+		for (const event of [stop, { ...stop, incomplete: true }, { ...stop, incomplete: false }]) {
+			expect(AnthropicContentBlockStopEventSchema.parse(event)).toStrictEqual(event);
+			expect(AnthropicMessagesStreamEventSchema.parse(event)).toStrictEqual(event);
+		}
+		expect(AnthropicContentBlockDeltaEventSchema.safeParse({ ...delta, replayed: 'true' }).success).toBe(false);
+		expect(AnthropicContentBlockStopEventSchema.safeParse({ ...stop, incomplete: null }).success).toBe(false);
 	});
 });
 
