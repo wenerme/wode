@@ -44,7 +44,10 @@ export const GeminiCachedContentPatchQuerySchema = z.looseObject({
 	updateMask: z.string().optional(),
 });
 
-/** Accept the native body as well as the existing combined request shape, without rewriting either. */
+/**
+ * Accept the native body as well as the existing combined request shape, without rewriting either.
+ * @deprecated Prefer `GeminiCachedContentPatchBodySchema` and `GeminiCachedContentPatchQuerySchema` for new callers.
+ */
 export const GeminiCachedContentPatchRequestSchema = GeminiCachedContentPatchBodySchema.extend({
 	cachedContent: GeminiCachedContentSchema.optional(),
 	...GeminiCachedContentPatchQuerySchema.shape,
