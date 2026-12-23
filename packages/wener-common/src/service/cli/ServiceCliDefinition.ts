@@ -2,6 +2,7 @@ import type { MaybePromise } from '@wener/utils';
 import type { CliExample, CliOption, CliOptions } from '../../cli/CliCommand';
 import type { CliTable } from '../../cli/render/CliTable';
 import type { CliServiceConfig } from '../config';
+import type { ServiceWriteRisk } from '../runtime/types';
 import { ServiceCliInputError } from './ServiceCliInputError';
 
 export type ServiceCliOptions = CliOptions;
@@ -208,6 +209,8 @@ export interface ServiceCliXlsx {
 }
 
 export interface ServiceCliInputContext {
+	/** Effective write risk for the selected service; the host can raise the contract's base risk. */
+	writeRisk?: ServiceWriteRisk;
 	args: readonly string[];
 	options: ServiceCliOptions;
 	readText(value: string, options?: { label?: string; maxBytes?: number }): Promise<string>;
@@ -357,6 +360,8 @@ export interface ServiceCliOperation<S> {
 	 */
 	moreResults?(value: unknown): string | undefined;
 	name: string;
+	/** The primary contract tool for host-side policy, when a command directly invokes one tool. */
+	tool?: string;
 	/** The group the command sits in; space separated names nest groups (`task comment`). */
 	group?: string;
 	variadic?: boolean;

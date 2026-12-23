@@ -20,7 +20,7 @@ import {
 } from './S3ServiceContract';
 import { createS3RequestScope } from './request';
 
-const envName = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/u);
+const credential = z.string().min(1).meta({ 'x-sensitive': true });
 const MAX_S3_OBJECT_BYTES = 16 * 1024 * 1024;
 
 function limitResponseBody(response: Response, maxBytes: number): Response {
@@ -69,8 +69,8 @@ export const S3ServiceOptionsSchema = Object.assign(
 				return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password;
 			} catch { return false; }
 		}, 'S3 URL must be an endpoint without credentials'),
-		accessKeyIdEnv: envName,
-		secretAccessKeyEnv: envName,
+		accessKeyId: credential,
+		secretAccessKey: credential,
 		bucket: z.string().min(1).optional(),
 		region: z.string().min(1).optional(),
 		pathStyle: z.boolean().optional(),
@@ -80,13 +80,13 @@ export const S3ServiceOptionsSchema = Object.assign(
 			type: 'object',
 			properties: {
 				url: { type: 'string' },
-				accessKeyIdEnv: { type: 'string' },
-				secretAccessKeyEnv: { type: 'string' },
+				accessKeyId: { type: 'string', 'x-sensitive': true },
+				secretAccessKey: { type: 'string', 'x-sensitive': true },
 				bucket: { type: 'string' },
 				region: { type: 'string' },
 				pathStyle: { type: 'boolean' },
 			},
-			required: ['url', 'accessKeyIdEnv', 'secretAccessKeyEnv'],
+			required: ['url', 'accessKeyId', 'secretAccessKey'],
 			additionalProperties: false,
 		},
 	},
@@ -101,7 +101,6 @@ export const S3ServiceProvider: ServiceProviderDefinition<IS3Service> = {
 		{ command: 'woctl s3 list --prefix uploads/', description: 'List objects under a prefix.' },
 		{ command: 'woctl s3 get path/to/object.txt', description: 'Read an object as text.' },
 	],
-	aliases: ['s3mini'],
 	provides: [S3ServiceCapability],
 	optionsSchema: S3ServiceOptionsSchema,
 	operations: S3Operations,
@@ -110,15 +109,7 @@ export const S3ServiceProvider: ServiceProviderDefinition<IS3Service> = {
 		if (!parsedOptions.success) throw new Error('Invalid S3 service configuration');
 		const value = parsedOptions.data;
 
-		function credential(name: 'accessKeyId' | 'secretAccessKey'): string {
-			const reference = name === 'accessKeyId' ? value.accessKeyIdEnv : value.secretAccessKeyEnv;
-			const secret = context.getEnv?.(reference);
-			if (secret === undefined || !secret.length) throw new Error('S3 credential environment variable is unavailable');
-			return secret;
-		}
-
-		const accessKeyId = credential('accessKeyId');
-		const secretAccessKey = credential('secretAccessKey');
+		const { accessKeyId, secretAccessKey } = value;
 
 		const parsed = parseS3Url({
 			url: value.url,

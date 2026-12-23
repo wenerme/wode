@@ -1,4 +1,5 @@
 import { ModelCapabilities } from '@wener/common/ai/model/registry';
+import { isWholeConfigEnvReference, previewConfigUrl } from '@wener/common/service/config';
 import { z } from 'zod';
 
 export const AiModelCapabilitySchema = z.enum(ModelCapabilities);
@@ -17,6 +18,15 @@ export const AiProtocolSchema = z.enum([
 ]);
 export type AiProtocol = z.infer<typeof AiProtocolSchema>;
 const key = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.-]*$/);
+/** baseUrl 可以是字面 URL、`${env.NAME}` 整值引用或带字面 scheme 的模板；校验只看 preview，不读取环境。 */
+const configUrl = z.string().refine((value) => {
+	try {
+		const preview = previewConfigUrl(value);
+		return preview === undefined || URL.canParse(preview);
+	} catch {
+		return false;
+	}
+}, 'Invalid URL or environment reference');
 const modelName = z.string().min(1).max(256);
 export const AiModelSchema = z.object({
 	name: modelName.optional(),
@@ -33,7 +43,7 @@ export const AiModelSchema = z.object({
 export type AiModel = z.infer<typeof AiModelSchema>;
 export const AiEndpointSchema = z.object({
 	api: AiProtocolSchema.optional(),
-	baseUrl: z.url(),
+	baseUrl: configUrl,
 	apiKey: z.string().optional(),
 	apiKeyEnv: key.optional(),
 	headers: z.record(z.string(), z.string()).optional(),
@@ -42,7 +52,7 @@ export const AiProviderSchema = z.object({
 	api: AiProtocolSchema.default('openai'),
 	capabilities: z.array(AiModelCapabilitySchema).optional(),
 	title: z.string().optional(),
-	baseUrl: z.url().optional(),
+	baseUrl: configUrl.optional(),
 	apiKey: z.string().optional(),
 	apiKeyEnv: key.optional(),
 	headers: z.record(z.string(), z.string()).optional(),
@@ -99,10 +109,15 @@ export function describeAiProvider(provider: AiProvider) {
 	};
 }
 export function publicConfigUrl(value: string): string {
-	const url = new URL(value);
-	url.username = '';
-	url.password = '';
-	url.search = '';
-	url.hash = '';
-	return url.toString();
+	if (isWholeConfigEnvReference(value)) return value;
+	try {
+		const url = new URL(previewConfigUrl(value) ?? value);
+		url.username = '';
+		url.password = '';
+		url.search = '';
+		url.hash = '';
+		return url.toString();
+	} catch {
+		return '<invalid-url>';
+	}
 }

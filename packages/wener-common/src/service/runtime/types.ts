@@ -23,22 +23,40 @@ export interface ServiceOperation<S = unknown, O = unknown> {
 	readonly capability: ServiceCapability<S>;
 	readonly tool: ServiceTool;
 	readonly input: ServiceInputValidator<unknown>;
+	readonly policy?: ServiceOperationPolicy;
 	execute(registry: ServiceRegistry, name: string, input: unknown, options?: ServiceCallOptions): Promise<O>;
 }
+
+export type ServiceWriteRisk = 'write' | 'high-risk-write';
+
+/** Local, pure hooks. Not inferred from or sent to a remote runtime. */
+export interface ServiceOperationPolicy {
+	/** Extra confirmation for a configured variant of an already declared write. Never lowers the base risk. */
+	requiresHighRiskConfirmation?(config: Readonly<CliServiceConfig>): boolean;
+	/** Reject unsafe input with a fixed, non-sensitive error before loading a client. */
+	preflight?(input: unknown): void;
+}
+
+/** A finer-grained selector for a provider alias that identifies a backend variant. */
+export interface ServiceProviderAliasSelection {
+	readonly key: string;
+	readonly optionsSchema?: ServiceOptionsSchema;
+	matches(config: Readonly<CliServiceConfig>): boolean;
+}
+
+export type SelectServiceProviderAlias = (alias: string) => ServiceProviderAliasSelection | undefined;
 
 export interface ResolvedServiceContext {
 	services: Readonly<Record<string, CliServiceConfig>>;
 	configuredServices?: Readonly<Record<string, CliServiceConfig>>;
 }
 
-export type ServiceWriteRisk = 'write' | 'high-risk-write';
-
 export interface ServiceTool {
 	title?: string;
 	description?: string;
 	inputSchema: Record<string, unknown>;
 	outputSchema?: Record<string, unknown>;
-	annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean; supportsDryRun?: boolean };
+	annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean; supportsDryRun?: boolean; writeRisk?: ServiceWriteRisk };
 }
 export interface ServiceOptionsSchema {
 	safeParse(value: unknown): { success: true; data: unknown } | { success: false; error?: unknown };
@@ -126,11 +144,12 @@ export function mergeServiceCallValue(label: 'identity' | 'principal', base?: st
 export type LocalFileSystemFactory = (options: { root: string }) => IFileSystem | Promise<IFileSystem>;
 export interface ServiceProvider extends ServiceProviderMetadata {
 	name: string;
-	/** This provider cannot delegate CLI tool calls to an independently injected runtime. */
-	localRuntimeOnly?: boolean;
 	/** Typed adapters resolve references when loading a capability, after schema discovery. */
 	deferConfigResolution?: boolean;
+	/** A CLI host must not dispatch this provider through its injected remote runtime. */
+	localRuntimeOnly?: boolean;
 	aliases?: readonly string[];
+	selectAlias?: SelectServiceProviderAlias;
 	capabilities?: readonly string[];
 	/** Execution identities accepted by `ServiceCallOptions.identity`; the provider validates each call. */
 	identities?: readonly string[];
@@ -140,5 +159,7 @@ export interface ServiceProvider extends ServiceProviderMetadata {
 	contract?: ServiceContract;
 	/** Static discovery metadata; adapters return independent clones from getSchema. */
 	tools?: Record<string, ServiceTool>;
+	/** Non-serializable local operation hooks, kept separate from catalog metadata. */
+	operationPolicies?: Readonly<Record<string, ServiceOperationPolicy>>;
 	create(context: ServiceProviderContext): ServiceClient | Promise<ServiceClient>;
 }

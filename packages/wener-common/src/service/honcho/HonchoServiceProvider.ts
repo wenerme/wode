@@ -12,11 +12,9 @@ import type { HonchoServiceCallOptions } from './HonchoServiceContract';
 import { HonchoServiceCapability, type IHonchoService } from './IHonchoService';
 import { HonchoOperations } from './operations';
 
-const envName = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/u);
 const identifier = z.string().trim().min(1).max(512);
 export const HonchoServiceOptionsSchema = Object.assign(z.strictObject({
 	apiKey: z.string().min(1).optional(),
-	apiKeyEnv: envName.optional(),
 	apiPrefix: z.string().trim().min(1).max(64).regex(/^\/?[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*\/?$/u).optional(),
 	workspaceId: identifier.optional(),
 	peerId: identifier.optional(),
@@ -25,7 +23,7 @@ export const HonchoServiceOptionsSchema = Object.assign(z.strictObject({
 	jsonSchema: {
 		type: 'object',
 		properties: {
-			apiKey: { type: 'string' }, apiKeyEnv: { type: 'string' }, apiPrefix: { type: 'string' },
+			apiKey: { type: 'string' }, apiPrefix: { type: 'string' },
 			workspaceId: { type: 'string' }, peerId: { type: 'string' },
 			timeoutMs: { type: 'integer', minimum: 1 },
 		},
@@ -34,7 +32,7 @@ export const HonchoServiceOptionsSchema = Object.assign(z.strictObject({
 });
 export type HonchoServiceOptions = z.infer<typeof HonchoServiceOptionsSchema>;
 
-function resolveConfig({ config, getEnv }: ServiceProviderContext) {
+function resolveConfig({ config }: ServiceProviderContext) {
 	const baseUrl = config.baseUrl ?? DefaultHonchoBaseUrl;
 	const url = new URL(baseUrl);
 	if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash)
@@ -42,13 +40,7 @@ function resolveConfig({ config, getEnv }: ServiceProviderContext) {
 	const parsed = HonchoServiceOptionsSchema.safeParse(config.options ?? {});
 	if (!parsed.success) throw new Error('Invalid Honcho service configuration');
 	const value = parsed.data;
-	if (value.apiKey !== undefined && value.apiKeyEnv !== undefined) throw new Error('Conflicting Honcho credential configuration');
-	let apiKey = value.apiKey;
-	if (value.apiKeyEnv !== undefined) {
-		apiKey = getEnv?.(value.apiKeyEnv);
-		if (!apiKey) throw new Error('Honcho credential environment variable is unavailable');
-	}
-	return { baseUrl, apiKey, ...value };
+	return { baseUrl, ...value };
 }
 
 function toPage<T>(value: HonchoPageResponse<T> | T[] | undefined) {

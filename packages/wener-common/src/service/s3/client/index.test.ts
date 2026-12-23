@@ -168,7 +168,7 @@ describe('S3 remote contract client', () => {
 
 	it('connects the enhanced remote client to the local provider across JSON transport', async () => {
 		const config = { provider: 's3', readOnly: false, options: {
-			url: 'https://s3.example.test/bucket', accessKeyIdEnv: 'S3_KEY', secretAccessKeyEnv: 'S3_SECRET',
+			url: 'https://s3.example.test/bucket', accessKeyId: '${env.S3_KEY}', secretAccessKey: '${env.S3_SECRET}',
 		} };
 		const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response('hello'));
 		const local = await createServiceProviderAdapter(S3ServiceProvider).create({

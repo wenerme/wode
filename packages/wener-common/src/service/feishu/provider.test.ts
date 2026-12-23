@@ -21,8 +21,8 @@ function runtime(options: Record<string, unknown>, readOnly = true, envs: Record
 
 describe('Feishu service options schema', () => {
 	it('rejects an app credential with only one half configured', () => {
-		expect(FeishuServiceOptionsSchema.safeParse({ appIdEnv: 'FEISHU_APP_ID' }).success).toBe(false);
-		expect(FeishuServiceOptionsSchema.safeParse({ appSecretEnv: 'FEISHU_APP_SECRET' }).success).toBe(false);
+		expect(FeishuServiceOptionsSchema.safeParse({ appId: 'cli_fixture' }).success).toBe(false);
+		expect(FeishuServiceOptionsSchema.safeParse({ appSecret: '${env.FEISHU_APP_SECRET}' }).success).toBe(false);
 	});
 
 	it('rejects configuration with neither app credential nor webhook', () => {
@@ -31,21 +31,26 @@ describe('Feishu service options schema', () => {
 
 	it('accepts an app credential pair alone', () => {
 		expect(
-			FeishuServiceOptionsSchema.safeParse({ appIdEnv: 'FEISHU_APP_ID', appSecretEnv: 'FEISHU_APP_SECRET' }).success,
+			FeishuServiceOptionsSchema.safeParse({ appId: 'cli_fixture', appSecret: 'fixture-secret' }).success,
 		).toBe(true);
 	});
 
 	it('accepts a webhook url alone', () => {
-		expect(FeishuServiceOptionsSchema.safeParse({ webhookUrlEnv: 'FEISHU_WEBHOOK_URL' }).success).toBe(true);
+		expect(FeishuServiceOptionsSchema.safeParse({ webhookUrl: '${env.FEISHU_WEBHOOK_URL}' }).success).toBe(true);
+	});
+
+	it('leaves legacy names to the shared config adapter', () => {
+		expect(FeishuServiceOptionsSchema.safeParse({ appIdEnv: 'ID', appSecretEnv: 'SECRET' }).success).toBe(false);
+		expect(Object.keys(FeishuServiceOptionsSchema.jsonSchema.properties).filter((key) => key.endsWith('Env'))).toEqual([]);
 	});
 
 	it('accepts both configured together', () => {
 		expect(
 			FeishuServiceOptionsSchema.safeParse({
-				appIdEnv: 'FEISHU_APP_ID',
-				appSecretEnv: 'FEISHU_APP_SECRET',
-				webhookUrlEnv: 'FEISHU_WEBHOOK_URL',
-				webhookSecretEnv: 'FEISHU_WEBHOOK_SECRET',
+				appId: '${env.FEISHU_APP_ID}',
+				appSecret: '${env.FEISHU_APP_SECRET}',
+				webhookUrl: '${env.FEISHU_WEBHOOK_URL}',
+				webhookSecret: '${env.FEISHU_WEBHOOK_SECRET}',
 			}).success,
 		).toBe(true);
 	});
@@ -69,7 +74,7 @@ describe('Feishu service provider', () => {
 			const config = {
 				provider: 'feishu',
 				readOnly: false,
-				options: { appIdEnv: 'FEISHU_APP_ID', appSecretEnv: 'FEISHU_APP_SECRET', timeoutMs: 500 },
+				options: { appId: '${env.FEISHU_APP_ID}', appSecret: '${env.FEISHU_APP_SECRET}', timeoutMs: 500 },
 			};
 			const { feishu } = FeishuServiceProvider.create({
 				name: 'default',
@@ -125,7 +130,7 @@ describe('Feishu service provider', () => {
 	);
 
 	it('discovers a complete schema without env or network access', async () => {
-		const test = runtime({ appIdEnv: 'FEISHU_APP_ID', appSecretEnv: 'FEISHU_APP_SECRET' });
+		const test = runtime({ appId: '${env.FEISHU_APP_ID}', appSecret: '${env.FEISHU_APP_SECRET}' });
 		const schema = await test.runtime.getSchema({ params: { service: 'default' } });
 		expect(Object.keys(schema.tools)).toEqual(Object.keys(FeishuServiceContract));
 		expect(Object.keys(schema.tools).slice(0, 3)).toEqual(['whoami', 'sendMessage', 'sendWebhook']);
@@ -135,7 +140,7 @@ describe('Feishu service provider', () => {
 	});
 
 	it('sends a message via app credential and resolves env only on dispatch', async () => {
-		const test = runtime({ appIdEnv: 'FEISHU_APP_ID', appSecretEnv: 'FEISHU_APP_SECRET' }, false, {
+		const test = runtime({ appId: '${env.FEISHU_APP_ID}', appSecret: '${env.FEISHU_APP_SECRET}', webhookUrl: '${env.UNUSED}' }, false, {
 			FEISHU_APP_ID: 'cli_fixture',
 			FEISHU_APP_SECRET: 'fixture-secret',
 		});
@@ -176,7 +181,7 @@ describe('Feishu service provider', () => {
 	});
 
 	it('rejects sendMessage when app credential is not configured', async () => {
-		const test = runtime({ webhookUrlEnv: 'FEISHU_WEBHOOK_URL' }, false, {
+		const test = runtime({ webhookUrl: '${env.FEISHU_WEBHOOK_URL}' }, false, {
 			FEISHU_WEBHOOK_URL: 'https://example.test/hook',
 		});
 		await expect(
@@ -197,7 +202,7 @@ describe('Feishu service provider', () => {
 	});
 
 	it('rejects request when app credential is not configured', async () => {
-		const test = runtime({ webhookUrlEnv: 'FEISHU_WEBHOOK_URL' }, false, {
+		const test = runtime({ webhookUrl: '${env.FEISHU_WEBHOOK_URL}' }, false, {
 			FEISHU_WEBHOOK_URL: 'https://example.test/hook',
 		});
 		await expect(
@@ -209,7 +214,7 @@ describe('Feishu service provider', () => {
 	});
 
 	it('rejects sendWebhook when webhook is not configured', async () => {
-		const test = runtime({ appIdEnv: 'FEISHU_APP_ID', appSecretEnv: 'FEISHU_APP_SECRET' }, false, {
+		const test = runtime({ appId: '${env.FEISHU_APP_ID}', appSecret: '${env.FEISHU_APP_SECRET}' }, false, {
 			FEISHU_APP_ID: 'cli_fixture',
 			FEISHU_APP_SECRET: 'fixture-secret',
 		});
@@ -220,7 +225,10 @@ describe('Feishu service provider', () => {
 	});
 
 	it('sends a webhook message using the service-configured url and secret', async () => {
-		const test = runtime({ webhookUrlEnv: 'FEISHU_WEBHOOK_URL', webhookSecretEnv: 'FEISHU_WEBHOOK_SECRET' }, false, {
+		const test = runtime({
+			appId: '${env.UNUSED_ID}', appSecret: '${env.UNUSED_SECRET}',
+			webhookUrl: '${env.FEISHU_WEBHOOK_URL}', webhookSecret: '${env.FEISHU_WEBHOOK_SECRET}',
+		}, false, {
 			FEISHU_WEBHOOK_URL: 'https://open.feishu.cn/hook/fixture',
 			FEISHU_WEBHOOK_SECRET: 'fixture-secret',
 		});
@@ -230,10 +238,21 @@ describe('Feishu service provider', () => {
 		});
 		expect(result).toMatchObject({ code: 0 });
 		expect(test.fetch).toHaveBeenCalledWith('https://open.feishu.cn/hook/fixture', expect.any(Object));
+		expect(test.getEnv).not.toHaveBeenCalledWith('UNUSED_ID');
+		expect(test.getEnv).not.toHaveBeenCalledWith('UNUSED_SECRET');
+	});
+
+	it('does not send an unsigned webhook when a configured signing secret is unavailable', async () => {
+		const test = runtime({ webhookUrl: 'https://example.test/hook', webhookSecret: '${env.MISSING}' }, false);
+		await expect(test.runtime.call({
+			params: { service: 'default' },
+			body: { toolName: 'sendWebhook', input: { text: 'hello' } },
+		})).rejects.toThrow('webhook secret is unavailable');
+		expect(test.fetch).not.toHaveBeenCalled();
 	});
 
 	it('rejects writes when the service is read-only', async () => {
-		const test = runtime({ webhookUrlEnv: 'FEISHU_WEBHOOK_URL' }, true, {
+		const test = runtime({ webhookUrl: '${env.FEISHU_WEBHOOK_URL}' }, true, {
 			FEISHU_WEBHOOK_URL: 'https://example.test/hook',
 		});
 		await expect(
@@ -243,7 +262,7 @@ describe('Feishu service provider', () => {
 	});
 
 	it('propagates the runtime operation signal through the provider to webhook HTTP', async () => {
-		const test = runtime({ webhookUrlEnv: 'FEISHU_WEBHOOK_URL' }, false, {
+		const test = runtime({ webhookUrl: '${env.FEISHU_WEBHOOK_URL}' }, false, {
 			FEISHU_WEBHOOK_URL: 'https://example.test/hook',
 		});
 		test.fetch.mockImplementation(() => new Promise(() => {}));
@@ -265,7 +284,7 @@ describe('Feishu service provider', () => {
 
 	it('enforces https-only credential-free webhookUrl, redirect: error, timeoutMs and response cap', async () => {
 		for (const badUrl of ['http://open.feishu.cn/hook/fixture', 'https://user:pass@open.feishu.cn/hook/fixture']) {
-			const bad = runtime({ webhookUrlEnv: 'FEISHU_WEBHOOK_URL' }, false, { FEISHU_WEBHOOK_URL: badUrl });
+			const bad = runtime({ webhookUrl: '${env.FEISHU_WEBHOOK_URL}' }, false, { FEISHU_WEBHOOK_URL: badUrl });
 			await expect(
 				bad.runtime.call({ params: { service: 'default' }, body: { toolName: 'sendWebhook', input: { text: 'hi' } } }),
 			).rejects.toThrow('HTTPS');
@@ -273,7 +292,7 @@ describe('Feishu service provider', () => {
 			await bad.runtime.close();
 		}
 
-		const okTest = runtime({ webhookUrlEnv: 'FEISHU_WEBHOOK_URL' }, false, {
+		const okTest = runtime({ webhookUrl: '${env.FEISHU_WEBHOOK_URL}' }, false, {
 			FEISHU_WEBHOOK_URL: 'https://open.feishu.cn/hook/fixture',
 		});
 		await okTest.runtime.call({
@@ -294,7 +313,7 @@ describe('Feishu service provider', () => {
 
 		vi.useFakeTimers();
 		try {
-			const timed = runtime({ webhookUrlEnv: 'FEISHU_WEBHOOK_URL', timeoutMs: 30 }, false, {
+			const timed = runtime({ webhookUrl: '${env.FEISHU_WEBHOOK_URL}', timeoutMs: 30 }, false, {
 				FEISHU_WEBHOOK_URL: 'https://open.feishu.cn/hook/fixture',
 			});
 			let seenSignal: AbortSignal | undefined;

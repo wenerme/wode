@@ -8,7 +8,7 @@ import {
 	type TerminalImageProtocol,
 	type TerminalMarkdownImage,
 } from 'common/tui';
-import type { CliExecution } from './createCli';
+import type { RenderExecution } from './commands/render';
 
 export interface MarkdownImageLoadOptions {
 	/** Source document path; relative image references are resolved against its directory. */
@@ -22,7 +22,7 @@ export const DefaultMarkdownImageMaxBytes = 4 * 1024 * 1024;
 
 /** One host-derived presentation policy for render, prompt and document previews. */
 export function getTerminalRenderOptions(
-	host: Pick<CliExecution, 'env' | 'term'>,
+	host: Pick<RenderExecution, 'env' | 'term'>,
 	options: { width?: number; color?: boolean; plain?: boolean } = {},
 ): RenderTerminalMarkdownOptions {
 	const caps = detectTerminalCapabilities(host);
@@ -37,7 +37,7 @@ export function getTerminalRenderOptions(
 /** Collect only top-level image blocks and delegate bounded local reads to the host, never to fetch. */
 export async function prepareMarkdownImages(
 	markdown: string,
-	context: CliExecution,
+	context: RenderExecution,
 	options: RenderTerminalMarkdownOptions & { source?: string; maxImageBytes?: number },
 ): Promise<ReadonlyMap<string, TerminalMarkdownImage> | undefined> {
 	const load = context.host.loadMarkdownImage;

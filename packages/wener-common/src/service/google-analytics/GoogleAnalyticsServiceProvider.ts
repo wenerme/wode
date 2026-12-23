@@ -15,19 +15,15 @@ import {
 	type GoogleAnalyticsServiceOutputs,
 } from './GoogleAnalyticsServiceContract';
 
-const envName = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/u);
-
 /**
- * Provider options. Secrets may be inline or referenced by env name; both are resolved lazily on
- * the first call, never during schema/help/inspect. `serviceAccountJson` is a service-account key
+ * Provider options. Secrets arrive already expanded (reference them with `${env.NAME}`); the
+ * service-account key is parsed lazily on the first call, never during schema/help/inspect. `serviceAccountJson` is a service-account key
  * JSON string (the host may load it from a file into an env variable).
  */
 export const GoogleAnalyticsServiceOptionsSchema = z.strictObject({
 	projectId: z.string().regex(/^[A-Za-z0-9._:-]{1,128}$/u).optional(),
-	accessToken: z.string().min(1).optional(),
-	accessTokenEnv: envName.optional(),
-	serviceAccountJson: z.string().min(1).optional(),
-	serviceAccountJsonEnv: envName.optional(),
+	accessToken: z.string().min(1).meta({ 'x-sensitive': true }).optional(),
+	serviceAccountJson: z.string().min(1).meta({ 'x-sensitive': true }).optional(),
 	dataBaseUrl: z.string().url().optional(),
 	adminBaseUrl: z.string().url().optional(),
 	timeoutMs: z.number().int().min(1).max(3_600_000).optional(),
@@ -39,25 +35,16 @@ function parseOptions(config: ServiceProviderContext['config']): GoogleAnalytics
 	const parsed = GoogleAnalyticsServiceOptionsSchema.safeParse(config.options ?? {});
 	if (!parsed.success) throw new Error('Invalid Google Analytics service configuration');
 	const value = parsed.data;
-	const sources = [value.accessToken, value.accessTokenEnv, value.serviceAccountJson, value.serviceAccountJsonEnv].filter((v) => v !== undefined);
+	const sources = [value.accessToken, value.serviceAccountJson].filter((v) => v !== undefined);
 	if (sources.length !== 1) throw new Error('Google Analytics service requires exactly one credential source');
 	return value;
 }
 
 /** Resolve the configured credential; called by the client inside the per-call deadline. */
-function credentialResolver(value: GoogleAnalyticsServiceOptions, getEnv: ServiceProviderContext['getEnv']): () => GoogleAnalyticsCredential {
-	return () => {
-		const read = (inline: string | undefined, reference: string | undefined) => {
-			if (reference === undefined) return inline;
-			const secret = getEnv?.(reference);
-			if (!secret) throw new Error('Google Analytics credential environment variable is unavailable');
-			return secret;
-		};
-		const token = read(value.accessToken, value.accessTokenEnv);
-		if (token !== undefined) return { accessToken: token };
-		const json = read(value.serviceAccountJson, value.serviceAccountJsonEnv);
-		return { serviceAccount: parseGoogleServiceAccountKey(json) };
-	};
+function credentialResolver(value: GoogleAnalyticsServiceOptions): () => GoogleAnalyticsCredential {
+	return () => value.accessToken !== undefined
+		? { accessToken: value.accessToken }
+		: { serviceAccount: parseGoogleServiceAccountKey(value.serviceAccountJson) };
 }
 
 function requestOptions(options?: GoogleAnalyticsServiceCallOptions): GoogleAnalyticsRequestOptions | undefined {
@@ -83,11 +70,11 @@ export const GoogleAnalyticsServiceProvider: ServiceProviderDefinition<IGoogleAn
 	provides: [GoogleAnalyticsServiceCapability],
 	optionsSchema: GoogleAnalyticsServiceOptionsSchema,
 	operations: GoogleAnalyticsOperations,
-	create({ config, getEnv, fetch }) {
+	create({ config, fetch }) {
 		if (config.readOnly === false) throw new Error('Google Analytics service must be read-only');
 		const value = parseOptions(config);
 		const client = new GoogleAnalyticsClient({
-			credentials: credentialResolver(value, getEnv),
+			credentials: credentialResolver(value),
 			projectId: value.projectId,
 			dataBaseUrl: value.dataBaseUrl,
 			adminBaseUrl: value.adminBaseUrl,

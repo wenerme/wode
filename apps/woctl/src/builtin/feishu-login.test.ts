@@ -12,6 +12,7 @@ import { createFeishuHostExtension } from '../commands/feishu-host';
 function fixture(
 	directory: string,
 	options: {
+		appId?: string | (() => string | undefined);
 		secret?: string;
 		verify?: boolean;
 		local?: boolean;
@@ -35,10 +36,13 @@ function fixture(
 		return options.verify === false ? Response.json({ code: 1, message: 'fixture-private-upstream' })
 			: Response.json({ code: 0, data: { open_id: 'ou_fixture_private_user' } });
 	});
-	const getEnv = vi.fn((name: string) => name === 'APP_ID' ? 'cli_fixture' : options.secret ?? 'fixture-private-secret');
+	const getEnv = vi.fn((name: string) => {
+		if (name === 'APP_ID') return typeof options.appId === 'function' ? options.appId() : (options.appId ?? 'cli_fixture');
+		return options.secret ?? 'fixture-private-secret';
+	});
 	const cli = createCli({
 		config: createMemoryCliConfigStore({ services: [
-			{ name: 'work', type: 'feishu', options: { domain: 'lark', appIdEnv: 'APP_ID', appSecretEnv: 'APP_SECRET', ...options.service } },
+			{ name: 'work', type: 'feishu', options: { domain: 'lark', appId: '${env.APP_ID}', appSecret: '${env.APP_SECRET}', ...options.service } },
 		] }),
 		getEnv,
 		fetch,
@@ -251,4 +255,35 @@ it('never saves an unverified grant or displays an upstream error', async () => 
 	expect(f.stderr.join('\n')).not.toContain('fixture-private');
 	expect(f.lock).not.toHaveBeenCalled();
 	expect(f.save).not.toHaveBeenCalled();
+});
+
+it('fails closed on ${secrets.*} references in Feishu host options', async () => {
+	for (const service of [{ appSecret: '${secrets.FEISHU_SECRET}' }, { appId: '${secrets.FEISHU_APP_ID}' }]) {
+		const f = fixture('/unused', { service });
+		await expect(f.cli.executeLine('feishu auth login --no-browser', f.io)).rejects.toThrow(
+			/Local secret references must occupy an entire supported credential field/u,
+		);
+		expect(f.auth).not.toHaveBeenCalled();
+		expect(f.fetch).not.toHaveBeenCalled();
+	}
+});
+
+it('trims appId and treats whitespace-only or failing appId lookups as missing', async () => {
+	for (const appId of [
+		'   ',
+		() => undefined,
+		() => { throw new Error('fixture-private-env-error'); },
+	]) {
+		const f = fixture('/unused', { appId });
+		const attempt = f.cli.executeLine('feishu auth login --no-browser', f.io);
+		await expect(attempt).rejects.toThrow('Feishu auth requires appId and appSecret');
+		await expect(attempt).rejects.not.toThrow('fixture-private-env-error');
+		expect(f.auth).not.toHaveBeenCalled();
+		expect(f.fetch).not.toHaveBeenCalled();
+		expect(f.secretRead()).toBe(false);
+	}
+	const padded = fixture('/unused', { appId: '  cli_fixture  ' });
+	await padded.cli.executeLine('feishu auth login --no-browser --no-save --json', padded.io);
+	expect(padded.auth).toHaveBeenCalledWith(expect.objectContaining({ appId: 'cli_fixture' }));
+	expect(exchangeBody(padded).client_id).toBe('cli_fixture');
 });

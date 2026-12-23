@@ -36,8 +36,17 @@ if (values.outdir !== undefined && values.outfile !== undefined) throw new Error
 const app = fileURLToPath(new URL('../', import.meta.url));
 const tool = fileURLToPath(new URL('../../../scripts/bun-tool.mjs', import.meta.url));
 const name = `woctl-${mode}${trim ? '-trim' : ''}${process.platform === 'win32' ? '.exe' : ''}`;
-const output = resolve(app, values.outfile ?? join(values.outdir ?? 'dist/compiled', name));
+const output =
+	values.outfile !== undefined
+		? resolve(values.outfile)
+		: values.outdir !== undefined
+			? resolve(values.outdir, name)
+			: join(app, 'dist/compiled', name);
 const outdir = dirname(output);
+
+const { createNativeCli } = await import('../src/native/full-cli');
+const { commands } = createNativeCli(fileURLToPath(new URL('./unused-catalog.yaml', import.meta.url))).catalog();
+const nativeRoots = JSON.stringify(commands.flatMap(({ name: root, aliases }) => [root, ...(aliases ?? [])]));
 
 // Preserve the same runtime package boundary as the npm CLI (including WASM,
 // worker and native addon resources). Do not claim a self-contained distribution.
@@ -75,6 +84,8 @@ try {
 			...externals.flatMap((dependency) => ['--external', dependency]),
 			'--define',
 			'__WOCTL_COMPILED__=true',
+			'--define',
+			`__WOCTL_NATIVE_ROOTS__=${nativeRoots}`,
 			`--outfile=${candidate}`,
 			'src/cli/main.ts',
 		],

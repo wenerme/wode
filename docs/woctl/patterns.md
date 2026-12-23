@@ -58,7 +58,9 @@ woctl sql query @query.sql --params @params.json --service db --json
 
 普通数据命令使用以下解析规则：
 
-Native CLI 使用 `std-env` 的 Agent 检测区分默认展示方式。普通终端（包括 Human 将输出通过 pipe 或重定向使用时）默认输出可读的表格或详情；识别为 Agent（如 Pi、Claude Code、Codex，或显式 `AI_AGENT=pi`）时，默认输出完整的单行 JSON。是否有 TTY 不决定默认格式。JSON 保留原始合同数据、分页游标和扩展字段，不默认裁剪或脱敏。
+CLI 从宿主提供的环境快照检测 Agent。普通终端（包括 Human 将输出通过 pipe 或重定向使用时）默认输出可读的表格或详情；识别为 Agent（如 Pi、Claude Code、Codex，或显式 `AI_AGENT=pi`）时，默认输出完整的单行 JSON。是否有 TTY 不决定默认格式。JSON 保留原始合同数据、分页游标和扩展字段，不默认裁剪或脱敏。
+
+`woctl info --json` 包含 `isAgent`、`agent` 和 `agentInfo`。Pi 可显示 UUID 会话 ID、所选 provider/model 和推理级别；Codex 可显示 UUID 会话 ID、线程 ID 和版本。字段仅在宿主提供有效值时出现；命令不读取会话文件，也不输出其路径或整份环境。普通终端的 Agent 字段为 `false` / `null` / `null`。`woctl info --output table` 只在识别出 Agent 时增加对应栏目。
 
 | 选项 | 类型与作用 |
 | --- | --- |
@@ -77,6 +79,10 @@ AI_AGENT=pi woctl service list --output table
 ```
 
 显式 `--json`、`--output` 或 `--format 'renderer(...)'` 优先于默认策略；仅指定字段时使用当前默认 renderer。`--json` 与 `--output yaml` 等不兼容形式会报错；与字段投影合用后不再是完整对象。SQL 表格模式使用列名/行或对象列表的专用投影，JSON 保留原始结果结构。支持分页读取的 Feishu/Linear 列表在完整 JSON 中保留游标；表格、JSONL 或投影在丢失续页信息时会按命令约定在 stderr 提示并返回退出码 3。
+
+`service list`（`svc list`）的默认表格用逗号分隔能力，`FLAGS` 合并只读、默认、禁用及其他状态。用 `--format name,capabilities,readOnly` 可选回原字段；JSON、YAML 和 CSV 的数据格式不变。
+
+`svc type list` 按 provider 的正式类型名升序排列。配置与命令请使用 `edge-tts` 和 `s3`；`edge` 和 `s3mini` 不是内置别名，后者仅是 S3 的底层库名。
 
 有明确的命令例外：
 

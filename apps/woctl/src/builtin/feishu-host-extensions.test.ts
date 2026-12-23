@@ -5,7 +5,7 @@ import { createCli } from '../createCli';
 
 const config = () =>
 	createMemoryCliConfigStore({
-		services: [{ name: 'work', type: 'feishu', options: { appIdEnv: 'APP_ID', appSecretEnv: 'APP_SECRET' } }],
+		services: [{ name: 'work', type: 'feishu', options: { appId: '${env.APP_ID}', appSecret: '${env.APP_SECRET}' } }],
 	});
 const io = () => ({ signal: new AbortController().signal, stdout: vi.fn() });
 
@@ -36,6 +36,6 @@ it('replaces the builtin Feishu extension by name and merges ports of distinct p
 	// The Feishu commands are listed once even though a host extension replaced the builtin one.
 	const tree = await cli.describe();
 	expect(JSON.stringify(tree).match(/"name":"auth"/gu)?.length).toBe(1);
-	await expect(cli.executeLine('feishu chat get oc_1 --json', io())).rejects.toThrow('appIdEnv and appSecretEnv');
+	await expect(cli.executeLine('feishu chat get oc_1 --json', io())).rejects.toThrow('appId and appSecret');
 	expect(ports).toHaveBeenCalled();
 });

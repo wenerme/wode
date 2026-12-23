@@ -8,15 +8,17 @@ import {
 	Cli,
 	type CliCommand,
 	type CliContext,
-	type CliOption,
 	type CliOptions,
 	type CliOutputDefaults,
+	type CliTable,
 	type CliTerminalInfo,
 	CliUsageError,
 	resolveCliOutputSelection,
 	splitCliCommandLine,
 } from '@wener/common/cli';
 import { redact } from '@wener/common/redact';
+import { type AgentInfo, detectAgent } from '@wener/common/runtime/agent';
+import { hasServiceSecretReference, isConfigRecord, normalizeLegacyServiceEnvOptions } from '@wener/common/service/config';
 import {
 	ApolloCliDefinition,
 	createOpenObserveServiceToolClient,
@@ -38,6 +40,8 @@ import {
 	assertServiceCliExposedConfig,
 	createServiceCliCommand,
 	parseServiceCliIdentity,
+	ServiceCliHighRiskOption,
+	serviceCliConfirmWrite,
 	type ServiceCliAdHocConnection,
 	type ServiceCliBinding,
 	type ServiceCliByteSource,
@@ -54,7 +58,6 @@ import {
 	type ServiceCliWritePolicy,
 	type ServiceCliXlsx,
 } from '@wener/common/service/cli';
-import { hasServiceSecretReference } from '@wener/common/service/config';
 import type { RedisAdapterFactory } from '@wener/common/service/redis';
 import {
 	getServiceOptionsJsonSchema,
@@ -73,7 +76,6 @@ import {
 	CliConfigError,
 	CliConfigNameSchema,
 	type CliConfigStore,
-	type CliMcpServerConfig,
 	type CliServiceConfig,
 	describeCliContext,
 	type ResolvedCliContext,
@@ -81,6 +83,7 @@ import {
 } from 'common/context';
 import { BuiltinHostExtensions, BuiltinServiceCliBindings } from './builtin/cli';
 import { createCliCatalog, describeServiceProvider, formatServiceProviderTypeScript } from './catalog';
+import { createCliLogger, GlobalCliOptions, type LogLevel } from './cli/options';
 import {
 	openCommandBytes,
 	optionStrings,
@@ -94,18 +97,24 @@ import {
 } from './command-utils';
 import { createAiCatalogCommands } from './commands/ai-catalog';
 import { createCatalogCommand } from './commands/catalog';
-import { createDiagnosticsCommands, type LogLevel, parseLogLevel, shouldLog } from './commands/diagnostics';
+import { createDiagnosticsCommands } from './commands/diagnostics';
+import {
+	confirmConfiguredServiceWrite,
+	configuredServiceWriteRisk,
+	preflightConfiguredServiceOperation,
+	type ConfiguredServiceOperation,
+} from './commands/configured-service-operation';
 import { createMcpCommand } from './commands/mcp';
 import { createPromptCommand } from './commands/prompt';
 import { createRenderCommands } from './commands/render';
-import { listCapabilityServices, selectCapabilityService } from './commands/service-capability';
+import { getCapabilityServiceRows, matchesDefaultService, selectCapabilityService } from './commands/service-capability';
 import { createServiceExtraCommands } from './commands/service-extra';
 import { APP_NAME, ENV, LEGACY_ENV } from './const';
 import { createBuiltinProviders, SystemCliDefinition, VERSION } from './core';
 import { createFetchCommand } from './services/fetch';
 import { createSearchCommand } from './services/search';
 import { createTtsCommand } from './services/tts';
-import { type CliVaultHost, createVaultCommand } from './services/vault';
+import { createVaultCommand, type CliVaultHost } from './services/vault';
 
 /** Application metadata; provider names need not match command names or aliases. */
 export interface WoctlCommand extends Omit<CliCommand<CliExecution>, 'commands'> {
@@ -121,19 +130,6 @@ export interface WoctlCommand extends Omit<CliCommand<CliExecution>, 'commands'>
 export interface WocliDescribeOptions {
 	context?: string;
 	argv?: readonly string[];
-}
-
-export interface WocliMcpConnection {
-	readonly serverInfo?: Record<string, unknown>;
-	listTools(signal: AbortSignal): Promise<readonly Record<string, unknown>[]>;
-	listResources(signal: AbortSignal): Promise<readonly Record<string, unknown>[]>;
-	readResource(uri: string, signal: AbortSignal): Promise<unknown>;
-	callTool(name: string, args: Record<string, unknown>, signal: AbortSignal): Promise<unknown>;
-	close(): Promise<void>;
-}
-
-export interface CliMcpHost {
-	connect(config: CliMcpServerConfig, signal: AbortSignal): Promise<WocliMcpConnection>;
 }
 
 export interface CliHost {
@@ -154,6 +150,8 @@ export interface CliHost {
 	hostExtensions?: readonly CliHostExtension[];
 	/** A stable revision of the loaded configuration, bound into provider ports (for example auth grants). */
 	getConfigRevision?(config: CliConfig): string | undefined;
+	/** Vault's trusted local source and secret delivery; ordinary CLI I/O never implies this authority. */
+	vault?: CliVaultHost;
 	env?: Readonly<Record<string, string | undefined>>;
 	getEnv?(name: string): string | undefined;
 	term?: CliTerminalInfo;
@@ -175,9 +173,6 @@ export interface CliHost {
 	): Promise<import('common/tui').TerminalMarkdownImage | undefined>;
 	/** Optional native conversion for terminal protocols that only accept PNG. */
 	convertTerminalImageToPng?(data: Uint8Array, signal: AbortSignal): Promise<Uint8Array | undefined>;
-	mcp?: CliMcpHost;
-	/** Trusted Vault authorization and protected output (never a remote service runtime). */
-	vault?: CliVaultHost;
 	writeText?(path: string, content: string, options: { signal: AbortSignal }): Promise<void>;
 	/** Binary file output; `existing` chooses between creating a new file, replacing one, or the plain write. */
 	writeBytes?(
@@ -207,12 +202,19 @@ export interface CliHostExtension {
 	name: string;
 	commands?(): readonly WoctlCommand[];
 	/** Ports keyed by provider name; only that provider receives its entry. */
-	providerPorts?(scope: { context: string; revision?: string; config?: CliConfig }): ServiceProviderPorts | undefined;
+	providerPorts?(scope: CliHostExtensionScope): ServiceProviderPorts | undefined;
+}
+
+interface CliHostExtensionScope {
+	readonly context: string;
+	readonly revision?: string;
+	/** Original store-owned load object. Extensions may use its identity but must not modify it. */
+	readonly config?: CliConfig;
 }
 
 function hostProviderPorts(
 	extensions: readonly CliHostExtension[],
-	scope: { context: string; revision?: string; config?: CliConfig },
+	scope: CliHostExtensionScope,
 ): ServiceProviderPorts | undefined {
 	const merged: Record<string, ServiceProviderPorts[string]> = {};
 	for (const extension of extensions) {
@@ -228,13 +230,19 @@ function hostProviderPorts(
 export interface CliExecution extends CliContext {
 	host: CliHost;
 	selectedContext: string;
+	/** Agent metadata derived only from this execution's environment snapshot. */
+	agentInfo?: AgentInfo;
 	configRevision?: string;
 	configError?: CliConfigError;
 	log(level: LogLevel, message: string): void;
 	getConfigContext(options?: CliOptions): ResolvedCliContext;
-	getUserConfigContext?(options?: CliOptions): ResolvedCliContext;
 	getServiceCatalog(options?: CliOptions, adHoc?: CliAdHocService): ConfiguredServiceCatalog;
+	/** User configuration before automatic project contributions. */
+	getUserConfigContext?(options?: CliOptions): ResolvedCliContext;
 	resolveServiceProvider?(name: string): string | undefined;
+	getServiceSelectionKey?(type: string): string;
+	matchesServiceType?(config: Readonly<CliServiceConfig>, type: string): boolean;
+	getServiceOperation?(provider: string, tool: string): ConfiguredServiceOperation | undefined;
 	getServiceOptionsSchema?(name: string): Record<string, unknown> | undefined;
 	getServiceCapabilities?(provider: string): readonly string[];
 	withServices<T>(
@@ -250,6 +258,18 @@ interface CliAdHocService {
 	getEnv?: ServiceCliAdHocConnection['getEnv'];
 }
 
+// Resolved views clone their configuration records. Compare own data, not object identity or display metadata.
+function sameServiceConfig(left: unknown, right: unknown): boolean {
+	if (Object.is(left, right)) return true;
+	if (Array.isArray(left) || Array.isArray(right)) {
+		if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false;
+	} else if (!isConfigRecord(left) || !isConfigRecord(right)) return false;
+	const a = left as Record<string, unknown>;
+	const b = right as Record<string, unknown>;
+	const keys = Object.keys(a);
+	return keys.length === Object.keys(b).length && keys.every((key) => Object.hasOwn(b, key) && sameServiceConfig(a[key], b[key]));
+}
+
 export function createWoctlServiceCommand<S>(
 	definition: ServiceCliDefinition<S>,
 	provider = definition.name,
@@ -261,6 +281,17 @@ export function createWoctlServiceCommand<S>(
 	assertServiceCliExposedConfig(definition.exposedConfig);
 	const adHocDefinition = definition.adHoc;
 	const adHocOptions = Object.freeze([...(adHocDefinition?.options ?? [])]);
+	const selectionContext = (resolved: ResolvedCliContext, options: CliOptions, context: CliExecution) => {
+		const user = context.getUserConfigContext?.(options);
+		if (!user || user === resolved) return resolved;
+		const canonical = (type: string) => context.resolveServiceProvider?.(type) ?? type;
+		const hasLocalSecret = (snapshot: ResolvedCliContext) => Object.values(snapshot.configuredServices ?? snapshot.services).some((entry) => {
+			const matches = capability ? context.getServiceCapabilities?.(entry.provider)?.includes(capability) : canonical(entry.provider) === canonical(provider);
+			return matches && hasServiceSecretReference(entry);
+		});
+		// Project layers must not influence the candidate set or defaults when choosing a credential-bearing connection.
+		return hasLocalSecret(user) || hasLocalSecret(resolved) ? user : resolved;
+	};
 	const adHocConnection = (options: CliOptions, context: CliExecution): CliAdHocService | undefined => {
 		if (!adHocDefinition || !adHocOptions.some((name) => options[name] !== undefined)) return undefined;
 		const connection = adHocDefinition.create(options);
@@ -277,7 +308,7 @@ export function createWoctlServiceCommand<S>(
 	return {
 		...(capability ? { serviceCapability: capability } : { serviceProvider: provider }),
 		...(adHocDefinition ? { adHocOptions } : {}),
-		...createServiceCliCommand(definition, {
+		...createServiceCliCommand<S, CliExecution>(definition, {
 			options: [
 				{ name: 'service', description: 'Select a service by name' },
 				...(capability ? [{ name: 'provider', description: 'Filter configured services by provider type' }] : []),
@@ -347,11 +378,11 @@ export function createWoctlServiceCommand<S>(
 					);
 					return;
 				}
+				const resolved = selectionContext(context.getConfigContext(options), options, context);
 				if (capability) {
-					listCapabilityServices(context, options, capability);
+					await writeCommandOutputToFile(getCapabilityServiceRows(context, options, capability, resolved), options, context);
 					return;
 				}
-				const resolved = context.getConfigContext(options);
 				const canonical = (name: string) => context.resolveServiceProvider?.(name) ?? name;
 				const defaults = new Set(
 					Object.entries(resolved.defaults)
@@ -375,7 +406,8 @@ export function createWoctlServiceCommand<S>(
 				validateCommandOutputTarget(options, context);
 				const adHoc = adHocConnection(options, context);
 				// Service selection reads configuration only; it never builds a runtime or provider ports.
-				const select = (resolved: ResolvedCliContext) => {
+				const select = (effective: ResolvedCliContext) => {
+					const resolved = adHoc ? effective : selectionContext(effective, options, context);
 					const resolveProviderName = (name: string) => context.resolveServiceProvider?.(name) ?? name;
 					const canonicalProvider = resolveProviderName(provider);
 					if (
@@ -397,6 +429,19 @@ export function createWoctlServiceCommand<S>(
 									defaults: resolved.defaults,
 								}));
 					const config = resolved.services[service];
+					if (resolved !== effective) {
+						// Selecting from the trusted user view must not authorize a different merged service at dispatch.
+						if (!Object.hasOwn(effective.services, service)) {
+							if (Object.hasOwn(effective.configuredServices ?? {}, service))
+								throw new CliUsageError('Selected service is disabled');
+							throw new CliUsageError('Unknown service');
+						}
+						const actual = effective.services[service];
+						if (resolveProviderName(actual.provider) !== resolveProviderName(config.provider))
+							throw new CliUsageError('Project configuration cannot change the selected service provider');
+						if (!sameServiceConfig(config, actual))
+							throw new CliUsageError('Selected service requires trusted user service configuration');
+					}
 					// Only the configuration options the definition declares reach the command, and only options the
 					// provider's schema defines; the schema is read from the registry, never from the runtime.
 					const exposed = definition.exposedConfig ?? [];
@@ -407,10 +452,12 @@ export function createWoctlServiceCommand<S>(
 					}
 					const declared = exposed.filter((name) => Object.hasOwn(config.options ?? {}, name));
 					const picked = Object.fromEntries(declared.map((name) => [name, config.options?.[name]]));
-					return { service, readOnly: config.readOnly !== false, config: Object.freeze(picked) };
+					return { service, serviceConfig: config, readOnly: config.readOnly !== false, config: Object.freeze(picked) };
 				};
 				const identity = parseServiceCliIdentity(definition.identity, options);
 				const dryRun = operation.supportsDryRun === true && options['dry-run'] === true;
+				const configured = context.getConfigContext(options);
+				const { service, serviceConfig, readOnly, config } = select(adHoc ? withAdHocService(configured, adHoc) : configured);
 				const write = async (result: unknown) => {
 					const tabular = ['table', 'wide'].includes(resolveCliOutputSelection(options).format);
 					await writeCommandOutputToFile(
@@ -424,8 +471,6 @@ export function createWoctlServiceCommand<S>(
 				// schema read, client or call.
 				if (operation.localOptions?.some((name) => options[name] === true)) {
 					context.signal.throwIfAborted();
-					const configured = context.getConfigContext(options);
-					const { readOnly, config } = select(adHoc ? withAdHocService(configured, adHoc) : configured);
 					const prepared = await prepare({ readOnly, identity, config });
 					if (!prepared.local) throw new Error('Local preview entry is missing');
 					await write(await prepared.local({ signal: context.signal }));
@@ -434,9 +479,12 @@ export function createWoctlServiceCommand<S>(
 				// 参数准备先于获取 client；帮助和无效输入不会创建服务连接。
 				await context.withServices(
 					options,
-					async (runtime, resolved) => {
-						const { service, readOnly, config } = select(resolved);
+					async (runtime) => {
 						if (operation.mutating && !dryRun && readOnly) throw new CliUsageError('Selected service is read-only');
+						const writeRisk = operation.tool && !dryRun
+							? confirmConfiguredServiceWrite(context.getServiceOperation?.(serviceConfig.provider, operation.tool),
+								serviceConfig, options, `${definition.name} ${operation.name}`)
+							: undefined;
 						// Identity and preview support come from the selected runtime and are checked before any input is read,
 						// for read-only and writable services alike. A preview without declared tools fails closed.
 						// Options that make the command call further tools (for example --wait) need them declared too.
@@ -447,7 +495,7 @@ export function createWoctlServiceCommand<S>(
 							if (dryRun) assertServiceDryRun(schema, operation.dryRunTools);
 							for (const [name, tools] of optionTools) assertServiceOptionTools(schema, name, tools);
 						}
-						const invoke = await prepare({ readOnly, identity, config });
+						const invoke = await prepare({ readOnly, writeRisk, identity, config });
 						const clientOptions = { signal: context.signal, ...(identity === undefined ? {} : { identity }) };
 						const client = createClient
 							? await createClient(runtime, service, { ...clientOptions, readOnly })
@@ -524,13 +572,14 @@ async function collectCatalogItems<T>(read: (cursor?: string) => Promise<Catalog
 export function createCli(host: CliHost) {
 	const providers = new ServiceProviderRegistry([...createBuiltinProviders(host.info), ...(host.providers ?? [])]);
 	const resolveServiceProvider = (name: string) => providers.resolveName(name) ?? (host.runtime ? name : undefined);
-	const registeredProvider = (name: string) => {
-		const canonical = providers.resolveName(name);
-		return canonical === undefined ? undefined : providers.get(canonical);
-	};
 	const getServiceCapabilities = (name: string): readonly string[] => {
 		const canonical = providers.resolveName(name);
 		return canonical ? (providers.get(canonical).capabilities ?? []) : [];
+	};
+	const serviceSelectors = {
+		resolveServiceProvider,
+		getServiceCapabilities,
+		matchesServiceType: (config: Readonly<CliServiceConfig>, type: string) => providers.matchesServiceType(config, type),
 	};
 	let typeCatalog: IServiceCatalog | undefined;
 	function registeredTypes(): IServiceCatalog {
@@ -552,35 +601,19 @@ export function createCli(host: CliHost) {
 		return createConfiguredServiceCatalog(resolved, {
 			resolveProviderName: resolveServiceProvider,
 			getProviderCapabilities: getServiceCapabilities,
+			matchesDefault: (config, key) => matchesDefaultService(serviceSelectors, config, key),
 			types: { listServiceSchema: (input, options) => registeredTypes().listServiceSchema(input, options) },
 		});
 	}
-	const globalOptions: readonly CliOption[] = [
-		{
-			name: 'context',
-			aliases: ['c'],
-			description: 'Select a context for this command',
-		},
-		{ name: 'json', type: 'boolean', description: 'Complete JSON output' },
-		{
-			name: 'output',
-			aliases: ['o'],
-			description: 'Data output: table, json, yaml, csv, md, etc. (default: table; compact JSON in agents)',
-		},
-		{ name: 'format', aliases: ['f'], description: 'Output fields, e.g. name,provider' },
-		{
-			name: 'compact',
-			type: 'boolean',
-			negatable: true,
-			description: 'Compact JSON output; disable with --no-compact',
-		},
-		{ name: 'log-level', description: 'Log level: trace, verbose, debug, info, warning, error' },
-		{ name: 'verbose', type: 'boolean', description: 'Enable verbose logging' },
-	];
-	const cli = new Cli<CliExecution>(APP_NAME, { options: globalOptions });
+	const getServiceOperation = (provider: string, toolName: string): ConfiguredServiceOperation | undefined => {
+		const entry = providers.find(provider);
+		if (!entry?.tools || !Object.hasOwn(entry.tools, toolName)) return undefined;
+		return { tool: entry.tools[toolName], policy: entry.operationPolicies?.[toolName] };
+	};
+	const cli = new Cli<CliExecution>(APP_NAME, { options: GlobalCliOptions });
 	const serviceCliBindings = [...BuiltinServiceCliBindings, ...(host.serviceCliBindings ?? [])];
 	const overrides = new Set(host.hostExtensions?.map((extension) => extension.name));
-	const hostExtensions = [
+	const hostExtensions: readonly CliHostExtension[] = [
 		...BuiltinHostExtensions.filter((extension) => !overrides.has(extension.name)),
 		...(host.hostExtensions ?? []),
 	];
@@ -599,7 +632,8 @@ export function createCli(host: CliHost) {
 		if (canonical === undefined) throw new Error('Unknown service provider');
 		const { items: [schema] } = await registeredTypes().listServiceSchema({ type: canonical }, { signal: context.signal });
 		if (!schema) throw new Error('Unknown service provider');
-		const metadata = describeServiceProvider(providers.get(schema.type));
+		const provider = providers.get(schema.type);
+		const metadata = describeServiceProvider({ ...provider, optionsSchema: providers.getOptionsSchema(type) });
 		if (options.typescript === true) {
 			context.stdout(formatServiceProviderTypeScript(metadata));
 			return;
@@ -733,7 +767,11 @@ export function createCli(host: CliHost) {
 				offline: true,
 				async run({ options }, context) {
 					const types = await collectCatalogItems((cursor) => registeredTypes().listServiceSchema({ cursor }, { signal: context.signal }));
-					output(types.map(({ type: name }) => ({ name })), options, context);
+					output(
+						types.map(({ type: name }) => ({ name })),
+						options,
+						context,
+					);
 				},
 			},
 			{
@@ -751,7 +789,7 @@ export function createCli(host: CliHost) {
 						offline: true,
 						async run({ options }, context) {
 							const types = await collectCatalogItems((cursor) => registeredTypes().listServiceSchema({ cursor }, { signal: context.signal }));
-							const value = types.map(({ type, publicConfigSchema }) => {
+							const value = types.sort((a, b) => a.type.localeCompare(b.type, 'en')).map(({ type, publicConfigSchema }) => {
 								const provider = providers.get(type);
 								return {
 									name: type,
@@ -819,27 +857,50 @@ export function createCli(host: CliHost) {
 				async run({ options }, context) {
 					const { catalog, getEntry } = context.getServiceCatalog(options);
 					const items = await collectCatalogItems((cursor) => catalog.listService({ cursor }, { signal: context.signal }));
-					output(
-						items.map((item) => {
-							const entry = getEntry(item.id)!;
-							return {
-								name: entry.name,
-								provider: entry.configuredProvider,
-								...(entry.canonicalProvider && entry.canonicalProvider !== entry.configuredProvider
-									? { type: entry.canonicalProvider }
-									: {}),
-								status: entry.status,
-								capabilities: entry.capabilities,
-								disabled: !entry.enabled,
-								readOnly: entry.readOnly,
-								default: entry.isDefault,
-								ambiguous: entry.ambiguous,
-								title: item.title,
-							};
-						}),
-						options,
-						context,
-					);
+					const rows = items.map((item) => {
+						const entry = getEntry(item.id)!;
+						return {
+							name: entry.name,
+							provider: entry.configuredProvider,
+							...(entry.canonicalProvider && entry.canonicalProvider !== entry.configuredProvider
+								? { type: entry.canonicalProvider }
+								: {}),
+							status: entry.status,
+							capabilities: entry.capabilities,
+							disabled: !entry.enabled,
+							readOnly: entry.readOnly,
+							default: entry.isDefault,
+							ambiguous: entry.ambiguous,
+							title: item.title,
+						};
+					});
+					const { format, fields } = resolveCliOutputSelection(options);
+					if ((format === 'table' || format === 'wide') && !fields) {
+						const showTitle = rows.some((row) => row.title?.trim());
+						const presentation: CliTable = {
+							headers: ['NAME', 'PROVIDER', 'CAPABILITIES', 'FLAGS', ...(showTitle ? ['TITLE'] : [])],
+							rows: rows.map((row) => [
+								row.name,
+								row.type ? `${row.provider} → ${row.type}` : row.provider,
+								row.capabilities.join(', ') || '-',
+								[
+									row.disabled ? 'disabled' : undefined,
+									row.status === 'unknown' ? 'unknown provider' : undefined,
+									row.readOnly ? 'read-only' : 'writable',
+									row.default ? 'default' : undefined,
+									row.ambiguous ? 'ambiguous' : undefined,
+								]
+									.filter(Boolean)
+									.join(', '),
+								...(showTitle ? [row.title?.trim().replace(/\s+/gu, ' ')] : []),
+							]),
+							countLabel: rows.length === 1 ? 'service' : 'services',
+						};
+						output(rows, options, context, presentation);
+					} else {
+						// Exports and explicit field selection keep the original data and keys.
+						output(rows, options, context);
+					}
 				},
 			},
 			{
@@ -865,19 +926,19 @@ export function createCli(host: CliHost) {
 					change(context, options, (config) => {
 						const type = text(options, 'type');
 						if (!type) throw new CliUsageError('--type is required');
-						const provider = providers.get(type);
+						providers.get(type); // Reject unknown types even if they have no options schema.
 						const selected = resolveCliContext(config, text(options, 'context'));
 						if (Object.hasOwn(selected.configuredServices ?? selected.services, args[0]))
 							throw new CliUsageError('Service already exists');
 						const baseUrl = text(options, 'base-url');
 						if (type === 'http' && !baseUrl) throw new CliUsageError('HTTP service requires --base-url');
-						const serviceOptions = parseKeyValueOptions(
+						const serviceOptions = normalizeLegacyServiceEnvOptions(providers.get(type).name, parseKeyValueOptions(
 							optionStrings(options, 'option'),
 							'option',
 							true,
 							true,
-						) as NonNullable<CliServiceConfig['options']>;
-						const optionResult = provider.optionsSchema?.safeParse(serviceOptions);
+						) as NonNullable<CliServiceConfig['options']>) ?? {};
+						const optionResult = providers.getOptionsSchema(type)?.safeParse(serviceOptions);
 						if (optionResult && !optionResult.success)
 							throw new CliUsageError(`Invalid options for service type: ${type}`);
 						setConfigEntry(config.contexts[selected.name].services, args[0], {
@@ -935,6 +996,7 @@ export function createCli(host: CliHost) {
 					ServiceCliRedactOption,
 					{ name: 'input', aliases: ['i'], description: 'JSON, @file, or - to read stdin; defaults to {}' },
 					{ name: 'yes', type: 'boolean', description: 'Confirm a write operation' },
+					ServiceCliHighRiskOption,
 					{ name: 'dry-run', type: 'boolean', description: 'Require preview mode; input must contain dryRun: true' },
 					{ name: 'as', description: 'Select the execution identity when the service declares identities' },
 				],
@@ -951,25 +1013,37 @@ export function createCli(host: CliHost) {
 					};
 					const inlineInput: unknown = deferred ? undefined : await parse();
 					await context.withServices(options, async (runtime, selected) => {
-						const provider = resolveServiceProvider(selected.services[args[0]]?.provider ?? '');
+						const serviceConfig = selected.services[args[0]];
+						const provider = resolveServiceProvider(serviceConfig?.provider ?? '');
 						const declaration = provider === undefined ? undefined : identityDeclarations.get(provider);
 						const identity = parseServiceCliIdentity(declaration, options, 'as');
+						const operation = serviceConfig && getServiceOperation(serviceConfig.provider, args[1]);
+						const localRisk = serviceConfig && configuredServiceWriteRisk(operation, serviceConfig);
+						const label = `${provider ?? 'Service'} ${args[1]}`;
+						if (localRisk && operation?.tool.annotations?.supportsDryRun !== true)
+							serviceCliConfirmWrite(localRisk, options, serviceConfig.readOnly !== false, label);
 						const schema = await runtime.getSchema({ params: { service: args[0] } }, { signal: context.signal });
 						if (identity !== undefined) assertServiceIdentity(schema, identity);
 						const tool = Object.hasOwn(schema.tools, args[1]) ? schema.tools[args[1]] : undefined;
 						if (!tool) throw new CliUsageError('Unknown service operation');
+						const supportsDryRun = tool.annotations?.supportsDryRun === true &&
+							(!operation || operation.tool.annotations?.supportsDryRun === true);
 						const previewRequested = options['dry-run'] === true;
-						if (previewRequested && tool.annotations?.supportsDryRun !== true)
+						if (previewRequested && !supportsDryRun)
 							throw new CliUsageError('Selected service operation does not support --dry-run');
 						// Deferred input is read before a write only when the caller explicitly selected preview mode.
 						const readForDryRun = deferred && previewRequested;
 						const input = readForDryRun ? await parse() : inlineInput;
-						const preview = isDryRunBypass(tool.annotations?.supportsDryRun, input);
+						const preview = isDryRunBypass(supportsDryRun, input);
 						if (previewRequested && !preview) throw new CliUsageError('--dry-run requires input with dryRun: true');
-						if (tool.annotations?.readOnlyHint !== true && !preview) {
-							if (selected.services[args[0]]?.readOnly !== false)
-								throw new CliUsageError('Selected service is read-only');
-							if (options.yes !== true) throw new CliUsageError('Service write operations require --yes');
+						if (!preview && (localRisk || tool.annotations?.writeRisk || tool.annotations?.readOnlyHint !== true)) {
+							const risk = localRisk === 'high-risk-write' || tool.annotations?.writeRisk === 'high-risk-write'
+								? 'high-risk-write' : localRisk ?? tool.annotations?.writeRisk;
+							if (risk) serviceCliConfirmWrite(risk, options, serviceConfig?.readOnly !== false, label);
+							else {
+								if (serviceConfig?.readOnly !== false) throw new CliUsageError('Selected service is read-only');
+								if (options.yes !== true) throw new CliUsageError('Service write operations require --yes');
+							}
 						}
 						const callInput = deferred && !readForDryRun ? await parse() : input;
 						// The provider's own pure check runs after the input is read and before any runtime receives it.
@@ -1051,15 +1125,7 @@ export function createCli(host: CliHost) {
 		const parsed = cli.parse(argv);
 		const staticCatalog = parsed.path[0] === 'catalog';
 		const offline = isOfflinePath(parsed.path);
-		const explicitLogLevel = text(parsed.options, 'log-level');
-		const configuredLogLevel = parseLogLevel(
-			explicitLogLevel ??
-				(parsed.options.verbose === true
-					? 'verbose'
-					: staticCatalog
-						? undefined
-						: (host.env?.[ENV.logLevel] ?? host.env?.[LEGACY_ENV.logLevel])),
-		);
+		const log = createCliLogger(parsed.options, staticCatalog ? undefined : host.env, stderr);
 		const argumentContext = text(parsed.options, 'context');
 		const targetContext =
 			parsed.path[0] === 'context' && ['show', 'use', 'remove'].includes(parsed.path[1]) ? parsed.args[0] : undefined;
@@ -1095,7 +1161,6 @@ export function createCli(host: CliHost) {
 			}),
 		);
 		const hostCapabilities = new Set(host.capabilities ?? []);
-		if (host.mcp) hostCapabilities.add('mcp');
 		const capabilities = new Set(
 			Object.values(resolved?.services ?? {}).flatMap((service) => getServiceCapabilities(service.provider)),
 		);
@@ -1107,7 +1172,9 @@ export function createCli(host: CliHost) {
 		const missingProvider = requestedProvider && !available.has(requestedProvider) ? requestedProvider : undefined;
 		const requestedAdHoc = requested?.adHocOptions?.some((name) => parsed.options[name] !== undefined);
 		const tree = new Cli<CliExecution>(APP_NAME, {
-			options: globalOptions.map((option) => (option.name === 'context' ? { ...option, default: selected } : option)),
+			options: GlobalCliOptions.map((option) =>
+				option.name === 'context' ? { ...option, default: selected } : option,
+			),
 		});
 		for (const { method, command } of registrations) {
 			const explicit = command === requested;
@@ -1128,9 +1195,6 @@ export function createCli(host: CliHost) {
 		}
 		tree.seal();
 		const selectedContext = resolved?.name ?? '<unavailable>';
-		const log = (level: LogLevel, message: string) => {
-			if (stderr && shouldLog(configuredLogLevel, level)) stderr(`[${level}] ${sanitizeLogMessage(message)}`);
-		};
 		log('debug', `context=${selectedContext} services=${Object.keys(resolved?.configuredServices ?? {}).length}`);
 		function getConfigContext(options: CliOptions = {}): ResolvedCliContext {
 			signal?.throwIfAborted();
@@ -1143,8 +1207,8 @@ export function createCli(host: CliHost) {
 		}
 		let userConfigContext: ResolvedCliContext | undefined;
 		function getUserConfigContext(options?: CliOptions): ResolvedCliContext {
-			const context = getConfigContext(options);
-			return (userConfigContext ??= (config && host.config.resolveUserContext?.(config)) ?? context);
+			const resolved = getConfigContext(options);
+			return (userConfigContext ??= (config && host.config.resolveUserContext?.(config)) ?? resolved);
 		}
 		let discovery: ConfiguredServiceCatalog | undefined;
 		function getServiceCatalog(options?: CliOptions, adHoc?: CliAdHocService): ConfiguredServiceCatalog {
@@ -1186,8 +1250,7 @@ export function createCli(host: CliHost) {
 			getUserConfigContext,
 			getServiceCatalog,
 			getServiceOptionsSchema(name: string) {
-				const provider = providers.get(resolveServiceProvider(name) ?? name);
-				return getServiceOptionsJsonSchema(provider.optionsSchema);
+				return getServiceOptionsJsonSchema(providers.getOptionsSchema(name));
 			},
 			host: { ...host, config: snapshotStore },
 		};
@@ -1204,21 +1267,21 @@ export function createCli(host: CliHost) {
 		async execute(argv: readonly string[], io: CliContext) {
 			const snapshot = await prepare({ argv }, io.signal, io.stderr);
 			const recoveryHelp = snapshot.error && (snapshot.parsed.options.help || !snapshot.parsed.path.length);
-			if (
-				snapshot.error &&
-				!recoveryHelp &&
-				!['info', 'version', 'render', 'markdown'].includes(snapshot.parsed.path[0])
-			)
+			if (snapshot.error && !recoveryHelp && !['info', 'version'].includes(snapshot.parsed.path[0]))
 				throw snapshot.error;
 			if (recoveryHelp) {
 				const diagnostic = 'Configuration unavailable; showing core commands only. Check the selected configuration.';
 				(io.stderr ?? io.stdout)(diagnostic);
 			}
+			const env = io.env ?? snapshot.host.env;
+			const term = io.term ?? snapshot.host.term;
+			const agentInfo = detectAgent(env, { stdoutIsTTY: term?.stdoutIsTTY });
 			const context: CliExecution = {
 				...io,
-				term: io.term ?? snapshot.host.term,
-				env: io.env ?? snapshot.host.env,
-				outputDefaults: io.outputDefaults ?? host.outputDefaults,
+				term,
+				env,
+				agentInfo,
+				outputDefaults: io.outputDefaults ?? host.outputDefaults ?? (agentInfo ? { format: 'json', compact: true } : undefined),
 				host: snapshot.host,
 				selectedContext: snapshot.selectedContext,
 				configRevision: snapshot.configRevision,
@@ -1228,8 +1291,9 @@ export function createCli(host: CliHost) {
 				getUserConfigContext: snapshot.getUserConfigContext,
 				getServiceCatalog: snapshot.getServiceCatalog,
 				getServiceOptionsSchema: snapshot.getServiceOptionsSchema,
-				resolveServiceProvider,
-				getServiceCapabilities,
+				...serviceSelectors,
+				getServiceSelectionKey: (type) => providers.selectionKey(type),
+				getServiceOperation,
 				async withServices(options, run, adHoc) {
 					io.signal.throwIfAborted();
 					const original = snapshot.getConfigContext(options);
@@ -1249,7 +1313,11 @@ export function createCli(host: CliHost) {
 								createLocalFileSystem: host.createLocalFileSystem,
 								providerPorts: adHoc
 									? undefined
-									: hostProviderPorts(hostExtensions, { context: resolved.name, revision: snapshot.configRevision, config: snapshot.config }),
+									: hostProviderPorts(hostExtensions, {
+											context: resolved.name,
+											revision: snapshot.configRevision,
+											config: snapshot.config,
+											}),
 								getEnv: adHoc?.getEnv ? (name) => adHoc.getEnv!(name) ?? getEnv(name) : getEnv,
 							});
 					const runtime = remote ?? local;
@@ -1262,10 +1330,10 @@ export function createCli(host: CliHost) {
 							throw new CliUsageError('Unknown service');
 						}
 						const service = resolved.services[name];
-						const effective = registeredProvider(service.provider);
+						const effective = providers.find(service.provider);
 						const userServices = userContext.configuredServices ?? userContext.services;
 						const userService = Object.hasOwn(userServices, name) ? userServices[name] : undefined;
-						const userProvider = userService && registeredProvider(userService.provider);
+						const userProvider = userService && providers.find(userService.provider);
 						const localSecret = hasServiceSecretReference(service);
 						const originalSecret = userService && userService !== service && hasServiceSecretReference(userService);
 						if (remote && (effective?.localRuntimeOnly || userProvider?.localRuntimeOnly || localSecret || originalSecret))
@@ -1288,16 +1356,23 @@ export function createCli(host: CliHost) {
 							if (!Object.hasOwn(schema.tools, input.body.toolName))
 								throw new CliUsageError('Unknown service operation');
 							const annotations = schema.tools[input.body.toolName].annotations;
+							const operation = getServiceOperation(config.provider, input.body.toolName);
+							const localRisk = configuredServiceWriteRisk(operation, config);
+							const supportsDryRun = annotations?.supportsDryRun === true &&
+								(!operation || operation.tool.annotations?.supportsDryRun === true);
 							// A preview is checked against the declaration read for this very dispatch, on writable
 							// services too: an earlier check does not survive a downgraded runtime.
-							if (hasDryRunFlag(input.body.input) && annotations?.supportsDryRun !== true)
+							if (hasDryRunFlag(input.body.input) && !supportsDryRun)
 								throw new CliUsageError(SERVICE_DRY_RUN_UNSUPPORTED);
-							if (
-								config.readOnly !== false &&
-								annotations?.readOnlyHint !== true &&
-								!isDryRunBypass(annotations?.supportsDryRun, input.body.input)
-							)
-								throw new CliUsageError('Selected service is read-only');
+							if (!isDryRunBypass(supportsDryRun, input.body.input)) {
+								const risk = localRisk === 'high-risk-write' || annotations?.writeRisk === 'high-risk-write'
+									? 'high-risk-write' : localRisk ?? annotations?.writeRisk;
+								if (risk) serviceCliConfirmWrite(risk, options, config.readOnly !== false,
+									`${resolveServiceProvider(config.provider) ?? 'Service'} ${input.body.toolName}`);
+								else if (config.readOnly !== false && annotations?.readOnlyHint !== true)
+									throw new CliUsageError('Selected service is read-only');
+							}
+							preflightConfiguredServiceOperation(operation, input.body.input);
 							io.signal.throwIfAborted();
 							return runtime.call(input, callOptions);
 						},
@@ -1325,10 +1400,6 @@ function withAdHocService(context: ResolvedCliContext, adHoc: CliAdHocService): 
 		services: { ...context.services, [adHoc.name]: adHoc.config },
 		configuredServices: { ...(context.configuredServices ?? context.services), [adHoc.name]: adHoc.config },
 	};
-}
-
-function sanitizeLogMessage(message: string): string {
-	return message.replace(/[\u0000-\u001f\u007f]/gu, ' ').slice(0, 240);
 }
 
 /** The selected runtime must declare the requested identity; an older runtime fails closed. */

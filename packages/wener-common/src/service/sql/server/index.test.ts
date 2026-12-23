@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
+import { ClickHouseServiceOptionsSchema, SqlServiceOptionsSchema } from '../config';
 import { SqlServiceProvider } from '../SqlServiceProvider';
 import { createSqlService } from './index';
 import { isReadOnlySQL } from '../readonly';
@@ -35,6 +37,7 @@ describe('SQL lexical read-only boundary', () => {
 		'SELECT CAST(1 AS numeric(10,2))',
 		'SELECT CAST(1 AS varchar(10))',
 		'WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM n WHERE x < 3) SELECT sum(x) FROM n',
+		'WITH t(a, b) AS (SELECT 1, 2) SELECT a FROM t',
 	])('allows %s', (sql) => expect(isReadOnlySQL(sql, 'postgresql')).toBe(true));
 	it.each([
 		'DELETE FROM t',
@@ -52,6 +55,8 @@ describe('SQL lexical read-only boundary', () => {
 		'EXPLAIN ANALYZE SELECT 1',
 		'SELECT * FROM t FOR UPDATE',
 		'SELECT 1 /*! UNION SELECT secret */',
+		'SELECT /*+ MAX_EXECUTION_TIME(1) */ 1',
+		'SELECT /*+ BKA(t) */ 1',
 		"SELECT 'unterminated",
 		'SELECT 1 /* unterminated',
 		'SELECT $tag$unterminated',
@@ -59,13 +64,37 @@ describe('SQL lexical read-only boundary', () => {
 		'SELECT 1)',
 		'SELECT user_function()',
 		'WITH x AS (SELECT 1) SELECT 1, user_function()',
+		"WITH file(p) AS data SELECT data FROM (SELECT 'secret.txt' AS p)",
+		'WITH sleepEachRow(x) AS s SELECT s FROM (SELECT 1 AS x)',
+		"WITH getSetting(k) AS v SELECT v FROM (SELECT 'password' AS k)",
+		'WITH arbitrary_func() AS x SELECT x',
+		'WITH a AS (SELECT 1), file(p) AS b SELECT b',
 	])('rejects %s', (sql) => expect(isReadOnlySQL(sql, 'postgresql')).toBe(false));
-	it('conservatively handles dialect-specific quoting and comments', () => {
+	it('conservatively handles dialect-specific quoting, comments, whitespace and variables', () => {
 		expect(isReadOnlySQL('SELECT `x`; # comment\n', 'mysql')).toBe(true);
 		expect(isReadOnlySQL('SELECT [x]', 'sqlite')).toBe(true);
 		expect(isReadOnlySQL("SELECT 'a\\\'; DELETE FROM t", 'mysql')).toBe(false);
 		expect(isReadOnlySQL('SELECT $$x$$', 'sqlite')).toBe(false);
 		expect(isReadOnlySQL('SELECT 1--x\n; DELETE FROM t', 'mysql')).toBe(false);
+		expect(isReadOnlySQL('SELECT\u00A01', 'mysql')).toBe(false);
+		expect(isReadOnlySQL('SELECT\u20281', 'mysql')).toBe(false);
+		expect(isReadOnlySQL('SELECT\u20291', 'mysql')).toBe(false);
+		expect(isReadOnlySQL('SELECT 1--\u00A0comment\n', 'mysql')).toBe(false);
+		expect(isReadOnlySQL('SELECT /*+ MAX_EXECUTION_TIME(1) */ 1', 'mysql')).toBe(false);
+		expect(isReadOnlySQL('SELECT @x', 'mysql')).toBe(false);
+		expect(isReadOnlySQL('SELECT @@version', 'mysql')).toBe(false);
+		expect(isReadOnlySQL('SELECT @x', 'mariadb')).toBe(false);
+		expect(isReadOnlySQL('SELECT @@version', 'mariadb')).toBe(false);
+		expect(isReadOnlySQL('WITH t(a, b) AS (SELECT 1, 2) SELECT a FROM t', 'clickhouse')).toBe(true);
+		for (const sql of [
+			"WITH file(p) AS data SELECT data FROM (SELECT 'secret.txt' AS p)",
+			'WITH sleepEachRow(x) AS s SELECT s FROM (SELECT 1 AS x)',
+			"WITH getSetting(k) AS v SELECT v FROM (SELECT 'password' AS k)",
+			'WITH arbitrary_func() AS x SELECT x',
+			'WITH a AS (SELECT 1), file(p) AS b SELECT b',
+		]) {
+			expect(isReadOnlySQL(sql, 'clickhouse')).toBe(false);
+		}
 	});
 });
 
@@ -79,11 +108,15 @@ describe('SQL core', () => {
 		expect(adapter.query).toHaveBeenCalledWith(input, undefined);
 		expect(input.statement).toBe('SELECT $1, $2');
 	});
-	it('defaults to read-only, query stays read-only on writable services', async () => {
+	it('defaults to read-only across all dialects, query stays read-only on writable services', async () => {
+		for (const dialect of ['postgresql', 'sqlite', 'mysql', 'clickhouse']) {
+			const adapter = { ...mockAdapter(), dialect };
+			const readOnlyService = createSqlService({ adapter });
+			await expect(readOnlyService.exec({ statement: 'DELETE FROM t' })).rejects.toThrow('SQL service is read-only');
+			await expect(readOnlyService.exec({ statement: 'SELECT 1' })).rejects.toThrow('SQL service is read-only');
+			expect(adapter.exec).not.toHaveBeenCalled();
+		}
 		const adapter = mockAdapter();
-		await expect(createSqlService({ adapter }).exec({ statement: 'DELETE FROM t' })).rejects.toThrow(
-			'SQL service is read-only',
-		);
 		const writable = createSqlService({ adapter, readOnly: false });
 		await writable.exec({ statement: 'DELETE FROM t', params: [1] });
 		await expect(writable.query({ statement: 'DELETE FROM t' })).rejects.toThrow('read-only');
@@ -189,7 +222,7 @@ describe('SQL core', () => {
 		for (const fn of [adapter.query, adapter.exec, adapter.ping, adapter.listObject, adapter.describeObject])
 			vi.mocked(fn).mockRejectedValue(secret);
 		vi.mocked(adapter.close).mockRejectedValue(secret);
-		const service = createSqlService({ adapter });
+		const service = createSqlService({ adapter, readOnly: false });
 		for (const call of [
 			() => service.query({ statement: 'SELECT 1' }),
 			() => service.exec({ statement: 'SELECT 1' }),
@@ -235,7 +268,7 @@ describe('SQL core', () => {
 		const services = await SqlServiceProvider.create({ ...context, sqlDriver });
 		expect(sqlDriver).toHaveBeenCalledWith({ ...context, sqlDriver });
 		expect(services.sql.readOnly).toBe(false);
-		expect(SqlServiceProvider.aliases).toEqual(['sqlite', 'postgres', 'postgresql', 'pg']);
+		expect(SqlServiceProvider.aliases).toEqual(['sqlite', 'postgres', 'postgresql', 'pg', 'mysql']);
 		await expect(
 			SqlServiceProvider.create({
 				...context,
@@ -244,6 +277,25 @@ describe('SQL core', () => {
 				},
 			}),
 		).rejects.toThrow('SQL driver creation failed');
+	});
+
+	it('refuses inconsistent backend configuration or driver before returning an SQL service', async () => {
+		const adapter = { ...mockAdapter(), dialect: 'sqlite' };
+		const sqlDriver = vi.fn(async () => adapter);
+		const context = { name: 'db', context: { services: {} }, fetch: globalThis.fetch, sqlDriver };
+		await expect(SqlServiceProvider.create({ ...context, config: { provider: 'pg', readOnly: true, options: { dialect: 'sqlite' } } }))
+			.rejects.toThrow('Invalid SQL service configuration');
+		await expect(SqlServiceProvider.create({ ...context, config: { provider: 'pg', readOnly: true, options: { username: 'unsupported' } } }))
+			.rejects.toThrow('Invalid SQL service configuration');
+		expect(sqlDriver).not.toHaveBeenCalled();
+		await expect(SqlServiceProvider.create({ ...context, config: { provider: 'pg', readOnly: true } }))
+			.rejects.toThrow('SQL driver creation failed');
+		expect(adapter.close).toHaveBeenCalledOnce();
+		const wrong = mockAdapter(); // PostgreSQL adapter, but this configured target is SQLite.
+		await expect(SqlServiceProvider.create({ ...context, sqlDriver: async () => wrong,
+			config: { provider: 'sql', readOnly: true, options: { filename: ':memory:' } } }))
+			.rejects.toThrow('SQL driver creation failed');
+		expect(wrong.close).toHaveBeenCalledOnce();
 	});
 	it('rejects malformed DTOs without forwarding unknown fields', async () => {
 		const service = createSqlService({ adapter: mockAdapter() });
@@ -255,5 +307,12 @@ describe('SQL core', () => {
 		])
 			await expect(service.query(input as never)).rejects.toThrow('Invalid SQL service input');
 		await expect(service.listObject({ unknown: 'secret' } as never)).rejects.toThrow('Invalid SQL service input');
+		expect(z.toJSONSchema(ClickHouseServiceOptionsSchema, { io: 'input' }).properties?.password).toMatchObject({
+			'x-sensitive': true,
+		});
+		const sqlSchemas = z.toJSONSchema(SqlServiceOptionsSchema, { io: 'input' }).anyOf as Array<{
+			properties?: Record<string, Record<string, unknown>>;
+		}>;
+		expect(sqlSchemas.some((schema) => schema.properties?.password?.['x-sensitive'] === true)).toBe(true);
 	});
 });

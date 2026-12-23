@@ -81,7 +81,7 @@ it('discovers TTS and its built-in default without network, input, credentials o
 
 it('synthesizes through the complete built-in Edge service and writes binary MP3', async () => {
 	const f = fixture();
-	await f.cli.executeLine('tts "Hello & goodbye" --output-file hello.mp3 --json', f.io);
+	await f.cli.executeLine('tts "Hello & goodbye" --provider edge-tts --output-file hello.mp3 --json', f.io);
 	expect(f.writeBytes).toHaveBeenCalledWith('hello.mp3', audio, { signal: f.controller.signal });
 	expect(JSON.parse(f.lines.join(''))).toMatchObject({ file: 'hello.mp3', provider: 'edge-tts', format: 'mp3', byteLength: audio.length });
 	expect(f.sockets.frames.join('\n')).toContain('zh-CN-XiaoxiaoNeural');
@@ -111,6 +111,7 @@ it('lists and filters Edge voices without opening a WebSocket', async () => {
 
 it.each([
 	'tts "Hello"',
+	'tts --input @speech.txt --provider edge --output-file speech.mp3',
 	'tts --input @speech.txt --text hello --output-file speech.mp3',
 	'tts --input speech.txt --output-file speech.mp3',
 	'tts --input @speech.txt --speed 9 --output-file speech.mp3',
@@ -150,7 +151,7 @@ it('uses a configured model provider, custom model and voice with lazy authentic
 	const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(audio, { headers: { 'content-type': 'audio/wav' } }));
 	const getEnv = vi.fn(() => 'example-key');
 	const f = fixture([{ name: 'models', type: 'openai-tts', baseUrl: 'https://speech.example.test/v1',
-		options: { apiKeyEnv: 'EXAMPLE_TTS_KEY', model: 'default-model', voice: 'default-voice' } }], { fetch, getEnv });
+		options: { apiKey: '${env.EXAMPLE_TTS_KEY}', model: 'default-model', voice: 'default-voice' } }], { fetch, getEnv });
 	await f.cli.executeLine('tts hello --model custom-model --voice custom-voice --audio-format wav --speed 1.2 --output-file speech.wav --json', f.io);
 	expect(f.sockets.factory).not.toHaveBeenCalled();
 	expect(fetch).toHaveBeenCalledTimes(1);
@@ -170,7 +171,7 @@ it('rejects ambiguous configured TTS services rather than silently using Edge', 
 it.each([
 	'--rate +1%', '--pitch +5Hz', '--volume=-10%',
 ])('validates model-provider options before file, credentials or network: %s', async (flags) => {
-	const f = fixture([{ name: 'models', type: 'openai-tts', options: { model: 'example-model', apiKeyEnv: 'EXAMPLE_TTS_KEY' } }]);
+	const f = fixture([{ name: 'models', type: 'openai-tts', options: { model: 'example-model', apiKey: '${env.EXAMPLE_TTS_KEY}' } }]);
 	await expect(f.cli.executeLine(`tts --input @speech.txt ${flags} --output-file speech.mp3`, f.io)).rejects.toThrow();
 	expect(f.readText).not.toHaveBeenCalled();
 	expect(f.getEnv).not.toHaveBeenCalled();

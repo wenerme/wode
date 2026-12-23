@@ -52,7 +52,7 @@ woctl --config ./woctl.yaml search 'TypeScript documentation' --limit 5 --json
 | [覆盖与证据](coverage.md) | 实现、离线测试源码、实际服务验证及未覆盖项 |
 | [完整命令参考](reference.md) | 从注册描述生成的全部命令、选项、别名、示例和服务合同 |
 | [注册与文档维护](development.md) | typed operations、CLI binding、静态 catalog 与生成检查 |
-| [SQL](service/sql.md) | SQLite/PostgreSQL、绑定参数、SQL 文件、查询和确认写入 |
+| [SQL](service/sql.md) | SQLite、PostgreSQL、MySQL、ClickHouse，支持绑定参数、SQL 文件、查询和确认写入 |
 | [Redis / Valkey](service/redis.md) | 只读 key/hash/stream/scan、前缀隔离、TLS 和 native driver |
 | [Linear](service/linear.md) | 团队、状态、用户、项目、issue、评论，分页筛选与确认写入 |
 | [TTS](service/tts.md) | 默认 Edge 语音、音色查询、二进制输出及模型服务 |
@@ -66,7 +66,8 @@ woctl --config ./woctl.yaml search 'TypeScript documentation' --limit 5 --json
 | [Apollo](service/apollo.md) | ConfigService、Portal、Admin、release diff/publish 和 namespace 文档 patch |
 | [Prometheus](service/prometheus.md) | Prometheus/VictoriaMetrics 兼容的 PromQL、range、series、labels 和 metadata 查询 |
 | [MCP](service/mcp.md) | stdio/HTTP 服务器、tools、resources、调用 |
-| [Vault / OpenBao](service/vault.md) | 可信 namespace、KV v1/v2、数据库凭据与单租约撤销 |
+| [Vault / OpenBao](service/vault.md) | 健康、身份和 KV v1/v2；密钥使用独立保密输出端口 |
+| [文件和 WebDAV](service/fs.md) | `type: fs` 按 URL 选择本地、S3 或 WebDAV 文件系统 |
 | [AI](service/ai.md) | provider、model、prompt、模板、结构化和流式输出 |
 | [system](service/system.md) | 离线服务调用链验证 |
 
@@ -75,12 +76,16 @@ woctl --config ./woctl.yaml search 'TypeScript documentation' --limit 5 --json
 ```sh
 woctl service providers
 woctl service list --json
+woctl service get search --json
+woctl service type list
 woctl context show --json
 woctl service inspect search --json
 woctl service schema search --json
 woctl context check --json
 woctl service verify --strict --json
 ```
+
+`svc` 是 `service` 的别名。`svc list` 和 `svc get` 读取当前 context 的服务目录，不查询端点或凭据；`svc type list` 列出已注册类型，不要求已配置实例。`svc inspect` 和 `svc schema` 查询实例的操作定义，可能访问该实例的 runtime。
 
 `context check` 与 `service verify` 做配置诊断，不验证远端连通性、凭据或 SQL 数据库权限。`service verify` 的别名为 `check`。诊断日志通过 `--verbose` 或 `--log-level debug` 启用并写到 stderr；结构化结果写到 stdout。
 

@@ -59,6 +59,7 @@ describe('memory service catalog', () => {
 		await expect(catalog.listServiceSchema(next)).rejects.toThrow('cursor');
 		await expect(createMemoryServiceCatalog(seed).catalog.listService(next)).rejects.toThrow('cursor');
 		await expect(catalog.listService({ limit: 0 })).rejects.toThrow('page size');
+		await expect(catalog.listService({ limit: 501 })).rejects.toThrow('page size');
 		registerService(entry('p-4'));
 		await expect(catalog.listService(next)).rejects.toThrow('stale');
 	});

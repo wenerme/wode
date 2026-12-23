@@ -119,11 +119,44 @@ describe('service discovery and defaults', () => {
 		expect(lines.join('')).toContain('export interface ApolloService');
 		expect(lines.join('')).toContain('readConfig(input:');
 	});
-	it('supports svc as the service command alias', async () => {
+	it('lists canonical types in name order through svc in both JSON and table output', async () => {
 		const cli = createWebCli({ config: createMemoryCliConfigStore(parseCliConfig({})) });
 		const { io, lines } = output();
 		await cli.executeLine('svc type list --json', io);
-		expect(JSON.parse(lines.pop() ?? '')).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'apollo' })]));
+		const rows = JSON.parse(lines.pop() ?? '') as Array<{ name: string; aliases: string[] }>;
+		const names = rows.map((row) => row.name);
+		expect(names).toContain('apollo');
+		expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, 'en')));
+		expect(rows).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ name: 'edge-tts', aliases: [] }),
+				expect.objectContaining({ name: 's3', aliases: [] }),
+			]),
+		);
+		await cli.executeLine('svc type list --output table', io);
+		const table = (lines.pop() ?? '').trimEnd().split('\n');
+		expect(table[0]).toMatch(/^TYPE\s+ALIASES\s+CAPABILITIES/u);
+		expect(table.slice(1, -1).map((line) => line.split(/\s+/u)[0])).toEqual(names);
+	});
+	it('does not resolve the removed provider and S3 command aliases', async () => {
+		const create = vi.fn(() => {
+			throw new Error('Provider must not be opened');
+		});
+		const cli = createWebCli({ config: createMemoryCliConfigStore(parseCliConfig({})) });
+		const { io } = output();
+		for (const name of ['edge', 's3mini'])
+			await expect(cli.execute(['svc', 'type', name, '--json'], io)).rejects.toThrow('Unknown service provider');
+		await expect(cli.executeLine('s3mini --help', io)).rejects.toThrow('Unknown command');
+		await cli.executeLine('s3 --help', io);
+
+		// The removed names no longer reserve slots in the registry for custom providers.
+		const custom = createWebCli({ providers: ['edge', 's3mini'].map((name) => ({ name, create })) });
+		const result = output();
+		for (const name of ['edge', 's3mini']) {
+			await custom.execute(['svc', 'type', name, '--json'], result.io);
+			expect(JSON.parse(result.lines.pop() ?? '')).toMatchObject({ name });
+		}
+		expect(create).not.toHaveBeenCalled();
 	});
 	it('builds nested provider options from dotted keys', async () => {
 		const custom: ServiceProvider = {

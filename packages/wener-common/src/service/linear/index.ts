@@ -12,5 +12,5 @@ export * from './ILinearService';
 export * from './LinearServiceContract';
 export { LinearServiceProvider } from './LinearServiceProvider';
 export * from './operations';
-export * from './schema';
+export * from './schema.js';
 export * from './server';

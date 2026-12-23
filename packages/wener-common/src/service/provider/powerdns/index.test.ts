@@ -21,7 +21,7 @@ const zoneFixture = {
 function setup(readOnly = true, response: () => Response = () => Response.json(zoneFixture)) {
 	const getEnv = vi.fn((name: string) => (name === 'PDNS_FIXTURE_KEY' ? KEY : undefined));
 	const fetch = vi.fn<FetchLike>(async () => response());
-	const services = normalizeCliServices([{ name: 'dns', type: 'powerdns', readOnly, baseUrl: 'https://dns.example.com', options: { apiKeyEnv: 'PDNS_FIXTURE_KEY' } }]);
+	const services = normalizeCliServices([{ name: 'dns', type: 'powerdns', readOnly, baseUrl: 'https://dns.example.com', options: { apiKey: '${env.PDNS_FIXTURE_KEY}' } }]);
 	const rt = createServiceRuntime({
 		context: { services },
 		providers: new ServiceProviderRegistry([createServiceProviderAdapter(PowerDnsServiceProvider)]),

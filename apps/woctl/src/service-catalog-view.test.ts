@@ -115,6 +115,79 @@ describe('service list effective catalog view (WOC-009)', () => {
 		await expect(other.listService({ limit: 1, cursor: services.nextCursor })).rejects.toThrow('catalog cursor');
 	});
 
+	it('renders the common single-service case on one row without empty columns', async () => {
+		const cli = createWebCli({
+			config: createMemoryCliConfigStore({
+				services: [{ name: 'observe', type: 'openobserve', readOnly: true }],
+				defaults: { openobserve: 'observe' },
+			}),
+		});
+		const { io, lines } = output();
+		await cli.execute(['svc', 'list'], { ...io, columns: 80 });
+		const table = lines.pop()?.trimEnd().split('\n');
+		expect(table).toHaveLength(3);
+		expect(table?.[0]).toMatch(/^NAME\s+PROVIDER\s+CAPABILITIES\s+FLAGS$/u);
+		expect(table?.[1]).toMatch(/^observe\s+openobserve\s+openobserve\s+read-only, default$/u);
+		expect(table?.[2]).toBe('1 service');
+	});
+
+	it('joins several capabilities and keeps exceptional states, titles and type aliases visible', async () => {
+		const cli = createWebCli({
+			config: createMemoryCliConfigStore({
+				services: [
+					{ name: 'search1', type: 'exa', readOnly: false, title: 'Search\nservice' },
+					{ name: 'search2', type: 'exa' },
+					{ name: 'metrics', type: 'prom', disabled: true },
+					{ name: 'missing', type: 'unknown-type' },
+				],
+			}),
+		});
+		const { io, lines } = output();
+		await cli.execute(['svc', 'list', '--output', 'wide'], { ...io, columns: 120 });
+		const table = lines.pop()?.trimEnd().split('\n');
+		expect(table).toHaveLength(6);
+		expect(table?.[0]).toMatch(/FLAGS\s+TITLE$/u);
+		expect(table?.[1]).toMatch(/^search1\s+exa\s+search, fetch\s+writable, ambiguous\s+Search service$/u);
+		expect(table?.[2]).toMatch(/^search2\s+exa\s+search, fetch\s+read-only, ambiguous$/u);
+		expect(table?.[3]).toMatch(/^metrics\s+prom → prometheus\s+prometheus\s+disabled, read-only$/u);
+		expect(table?.[4]).toMatch(/^missing\s+unknown-type\s+-\s+unknown provider, read-only$/u);
+		expect(table?.[5]).toBe('4 services');
+	});
+
+	it('keeps capabilities and flags typed in structured output and explicit field projections', async () => {
+		const cli = createWebCli({
+			config: createMemoryCliConfigStore({
+				services: [{ name: 'observe', type: 'openobserve' }],
+				defaults: { openobserve: 'observe' },
+			}),
+		});
+		const { io, lines } = output();
+		const value = [
+			{
+				name: 'observe',
+				provider: 'openobserve',
+				status: 'known',
+				capabilities: ['openobserve'],
+				disabled: false,
+				readOnly: true,
+				default: true,
+				ambiguous: false,
+			},
+		];
+		await cli.execute(['svc', 'list'], { ...io, outputDefaults: { format: 'json', compact: true } });
+		expect(lines.pop()).toBe(`${JSON.stringify(value)}\n`);
+		await cli.executeLine('svc list --json', io);
+		expect(JSON.parse(lines.pop()!)).toEqual(value);
+		await cli.executeLine('svc list --json --format capabilities,readOnly', io);
+		expect(JSON.parse(lines.pop()!)).toEqual([{ capabilities: ['openobserve'], readOnly: true }]);
+		await cli.executeLine('svc list --format "json(capabilities.0)"', io);
+		expect(JSON.parse(lines.pop()!)).toEqual([{ 'capabilities.0': 'openobserve' }]);
+		await cli.executeLine('svc list --output table --format name,readOnly,default', io);
+		expect(lines.pop()).toMatch(/^name\s+readOnly\s+default\nobserve\s+true\s+true\n/u);
+		await cli.executeLine('svc list --output csv --format name,capabilities', io);
+		expect(lines.pop()).toBe('name,capabilities\nobserve,"[""openobserve""]"\n');
+	});
+
 	it('marks a known provider instance as the default with no ambiguity', async () => {
 		const cli = createWebCli({
 			config: createMemoryCliConfigStore({

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-const envName = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/u);
+const credential = z.string().min(1).optional();
 
 /** The default OAuth callback of `auth login`: `http://127.0.0.1:<port>/callback`. */
 export const FEISHU_LOGIN_PORT = 53682;
@@ -42,10 +42,10 @@ export const FeishuServiceOptionsSchema = Object.assign(
 	z
 		.strictObject({
 			domain: z.enum(['feishu', 'lark']).default('feishu'),
-			appIdEnv: envName.optional(),
-			appSecretEnv: envName.optional(),
-			webhookUrlEnv: envName.optional(),
-			webhookSecretEnv: envName.optional(),
+			appId: credential,
+			appSecret: credential,
+			webhookUrl: credential,
+			webhookSecret: credential,
 			timeoutMs: z.number().int().min(1).max(3_600_000).optional(),
 			/** The OAuth callback `auth login` listens on, as registered for the app (a loopback `http:` URL). */
 			redirectUri: z
@@ -57,11 +57,11 @@ export const FeishuServiceOptionsSchema = Object.assign(
 				.optional(),
 		})
 		.superRefine((value, ctx) => {
-			if ((value.appIdEnv === undefined) !== (value.appSecretEnv === undefined)) {
-				ctx.addIssue({ code: 'custom', message: 'appIdEnv and appSecretEnv must be configured together' });
+			if ((value.appId === undefined) !== (value.appSecret === undefined)) {
+				ctx.addIssue({ code: 'custom', message: 'appId and appSecret must be configured together' });
 			}
-			if (value.appIdEnv === undefined && value.webhookUrlEnv === undefined) {
-				ctx.addIssue({ code: 'custom', message: 'Feishu service requires appIdEnv+appSecretEnv or webhookUrlEnv' });
+			if (value.appId === undefined && value.webhookUrl === undefined) {
+				ctx.addIssue({ code: 'custom', message: 'Feishu service requires appId+appSecret or webhookUrl' });
 			}
 		}),
 	{
@@ -69,10 +69,10 @@ export const FeishuServiceOptionsSchema = Object.assign(
 			type: 'object',
 			properties: {
 				domain: { type: 'string', enum: ['feishu', 'lark'], default: 'feishu' },
-				appIdEnv: { type: 'string' },
-				appSecretEnv: { type: 'string' },
-				webhookUrlEnv: { type: 'string' },
-				webhookSecretEnv: { type: 'string' },
+				appId: { type: 'string' },
+				appSecret: { type: 'string' },
+				webhookUrl: { type: 'string' },
+				webhookSecret: { type: 'string' },
 				timeoutMs: { type: 'integer', minimum: 1 },
 				redirectUri: {
 					type: 'string',

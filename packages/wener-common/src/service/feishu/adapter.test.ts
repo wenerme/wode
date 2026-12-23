@@ -15,7 +15,7 @@ async function fixture(readOnly = false) {
 	const config = {
 		provider: 'feishu',
 		readOnly,
-		options: { appIdEnv: 'APP', appSecretEnv: 'SECRET', webhookUrlEnv: 'URL', webhookSecretEnv: 'HOOK_SECRET' },
+		options: { appId: '${env.APP}', appSecret: '${env.SECRET}', webhookUrl: '${env.URL}', webhookSecret: '${env.HOOK_SECRET}' },
 	};
 	const context: ServiceProviderContext = {
 		name: 'fixture',

@@ -13,7 +13,7 @@ function setup(readOnly = true, runtime?: Parameters<typeof createCli>[0]['runti
 	const cli = createCli({
 		readText,
 		config: createMemoryCliConfigStore({
-			services: [{ name: 'chat', type: 'feishu', readOnly, options: { appIdEnv: 'FEISHU_APP_ID', appSecretEnv: 'FEISHU_APP_SECRET' } }],
+			services: [{ name: 'chat', type: 'feishu', readOnly, options: { appId: '${env.FEISHU_APP_ID}', appSecret: '${env.FEISHU_APP_SECRET}' } }],
 		}),
 		fetch: fetch as unknown as typeof globalThis.fetch,
 		getEnv,

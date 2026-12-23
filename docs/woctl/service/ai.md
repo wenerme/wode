@@ -14,7 +14,7 @@ providers:
   example-ai:
     api: openai
     baseUrl: https://ai.example.test/v1
-    apiKeyEnv: DOCS_AI_KEY
+    apiKey: '${env.DOCS_AI_KEY}'
     models:
       chat:
         name: example-chat-model
@@ -26,7 +26,9 @@ prompts:
     model: example-ai/chat
 ```
 
-端点、模型 ID 和变量引用需替换为自己授权的服务。apiKeyEnv 由 native 宿主 getEnv 读取；普通 headers 不做插值。Web 必须注入凭据/生成端口，不能自动读取进程环境。
+端点、模型 ID 和变量引用需替换为自己授权的服务。provider 与 endpoint 的 `apiKey`、`baseUrl` 和 `headers` 值支持 `${env.NAME}`（整值或带字面 scheme 的 URL 模板，`$${env.NAME}` 转义为字面），header 名不插值。只有真实生成前才展开被选中模型对应的 endpoint/provider，未选端点、prompt 内容和 preset 不求值；引用的变量缺失会报错，不会静默回退。native 宿主经 getEnv 读取，Web 必须注入凭据/生成端口，不能自动读取进程环境。
+
+key 优先级：endpoint `apiKey` → provider `apiKey`（字面值或引用）→ endpoint `apiKeyEnv` → provider `apiKeyEnv`。`apiKeyEnv` 只为兼容旧 YAML 保留，woctl 不会自动改写已有文件，新配置请用 `apiKey: '${env.NAME}'`。CLI 不提供明文 key 参数，凭据写进 YAML 或 `provider add --input` 的 JSON。
 
 ```sh
 woctl --config ./woctl.yaml provider list --json
@@ -34,7 +36,7 @@ woctl --config ./woctl.yaml model show example-ai/chat --json
 woctl --config ./woctl.yaml prompt '说明参数绑定' --model example-ai/chat --dump
 ```
 
-dump 只生成脱敏请求，不调用模型，也不要求实际 key；它不证明上游 URL、模型及凭据可用。`--model` 优先于 preset model，再使用 context defaultModel；`--provider` 可限制 provider，协议可用 `--protocol` 覆盖。短模型名可能歧义，脚本推荐 `provider/model`。没有使用 `--service` 或 `--list-services` 的 AI 选择方式。context 切换和 providers 同名覆盖见 [配置](../configuration.md)。
+dump 只生成脱敏请求，不调用模型，也不读取环境变量：baseUrl 中的引用以固定占位显示（整值引用显示为 `https://env.invalid/`），headers 全部脱敏；它不证明上游 URL、模型及凭据可用。`--model` 优先于 preset model，再使用 context defaultModel；`--provider` 可限制 provider，协议可用 `--protocol` 覆盖。短模型名可能歧义，脚本推荐 `provider/model`。没有使用 `--service` 或 `--list-services` 的 AI 选择方式。context 切换和 providers 同名覆盖见 [配置](../configuration.md)。
 
 ## 实际命令树
 
@@ -42,7 +44,7 @@ dump 只生成脱敏请求，不调用模型，也不要求实际 key；它不�
 provider
   list / ls             --search
   show <name>
-  add <name>            --api --url --title --api-key-env --input
+  add <name>            --api --url --title --input
   remove <name>
   types
 model
@@ -62,7 +64,7 @@ prompt / p [text...]
 provider/model 命令也可放在 `context/ctx` 下，例如 `woctl context model list`。`provider types` 列的是 service provider 插件，不是 AI 协议清单。
 
 ```sh
-woctl provider add example-ai --api openai --url https://ai.example.test/v1 --api-key-env DOCS_AI_KEY
+woctl provider add example-ai --input '{"api":"openai","baseUrl":"https://ai.example.test/v1","apiKey":"${env.DOCS_AI_KEY}"}'
 woctl model add chat --provider example-ai --id example-chat-model --max-output-tokens 1024
 woctl model use example-ai/chat
 woctl prompt --help

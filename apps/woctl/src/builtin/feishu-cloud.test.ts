@@ -10,7 +10,7 @@ import { createCli } from '../createCli';
 import { createNativeHost } from '../native';
 import { createFeishuHostExtension } from '../commands/feishu-host';
 
-const options = { domain: 'lark', appIdEnv: 'APP_ID', appSecretEnv: 'APP_SECRET' };
+const options = { domain: 'lark', appId: '${env.APP_ID}', appSecret: '${env.APP_SECRET}' };
 const spreadsheet = { spreadsheet: { token: 'sht_test', title: 'Book', future: [true] } };
 const range = 'My Sheet!A1:B2';
 const values = { revision: 5, spreadsheetToken: 'sht_test', valueRange: { range, values: [[1, { app_secret: 'business' }], [null, false]], future: true }, extension: [1] };

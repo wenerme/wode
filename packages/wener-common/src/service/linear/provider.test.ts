@@ -225,7 +225,7 @@ describe('Linear provider contract and operations', () => {
 			provider: 'linear',
 			readOnly: true,
 			baseUrl: 'https://example.test/graphql',
-			options: { apiKeyEnv: 'LINEAR_EXAMPLE_KEY' },
+			options: { apiKey: '${env.LINEAR_EXAMPLE_KEY}' },
 		};
 		const definition = createServiceProviderAdapter(LinearServiceProvider);
 		const client = await definition.create({
@@ -254,7 +254,7 @@ describe('Linear provider contract and operations', () => {
 				provider: 'linear',
 				readOnly: true,
 				baseUrl: 'https://example.test/graphql',
-				options: { apiKeyEnv: 'LINEAR_EXAMPLE_KEY' },
+				options: { apiKey: '${env.LINEAR_EXAMPLE_KEY}' },
 			};
 			const client = await createServiceProviderAdapter(LinearServiceProvider).create({
 				name: 'issues',
@@ -345,7 +345,7 @@ describe('Linear provider contract and operations', () => {
 			provider: 'linear',
 			readOnly: false,
 			baseUrl: 'https://example.test/graphql',
-			options: { apiKeyEnv: 'LINEAR_EXAMPLE_KEY' },
+			options: { apiKey: '${env.LINEAR_EXAMPLE_KEY}' },
 		};
 		const client = await createServiceProviderAdapter(LinearServiceProvider).create({
 			name: 'issues',
@@ -384,7 +384,7 @@ describe('Linear provider contract and operations', () => {
 			provider: 'linear',
 			readOnly: true,
 			baseUrl: privateUrl,
-			options: { apiKeyEnv: 'LINEAR_EXAMPLE_KEY' },
+			options: { apiKey: '${env.LINEAR_EXAMPLE_KEY}' },
 		};
 		const client = await createServiceProviderAdapter(LinearServiceProvider).create({
 			name: 'issues',

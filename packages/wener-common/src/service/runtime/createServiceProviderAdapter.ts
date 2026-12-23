@@ -1,7 +1,7 @@
 import { type ServiceProviderDefinition, ServiceRegistry } from '../registry';
 import { getServiceOptionsJsonSchema } from './getServiceOptionsJsonSchema';
 import { isDryRunBypass } from './dryRun';
-import type { ServiceOperation, ServiceProvider, ServiceTool } from './types';
+import type { ServiceOperation, ServiceOperationPolicy, ServiceProvider, ServiceTool } from './types';
 
 /** 将领域能力暴露给 schema/call transport，实例与关闭仍由 typed registry 管理。 */
 export function createServiceProviderAdapter(definition: ServiceProviderDefinition): ServiceProvider {
@@ -9,6 +9,7 @@ export function createServiceProviderAdapter(definition: ServiceProviderDefiniti
 	const hasOperations = definition.operations !== undefined;
 	const operations = new Map<string, ServiceOperation>();
 	const staticTools: Record<string, ServiceTool> = Object.create(null);
+	const operationPolicies: Record<string, ServiceOperationPolicy> = Object.create(null);
 	function addTool(name: string, tool: ServiceTool) {
 		if (!name.trim() || Object.hasOwn(staticTools, name)) throw new TypeError('Conflicting service operation');
 		if (!tool || typeof tool !== 'object' || !tool.inputSchema || typeof tool.inputSchema !== 'object' || Array.isArray(tool.inputSchema))
@@ -23,6 +24,7 @@ export function createServiceProviderAdapter(definition: ServiceProviderDefiniti
 				!operation.input || typeof operation.input.safeParse !== 'function')
 				throw new TypeError('Invalid service operation declaration');
 			addTool(name, operation.tool);
+			if (operation.policy) operationPolicies[name] = Object.freeze({ ...operation.policy });
 			operations.set(name, { ...operation, tool: staticTools[name] });
 		}
 	} else {
@@ -37,6 +39,7 @@ export function createServiceProviderAdapter(definition: ServiceProviderDefiniti
 		deferConfigResolution: true,
 		...(definition.localRuntimeOnly ? { localRuntimeOnly: true } : {}),
 		aliases: definition.aliases,
+		selectAlias: definition.selectAlias,
 		capabilities: definition.provides,
 		...(definition.identities ? { identities: [...definition.identities] } : {}),
 		...(definition.principalBinding ? { principalBinding: true } : {}),
@@ -46,6 +49,7 @@ export function createServiceProviderAdapter(definition: ServiceProviderDefiniti
 		},
 		contract: definition.contract,
 		tools: structuredClone(staticTools),
+		...(Object.keys(operationPolicies).length ? { operationPolicies: Object.freeze(operationPolicies) } : {}),
 		create({ name, config, fetch, sqlDriver, redisDriver, edgeTtsSocketFactory, createLocalFileSystem, getEnv, hostPorts }) {
 			const registry = new ServiceRegistry({
 				context: { services: { [name]: config } },
@@ -69,7 +73,7 @@ export function createServiceProviderAdapter(definition: ServiceProviderDefiniti
 						if (!operation) throw new Error('Unknown service operation');
 						if (
 							config.readOnly !== false &&
-							operation.tool.annotations?.readOnlyHint !== true &&
+							(operation.tool.annotations?.writeRisk !== undefined || operation.tool.annotations?.readOnlyHint !== true) &&
 							!isDryRunBypass(operation.tool.annotations?.supportsDryRun, input)
 						)
 							throw new Error('Selected service is read-only');

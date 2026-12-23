@@ -8,7 +8,7 @@ const hits = { items: [{ meta_data: { message_id: 'om_a' }, future: true }], has
 const messages = { items: [{ message_id: 'om_a', body: { app_secret: 'business value' } }], missing: ['om_b'] };
 
 function fixture(granted = true) {
-	const config = createMemoryCliConfigStore({ services: [{ name: 'chat', type: 'feishu', readOnly: true, options: { appIdEnv: 'APP_ID', appSecretEnv: 'APP_SECRET' } }] });
+	const config = createMemoryCliConfigStore({ services: [{ name: 'chat', type: 'feishu', readOnly: true, options: { appId: '${env.APP_ID}', appSecret: '${env.APP_SECRET}' } }] });
 	const store: FeishuAuthStore = { load: async () => granted ? { accessToken: 'fixture-user', expiresAt: Date.now() + 60000, scopes: [] } : undefined,
 		save: vi.fn(), remove: vi.fn(), async withRefreshLock(_, __, run) { return run(); } };
 	const calls = vi.fn<typeof fetch>(async (input, init) => {

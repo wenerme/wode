@@ -2,8 +2,6 @@ import { isValidTelegramBotToken } from '@wener/client/telegram/bot';
 import { serviceCliString, type ServiceCliAdHocDefinition } from '../../cli/ServiceCliDefinition';
 import { ServiceCliInputError } from '../../cli/ServiceCliInputError';
 
-const tokenEnv = 'WOCTL_AD_HOC_TELEGRAM_BOT_TOKEN';
-
 export const TelegramBotAdHocConnection: ServiceCliAdHocDefinition = {
 	options: ['token', 'read-only'],
 	create(options) {
@@ -12,8 +10,7 @@ export const TelegramBotAdHocConnection: ServiceCliAdHocDefinition = {
 		if (!isValidTelegramBotToken(token)) throw new ServiceCliInputError('Invalid Telegram Bot token');
 		return {
 			readOnly: options['read-only'] === true,
-			options: { botTokenEnv: tokenEnv },
-			getEnv: (name) => name === tokenEnv ? token : undefined,
+			options: { botToken: token },
 		};
 	},
 };

@@ -147,7 +147,7 @@ PDF 工具提供元数据、内部结构检查、文本提取、模板解析和 
 
 ## SQL
 
-SQL 使用统一 service 注册，原生支持 SQLite 和 PostgreSQL：
+`woctl sql` 原生支持 SQLite、PostgreSQL、MySQL 和 ClickHouse。`postgresql` / `pg`、`mysql` 是 `sql` 的别名；`clickhouse` 是独立类型，使用同一套 SQL 命令。
 
 ```sh
 woctl service add scratch --type sqlite --option filename=:memory:
@@ -157,7 +157,9 @@ woctl sql --list-services --json
 woctl service type sql --typescript
 ```
 
-还提供 `ping`、`explain`、`table list`、`table info` 和 `exec`。查询使用参数绑定并强制只读；写入须同时启用 writable 和提供 `--yes`，缺少条件时在读取输入文件和建立连接前拒绝。`service inspect` 和 TypeScript 发现展示服务方法及结果类型。详见 [SQL 指南](https://github.com/wenerme/wode/blob/develop/docs/woctl/service/sql.md)。
+还提供 `ping`、`explain`、`table list`、`table info` 和 `exec`。查询使用参数绑定并强制只读；写入须启用 writable 并提供 `--yes`，MySQL 和 ClickHouse 的 `exec` 还需要 `--confirm-high-risk`。连接配置和各后端参数语法见 [SQL 指南](https://github.com/wenerme/wode/blob/develop/docs/woctl/service/sql.md)。
+
+`woctl svc type list` 可查看所有类型，包括 [`webdav`](https://github.com/wenerme/wode/blob/develop/docs/woctl/service/fs.md)（通过 `woctl fs`）和 [`mcp`](https://github.com/wenerme/wode/blob/develop/docs/woctl/service/mcp.md)。
 
 ## Redis 与 Valkey
 
@@ -189,7 +191,7 @@ woctl tts --input @speech.txt --output-file speech.mp3
 
 ## Linear
 
-配置 `linear` 服务，使用 `options.apiKeyEnv` 或 `options.accessTokenEnv` 提供认证，再调用完整 issue 与评论命令：
+配置 `linear` 服务，在 `options.apiKey` 或 `options.accessToken` 中使用环境变量引用（例如 `'${env.LINEAR_API_KEY}'`），再调用 issue 与评论命令：
 
 ```sh
 woctl linear status
@@ -208,7 +210,7 @@ woctl linear comment create EX-123 @comment.md --yes
 
 ```sh
 woctl feishu --help
-woctl service add feishu --type feishu --option appIdEnv=FEISHU_APP_ID --option appSecretEnv=FEISHU_APP_SECRET
+woctl service add feishu --type feishu --option 'appId=${env.FEISHU_APP_ID}' --option 'appSecret=${env.FEISHU_APP_SECRET}'
 woctl feishu api list --api-service im --risk read --json
 ```
 
@@ -232,7 +234,7 @@ woctl tgbot --token "$TOKEN" send --chat 123456789 --text 'Hello' --yes
 需要保存连接时，将 bot token 放入 `TELEGRAM_BOT_TOKEN` 后添加：
 
 ```sh
-woctl service add bot --type telegram-bot --writable --option botTokenEnv=TELEGRAM_BOT_TOKEN
+woctl service add bot --type telegram-bot --writable --option 'botToken=${env.TELEGRAM_BOT_TOKEN}'
 woctl tgbot whoami --json
 woctl tgbot send --chat 123456789 --text 'Hello' --yes
 woctl tgbot chat get @example_channel --json
@@ -258,27 +260,29 @@ woctl prometheus labels --json
 woctl prometheus label-values job --json
 ```
 
-将示例 URL 替换为自己的端点。服务还支持 series 发现、指标 metadata、重复 `--match` 过滤、Bearer/Basic/headers 认证和自定义 API 前缀。通过 `--option accessTokenEnv=PROMETHEUS_TOKEN` 配置后，只在实际调用时读取环境变量中的 Bearer token。所选 context 配置并启用 Prometheus 后，根帮助会列出命令；配置前也可用 `woctl prom --help` 查看帮助。多个连接时使用 `--service metrics` 显式选择。详见 [Prometheus 指南](https://github.com/wenerme/wode/blob/develop/docs/woctl/service/prometheus.md)。
+将示例 URL 替换为自己的端点。服务还支持 series 发现、指标 metadata、重复 `--match` 过滤、Bearer/Basic/headers 认证和自定义 API 前缀。用 `--option 'accessToken=${env.PROMETHEUS_TOKEN}'` 引用 Bearer token。所选 context 配置并启用 Prometheus 后，根帮助会列出命令；配置前也可用 `woctl prom --help` 查看帮助。多个连接时使用 `--service metrics` 显式选择。详见 [Prometheus 指南](https://github.com/wenerme/wode/blob/develop/docs/woctl/service/prometheus.md)。
 
 ## MCP
 
-在共享配置或 context 配置的 `mcpServers` 中添加服务器：
+在 `services` 中添加 `type: mcp` 的服务：
 
 ```yaml
-mcpServers:
-  local-tools:
-    transport: stdio
-    command: node
-    args: [ /path/to/mcp-server.mjs ]
-  remote-tools:
-    transport: http
-    url: https://example.com/mcp
-    headers:
-      Authorization: Bearer <your-token>
-    timeout: 30000
+services:
+  - name: local-tools
+    type: mcp
+    options:
+      transport: stdio
+      command: node
+      args: [/path/to/mcp-server.mjs]
+  - name: remote-tools
+    type: mcp
+    baseUrl: https://example.test/mcp
+    options:
+      transport: http
+      timeout: 30000
 ```
 
-使用前替换示例路径、URL 和 token。headers 使用显式值，不支持 `${VARIABLE}` 插值。stdio 连接还支持 `env` 和 `cwd`。设置 `enabled: false` 可以禁用服务器。
+使用前替换示例路径和 URL。HTTP 支持 headers 和 `env://NAME` 引用；stdio 还支持 `env` 和 `cwd`。只读操作也会启动 stdio 进程，请只配置可信命令。设置 `enabled: false` 可以禁用服务器。
 
 ```sh
 woctl mcp servers --json
@@ -287,7 +291,6 @@ woctl mcp tools local-tools --json
 woctl mcp tools local-tools tool-name
 woctl mcp info local-tools tool-name --json
 woctl mcp info local-tools tool-name --typescript
-woctl mcp call local-tools tool-name '{"query":"example"}' --json
 woctl mcp resources local-tools --json
 woctl mcp read local-tools 'resource://example' --json
 woctl mcp grep '*search*' --json
@@ -297,14 +300,11 @@ woctl mcp grep '*search*' --json
 
 `mcp tools` 默认每行只输出一个工具名。指定工具名可以查看说明与 schema，`--json` 保留完整元数据。`mcp info <server> [tool] --typescript` 将工具合同显示为按 server name 命名的 TypeScript 接口。省略工具名时显示该服务器的所有工具。
 
-也可以直接连接 HTTP MCP server，无需保存配置：
+`mcp call` 要求服务为 `readOnly: false`，且每次调用都传 `--yes --confirm-high-risk`。调用示例和旧配置迁移见 [MCP 指南](https://github.com/wenerme/wode/blob/develop/docs/woctl/service/mcp.md)。
 
-```sh
-woctl mcp --url https://wener.me/api/mcp --name wener-site tools wener-site
-woctl mcp --url https://wener.me/api/mcp --name wener-site info wener-site search --typescript
-```
+## Vault 和 OpenBao
 
-第二条命令输出 `WenerSiteTools` 接口。
+两者都在受信的用户配置中使用 `type: vault`。`woctl vault status` 无需 token，`woctl vault kv metadata <mount> <path>` 不读取密钥值。`vault kv get` 要求指定保密文件或使用宿主允许的终端输出。配置、KV v1/v2 和写确认见 [Vault 服务指南](https://github.com/wenerme/wode/blob/develop/docs/woctl/service/vault.md)。
 
 ## AI 模型与提示词
 
@@ -312,7 +312,7 @@ woctl mcp --url https://wener.me/api/mcp --name wener-site info wener-site searc
 
 ```sh
 export OPENAI_API_KEY='your-api-key'
-woctl provider add openai --api openai --url https://api.openai.com/v1 --api-key-env OPENAI_API_KEY
+woctl provider add openai --input '{"api":"openai","baseUrl":"https://api.openai.com/v1","apiKey":"${env.OPENAI_API_KEY}"}'
 woctl model add chat --provider openai --id gpt-4.1
 woctl model use openai/chat
 woctl prompt 'Explain this error' --stream

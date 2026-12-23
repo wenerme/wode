@@ -13,7 +13,7 @@ import { createNativeHost } from '../native';
  * the binding snapshot on a read-only service, the cut-off notice, and an export written by the Node host's own write
  * port (create only, `--overwrite` replaces, a link is refused).
  */
-const options = { appIdEnv: 'APP_ID', appSecretEnv: 'APP_SECRET' };
+const options = { appId: '${env.APP_ID}', appSecret: '${env.APP_SECRET}' };
 const APP = 'bascnAbCdEfGhIjKlMn';
 const TABLE = 'tblAbCdEf123';
 const LINK = `https://acme.feishu.cn/base/${APP}?table=${TABLE}`;

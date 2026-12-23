@@ -50,7 +50,7 @@ export function harness(readOnly = false) {
 		withRefreshLock: (_connection: unknown, _signal: unknown, run: () => Promise<unknown>) => run(),
 	};
 	const services = normalizeCliServices([
-		{ name: 'im', type: 'feishu', readOnly, options: { appIdEnv: 'APP', appSecretEnv: 'SECRET' } },
+		{ name: 'im', type: 'feishu', readOnly, options: { appId: '${env.APP}', appSecret: '${env.SECRET}' } },
 	]);
 	const runtime = createServiceRuntime({
 		context: { services },
@@ -250,7 +250,7 @@ export async function expectRawPagination(group: string, name: string, args: rea
 			: Response.json({ code: 0, data: pages[index++] }),
 	);
 	const services = normalizeCliServices([
-		{ name: 'im', type: 'feishu', options: { appIdEnv: 'APP', appSecretEnv: 'SECRET' } },
+		{ name: 'im', type: 'feishu', options: { appId: '${env.APP}', appSecret: '${env.SECRET}' } },
 	]);
 	const runtime = createServiceRuntime({
 		context: { services },

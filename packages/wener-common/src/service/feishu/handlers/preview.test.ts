@@ -13,7 +13,7 @@ function runtime() {
 	const fetch = vi.fn(async () => Response.json({ code: 0, data: {} }));
 	const getEnv = vi.fn(() => 'fixture');
 	const services = normalizeCliServices([
-		{ name: 'im', type: 'feishu', options: { appIdEnv: 'APP', appSecretEnv: 'SECRET' } },
+		{ name: 'im', type: 'feishu', options: { appId: '${env.APP}', appSecret: '${env.SECRET}' } },
 	]);
 	const value = createServiceRuntime({
 		context: { services },

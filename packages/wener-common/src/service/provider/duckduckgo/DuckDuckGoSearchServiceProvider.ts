@@ -1,4 +1,4 @@
-import { DuckDuckGoClient, type DuckDuckGoClientInit, type DuckDuckGoSearchResponse } from '@wener/client/duckduckgo';
+import { DuckDuckGoClient, type DuckDuckGoClientInit } from '@wener/client/duckduckgo';
 import { z } from 'zod';
 import type { CliServiceConfig } from '../../config';
 import type { ServiceProviderDefinition } from '../../registry';

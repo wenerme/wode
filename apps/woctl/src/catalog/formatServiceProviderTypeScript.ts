@@ -1,3 +1,4 @@
+import type { ServiceMethodContract } from '@wener/common/service';
 import { formatJsonSchemaTypeScriptExpression } from 'common/utils';
 import type { CliCatalogProvider } from './types';
 
@@ -16,23 +17,31 @@ function comment(value: string): string {
 	return value.replace(/\*\//gu, '* /').replace(/[\r\n\u2028\u2029]/gu, ' ');
 }
 
+export function formatServiceOptionsTypeScript({ name, optionsSchema }: CliCatalogProvider): string | undefined {
+	if (!optionsSchema) return undefined;
+	return `export type ${typeName(name)}ServiceOptions = ${formatJsonSchemaTypeScriptExpression(optionsSchema)};`;
+}
+
+/** Prefer an explicitly declared type; otherwise project the registered schema. */
+export function serviceMethodTypes(method: ServiceMethodContract): { input?: string; output?: string } {
+	return {
+		input: (typeof method.inputType === 'string' ? method.inputType : undefined)
+			?? (method.inputSchema ? formatJsonSchemaTypeScriptExpression(method.inputSchema) : undefined),
+		output: (typeof method.outputType === 'string' ? method.outputType : undefined)
+			?? (method.outputSchema ? formatJsonSchemaTypeScriptExpression(method.outputSchema) : undefined),
+	};
+}
+
 /** Static provider options and service contracts only; no CLI input/output types are invented. */
 export function formatServiceProviderTypeScript(provider: CliCatalogProvider): string {
 	const name = typeName(provider.name);
 	const sections: string[] = [];
-	const schema = provider.optionsSchema;
-	if (schema) {
-		const optionsName = `${name}ServiceOptions`;
-		sections.push(`export type ${optionsName} = ${formatJsonSchemaTypeScriptExpression(schema)};`);
-	}
-	const tools = (provider as CliCatalogProvider).tools;
-	const methods = provider.contract?.methods ?? tools;
+	const options = formatServiceOptionsTypeScript(provider);
+	if (options) sections.push(options);
+	const methods = provider.contract?.methods ?? provider.tools;
 	if (methods) {
 		const declarations = Object.entries(methods).map(([method, contract]) => {
-			const input = ('inputType' in contract && typeof contract.inputType === 'string' ? contract.inputType : undefined)
-				?? (contract.inputSchema ? formatJsonSchemaTypeScriptExpression(contract.inputSchema) : 'void');
-			const output = ('outputType' in contract && typeof contract.outputType === 'string' ? contract.outputType : undefined)
-				?? (contract.outputSchema ? formatJsonSchemaTypeScriptExpression(contract.outputSchema) : 'unknown');
+			const { input = 'void', output = 'unknown' } = serviceMethodTypes(contract);
 			return `${contract.description ? `  /** ${comment(contract.description)} */\n` : ''}  ${methodName(method)}(input: ${input}): Promise<${output}>;`;
 		});
 		sections.push(`export interface ${name}Service {\n${declarations.join('\n')}\n}`);

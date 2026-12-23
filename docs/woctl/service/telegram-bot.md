@@ -24,12 +24,12 @@ token 只保存在本次调用的内存中，不保存配置、不修改环境�
 
 ## 配置
 
-旧配置需要将 Bot 服务的 `type: telegram`（或 `type: tg`）改为 `type: telegram-bot`；如有 `defaults.services.telegram`，将键改为 `telegram-bot`。实例名及 `botTokenEnv` 不用改。
+旧配置需要将 Bot 服务的 `type: telegram`（或 `type: tg`）改为 `type: telegram-bot`；如有 `defaults.services.telegram`，将键改为 `telegram-bot`。实例名不用改。新配置用 `botToken: ${env.NAME}` 引用 token 环境变量。
 
 将 BotFather 发放的 token 放入 `TELEGRAM_BOT_TOKEN` 环境变量，然后配置服务：
 
 ```sh
-woctl service add bot --type telegram-bot --option botTokenEnv=TELEGRAM_BOT_TOKEN
+woctl service add bot --type telegram-bot --option 'botToken=${env.TELEGRAM_BOT_TOKEN}'
 woctl telegram-bot whoami --service bot --json
 woctl tgbot --list-services --json
 ```
@@ -39,7 +39,7 @@ woctl tgbot --list-services --json
 使用已保存连接发送消息、编辑消息、配置 webhook 和获取 updates 都需要服务设置 `readOnly: false`，并且每次 CLI 调用带 `--yes`。创建可写连接的示例：
 
 ```sh
-woctl service add writable-bot --type telegram-bot --writable --option botTokenEnv=TELEGRAM_BOT_TOKEN
+woctl service add writable-bot --type telegram-bot --writable --option 'botToken=${env.TELEGRAM_BOT_TOKEN}'
 ```
 
 也可以直接使用配置文件：
@@ -52,7 +52,7 @@ services:
     type: telegram-bot
     readOnly: false
     options:
-      botTokenEnv: TELEGRAM_BOT_TOKEN
+      botToken: ${env.TELEGRAM_BOT_TOKEN}
       timeoutMs: 60000
 defaults:
   services:

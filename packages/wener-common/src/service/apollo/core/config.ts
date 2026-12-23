@@ -1,17 +1,34 @@
 import { z } from 'zod';
+import { hasConfigEnvTemplate, previewConfigUrl } from '../../config';
 
 export const ApolloServiceType = 'apollo' as const;
 export const ApolloEndpointRole = Object.freeze({ Config: 'config', Admin: 'admin', Portal: 'portal' } as const);
 export type ApolloEndpointRole = (typeof ApolloEndpointRole)[keyof typeof ApolloEndpointRole];
 
 const SecretStringSchema = z.string().meta({ 'x-sensitive': true });
-const ApolloBaseUrlSchema = z
-	.url()
-	.superRefine((value, context) => {
+function isValidApolloUrl(value: string): boolean {
+	try {
 		const url = new URL(value);
-		if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
-			context.addIssue({ code: 'custom', message: 'Apollo endpoint must be a credential-free HTTP or HTTPS URL' });
-		}
+		return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password && !url.search && !url.hash;
+	} catch {
+		return false;
+	}
+}
+const ApolloBaseUrlSchema = z
+	.string().min(1)
+	.superRefine((value, context) => {
+		try {
+			const preview = previewConfigUrl(value);
+			if (preview === undefined || isValidApolloUrl(preview)) return;
+		} catch { /* handled by the fixed message below */ }
+		context.addIssue({ code: 'custom', message: 'Apollo endpoint must be a credential-free HTTP or HTTPS URL' });
+	})
+	.transform((value) => value.replace(/\/+$/u, ''));
+const ApolloResolvedBaseUrlSchema = z
+	.string().min(1)
+	.superRefine((value, context) => {
+		if (!hasConfigEnvTemplate(value) && isValidApolloUrl(value)) return;
+		context.addIssue({ code: 'custom', message: 'Apollo endpoint must be a credential-free HTTP or HTTPS URL' });
 	})
 	.transform((value) => value.replace(/\/+$/u, ''));
 
@@ -69,6 +86,9 @@ export const ApolloServiceOptionsSchema = Object.assign(OptionsSchema, {
 
 /** Internal connection shape, independent of the host service registry or configuration store. */
 export const ApolloConnectionConfigSchema = OptionsSchema.extend({
+	config: ApolloConfigEndpointSchema.extend({ baseUrl: ApolloResolvedBaseUrlSchema }),
+	admin: ApolloAdminEndpointSchema.extend({ baseUrl: ApolloResolvedBaseUrlSchema }),
+	portal: ApolloPortalEndpointSchema.extend({ baseUrl: ApolloResolvedBaseUrlSchema }),
 	type: z.literal(ApolloServiceType).default(ApolloServiceType),
 	api: z.literal(ApolloServiceType).default(ApolloServiceType),
 	readOnly: z.boolean().default(true),

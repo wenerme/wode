@@ -23,7 +23,7 @@ services:
     type: redis
     baseUrl: redis://localhost:6379/0
     options:
-      password: env://REDIS_PASSWORD
+      password: '${env.REDIS_PASSWORD}'
       keyPrefix: 'app:'
       connectTimeoutMs: 10000
       requestTimeoutMs: 30000
@@ -34,7 +34,7 @@ defaults:
     redis: cache
 ```
 
-无认证的自有本地实例省略 password。也可不用 baseUrl，直接设置 `options.host/port/databaseIndex`。可配置 username、product、keyPrefix、TLS、连接/请求超时和重试。配置凭据用 `env://NAME` 在实际调用时解析，不将真实凭据放进示例或 URL。
+无认证的自有本地实例省略 password。也可不用 baseUrl，直接设置 `options.host/port/databaseIndex`。可配置 username、product、keyPrefix、TLS、连接/请求超时和重试。凭据用 `${env.NAME}` 在实际调用时解析，不写入明文配置。
 
 `rediss://` 启用验证证书的 TLS。`options.tls` 支持 verify-full / verify-ca、serverName、ca、cert、key、passphrase；证书和私钥须成对提供，不能以跳过所有验证的模式连接。`--type valkey` 使用相同 provider；可设置 `options.product: valkey` 表示产品类型。
 

@@ -191,7 +191,7 @@ const wikiTaskCommand = (id: string, taskType: string, selection: string) =>
  * Run a wiki flow that may wait; a task whose status could not be read is reported with the command that checks it
  * later (`detail.next`), next to the task the flow names.
  */
-async function wikiTaskRun<T>(label: string, selection: string, run: () => Promise<T>): Promise<T> {
+async function wikiTaskRun<T>(_label: string, selection: string, run: () => Promise<T>): Promise<T> {
 	try {
 		return await run();
 	} catch (error) {

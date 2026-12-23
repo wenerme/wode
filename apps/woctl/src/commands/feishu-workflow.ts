@@ -2,7 +2,6 @@ import { type CliOptions, CliUsageError } from '@wener/common/cli';
 import {
 	FeishuServiceError,
 	FeishuServiceErrorCodes,
-	FeishuServiceOptionsSchema,
 	type IFeishuService,
 	selectFeishuIdentity,
 } from '@wener/common/service/feishu';
@@ -33,6 +32,7 @@ import {
 	sortMessages,
 } from './feishu-archive';
 import { createFeishuEventCommand } from './feishu-event';
+import { parseFeishuHostOptions } from './feishu-config';
 
 export function feishuWorkflowConnection(context: CliExecution, options: CliOptions) {
 	const resolved = context.getConfigContext(options);
@@ -43,7 +43,7 @@ export function feishuWorkflowConnection(context: CliExecution, options: CliOpti
 		resolveProviderName: (name) => context.resolveServiceProvider?.(name) ?? name,
 	});
 	const config = resolved.services[service];
-	const parsed = FeishuServiceOptionsSchema.safeParse(config.options ?? {});
+	const parsed = parseFeishuHostOptions(config.options, context.host.getEnv ?? ((key) => context.host.env?.[key]));
 	if (!parsed.success) throw new CliUsageError('Feishu service configuration is invalid');
 	return { context: resolved.name, service, domain: parsed.data.domain };
 }

@@ -32,6 +32,9 @@ describe('basic diagnostics', () => {
 		expect(value).toMatchObject({
 			runtime: 'test',
 			version: VERSION,
+			isAgent: false,
+			agent: null,
+			agentInfo: null,
 			context: 'local',
 			services: { configured: 0, enabled: 0, disabled: 0, unsupported: 0 },
 			ai: { providers: 0, models: 0, prompts: 0 },
@@ -39,6 +42,47 @@ describe('basic diagnostics', () => {
 		});
 		expect(value).not.toHaveProperty('baseUrl');
 		expect(stderr).toEqual([]);
+	});
+	it('uses the effective host environment for both agent diagnostics and standard output defaults', async () => {
+		const piSession = '01abcdef-2345-4789-8abc-0123456789ab';
+		const codexThread = '01abcdef-9999-4789-8abc-0123456789ab';
+		const getEnv = vi.fn(() => { throw new Error('Agent detection must not query the credential environment'); });
+		const cli = createWebCli({
+			config: emptyStore(),
+			env: { AI_AGENT: 'pi', PI_SESSION_ID: piSession, PI_SESSION_FILE: '/private/fixture.jsonl', API_TOKEN: 'fixture-token' },
+			getEnv,
+		});
+		const agent = output();
+		await cli.executeLine('info', agent.io);
+		const compact = agent.stdout.join('');
+		expect(compact.trim().split('\n')).toHaveLength(1);
+		expect(JSON.parse(compact)).toMatchObject({ isAgent: true, agent: 'pi', agentInfo: { name: 'pi', sessionId: piSession } });
+		expect(compact).not.toMatch(/private\/fixture|fixture-token/u);
+
+		const table = output();
+		await cli.executeLine('info --output table', { ...table.io, columns: 120 });
+		expect(table.stdout.join('')).toContain('Agent:');
+		expect(table.stdout.join('')).toMatch(/Session ID\s+01abcdef/u);
+
+		const thread = output();
+		await cli.executeLine('info --json', { ...thread.io, env: { CODEX_THREAD_ID: codexThread, PI_SESSION_ID: piSession } });
+		expect(JSON.parse(thread.stdout.join('')).agentInfo).toEqual({ name: 'codex', threadId: codexThread });
+
+		const human = output();
+		await cli.executeLine('info', { ...human.io, env: {} });
+		expect(human.stdout.join('')).not.toContain('Agent:');
+		expect(human.stdout.join('')).toContain('System:');
+		expect(getEnv).not.toHaveBeenCalled();
+	});
+	it('respects an explicit embedding host or execution presentation preference in an agent', async () => {
+		const cli = createWebCli({ config: emptyStore(), env: { CLAUDECODE: '1' }, outputDefaults: { format: 'table' } });
+		const host = output();
+		await cli.executeLine('info', host.io);
+		expect(host.stdout.join('')).toContain('Agent:');
+		expect(host.stdout.join('')).toMatch(/Name\s+claude/u);
+		const execution = output();
+		await cli.executeLine('info', { ...execution.io, outputDefaults: { format: 'json' } });
+		expect(JSON.parse(execution.stdout.join('')).agentInfo).toEqual({ name: 'claude' });
 	});
 	it('reports effective terminal graphics, color and hyperlink capabilities without a probe', async () => {
 		const cli = createWebCli({

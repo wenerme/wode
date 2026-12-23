@@ -5,6 +5,7 @@ export interface MemoryServiceCatalogSeed {
 	schemas?: Iterable<ServiceSchema>;
 }
 
+const maxLimit = 500;
 let nextCatalogId = 0;
 
 /**
@@ -65,7 +66,7 @@ export function createMemoryServiceCatalog(seed: MemoryServiceCatalogSeed = {}) 
 		{ type, query, cursor, limit = 50 }: ListServiceRequest,
 		searchKeys?: (entry: T) => readonly (string | undefined)[],
 	): CatalogPage<T> {
-		if (!Number.isSafeInteger(limit) || limit < 1) throw new Error('Invalid service catalog page size');
+		if (!Number.isSafeInteger(limit) || limit < 1 || limit > maxLimit) throw new Error('Invalid service catalog page size');
 		const needle = query?.trim().toLowerCase() || '';
 		const prefix = `${encodeURIComponent(JSON.stringify([catalogId, revision, kind, type, needle]))}:`;
 		let offset = 0;

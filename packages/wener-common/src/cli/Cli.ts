@@ -3,6 +3,7 @@ import {
 	type CliCommand,
 	type CliCommandDefinition,
 	type CliCommandResult,
+	CliHelpOption,
 	type CliOption,
 	type CliOptions,
 	type CliOutputDefaults,
@@ -13,7 +14,13 @@ import {
 import type { CliIO } from './CliIO';
 import type { CliTerminalInfo } from './CliRuntime';
 import { expandCliVariadicOptions } from './expandCliVariadicOptions';
-import { parseCliArgs, resolveCliOptions, safeCliToken, validateCliArguments } from './parseCliArgs';
+import {
+	findCliCommandIndex,
+	parseCliArgs,
+	resolveCliOptions,
+	unknownCliCommandError,
+	validateCliArguments,
+} from './parseCliArgs';
 import { renderCliHelp } from './renderCliHelp';
 
 export interface CliContext extends CliIO {
@@ -33,8 +40,6 @@ export interface CliParsedInput {
 	options: CliOptions;
 }
 
-const helpOption: CliOption = { name: 'help', aliases: ['h'], type: 'boolean', description: 'Show help' };
-
 export class Cli<C extends CliContext = CliContext> {
 	readonly #commands: CliCommand<C>[] = [];
 	readonly #globals: readonly CliOption[];
@@ -45,7 +50,7 @@ export class Cli<C extends CliContext = CliContext> {
 		readonly name: string,
 		options: { options?: readonly CliOption[]; helpFooter?: string } = {},
 	) {
-		this.#globals = [helpOption, ...(options.options ?? CliOutputOptions)];
+		this.#globals = [CliHelpOption, ...(options.options ?? CliOutputOptions)];
 		this.#helpFooter = options.helpFooter;
 	}
 
@@ -113,12 +118,12 @@ export class Cli<C extends CliContext = CliContext> {
 	}
 
 	#resolveRaw(argv: readonly string[]) {
-		const rootIndex = findRootCommandIndex(argv, this.#globals);
+		const rootIndex = findCliCommandIndex(argv, this.#globals);
 		const raw = this.#commands.find(
 			(command) => command.name === argv[rootIndex] || command.aliases?.includes(argv[rootIndex]),
 		);
 		const childIndex = raw
-			? findRootCommandIndex(argv, mergeOptions([...this.#globals, ...(raw.options ?? [])]), rootIndex + 1)
+			? findCliCommandIndex(argv, mergeOptions([...this.#globals, ...(raw.options ?? [])]), rootIndex + 1)
 			: -1;
 		const rawChild = raw?.commands?.find(
 			(command) => command.name === argv[childIndex] || command.aliases?.includes(argv[childIndex]),
@@ -148,7 +153,7 @@ export class Cli<C extends CliContext = CliContext> {
 		// 先沿 argv 定位命令路径，只用已经匹配的祖先声明跳过选项值。
 		// 兄弟分支的同名选项、别名和类型不会参与当前命令的解析。
 		while (commands.length && cursor < argv.length) {
-			cursor = findRootCommandIndex(argv, mergeOptions([...this.#globals, ...pathOptions(path)]), cursor);
+			cursor = findCliCommandIndex(argv, mergeOptions([...this.#globals, ...pathOptions(path)]), cursor);
 			if (cursor < 0 || cursor >= argv.length) break;
 			const name = argv[cursor];
 			const command = commands.find((command) => command.name === name || command.aliases?.includes(name));
@@ -165,13 +170,7 @@ export class Cli<C extends CliContext = CliContext> {
 		);
 		const args = parsed.args.slice(path.length);
 		if ((!command || (command.commands?.length && !(command.run && command.arguments))) && args.length) {
-			const name = safeCliToken(args[0] ?? '');
-			const scope = path.map((entry) => entry.name).join(' ');
-			throw new CliUsageError(
-				name
-					? `Unknown command: ${[scope, name].filter(Boolean).join(' ')}; run the command with --help`
-					: 'Unknown command; run the command with --help',
-			);
+			throw unknownCliCommandError(args[0], path.map((entry) => entry.name).join(' '));
 		}
 		const options = resolveCliOptions(definitions, parsed.options);
 		return { path, command, definitions, args, options };
@@ -318,30 +317,4 @@ function checkSiblings<C>(commands: readonly CliCommand<C>[]): void {
 			names.add(name);
 		}
 	}
-}
-
-function findRootCommandIndex(argv: readonly string[], globals: readonly CliOption[], start = 0): number {
-	let index = start;
-	while (index < argv.length && argv[index].startsWith('-')) {
-		const token = argv[index];
-		if (token === '--') return index + 1;
-		const long = token.startsWith('--');
-		const names = long ? [token.slice(2).split('=', 1)[0]] : [...token.slice(1).split('=', 1)[0]];
-		let consumesValue = false;
-		for (let flag = 0; flag < names.length; flag++) {
-			const name = names[flag];
-			const option = globals.find(
-				(option) =>
-					option.name === name ||
-					option.aliases?.includes(name) ||
-					(long && option.type === 'boolean' && name === `no-${option.name}`),
-			);
-			if (!option) return -1;
-			if (option.type === 'boolean') continue;
-			consumesValue = !token.includes('=') && (long || flag === names.length - 1);
-			break;
-		}
-		index += consumesValue ? 2 : 1;
-	}
-	return index;
 }

@@ -21,8 +21,16 @@ it('exports a complete catalog and help without loading configuration or creatin
 	const catalog = cli.catalog();
 	expect(catalog.commands.map((command) => command.name)).toEqual(expect.arrayContaining(['sql', 'redis', 'prometheus', 'search', 'fetch', 'catalog']));
 	expect(catalog.globalOptions.some((option) => option.name === 'help')).toBe(true);
-	expect(catalog.providers.find((provider) => provider.name === 'sql')?.optionsSchema).toMatchObject({ properties: { dialect: { type: 'string' } } });
-	expect(catalog.commands.find((command) => command.name === 'mcp')?.availability).toEqual({ hostCapability: 'mcp' });
+	expect(catalog.providers.find((provider) => provider.name === 'sql')?.optionsSchema).toMatchObject({ anyOf: expect.arrayContaining([
+		expect.objectContaining({ properties: expect.objectContaining({ dialect: { type: 'string', const: 'mysql' } }) }),
+	]) });
+	const registeredMcp = catalog.commands.find((command) => command.name === 'mcp')!;
+	expect(registeredMcp.availability).toEqual({ serviceCapability: 'mcp' });
+	for (const removed of ['url', 'name']) expect(registeredMcp.options?.map((option) => option.name) ?? []).not.toContain(removed);
+	const mcp = output();
+	await cli.executeLine('catalog --service-type mcp --output json', mcp.io);
+	expect(JSON.parse(mcp.stdout.join('')).commands.map((command: { name: string }) => command.name)).toEqual(['mcp']);
+	expect(JSON.parse(mcp.stdout.join('')).commands[0].commands.map((command: { name: string }) => command.name)).toContain('call');
 	expect(catalog.commands.find((command) => command.name === 'sql')?.examples?.length).toBeGreaterThan(0);
 	const validate = new Ajv2020({ strict: true }).compile(CliCatalogJsonSchema);
 	expect(validate(catalog), JSON.stringify(validate.errors)).toBe(true);
@@ -42,7 +50,7 @@ it('exports a complete catalog and help without loading configuration or creatin
 
 it('writes a filtered Markdown export only after validation and keeps static exports isolated', async () => {
 	const load = vi.fn(async () => { throw new Error('Config load forbidden'); });
-	const writeText = vi.fn(async () => undefined);
+	const writeText = vi.fn(async (_path: string, _content: string, _options: { signal: AbortSignal }) => undefined);
 	const cli = createCli({ config: { load, save: async () => undefined }, writeText });
 	const snapshot = cli.catalog();
 	Reflect.set(snapshot.providers[0], 'name', 'changed');
@@ -53,6 +61,10 @@ it('writes a filtered Markdown export only after validation and keeps static exp
 	const exported = output();
 	await cli.executeLine('catalog --service-type pg --output md --output-file sql.md', exported.io);
 	expect(writeText).toHaveBeenCalledWith('sql.md', expect.stringContaining('SQL'), { signal: exported.io.signal });
+	const markdown = writeText.mock.calls[0]?.[1];
+	expect(markdown).toContain('export type SqlServiceOptions');
+	expect(markdown).toContain('dialect: "mysql";');
+	expect(markdown).toContain('version?: (string | null);');
 	expect(exported.stdout).toHaveLength(0);
 	expect(load).not.toHaveBeenCalled();
 });
@@ -83,13 +95,17 @@ it('registers an injected typed CLI binding without changing the application com
 	expect(close).toHaveBeenCalledTimes(1);
 });
 
-it('requires an MCP host capability even if a service happens to be named mcp', async () => {
+it('discovers configured MCP services without transport but refuses a request until a port or runtime is supplied', async () => {
 	const cli = createCli({
-		config: createMemoryCliConfigStore({ services: [{ name: 'fixture', type: 'mcp' }] }),
-		providers: [{ name: 'mcp', create: () => { throw new Error('Must not create a client'); } }],
+		config: createMemoryCliConfigStore({
+			services: [{ name: 'fixture', type: 'mcp', options: { transport: 'http', url: 'https://fixture.invalid/mcp' } }],
+		}),
 	});
-	expect((await cli.describe()).some((command) => command.name === 'mcp')).toBe(false);
-	await expect(cli.executeLine('mcp tools', output().io)).rejects.toThrow('Unknown command');
+	expect((await cli.describe()).some((command) => command.name === 'mcp')).toBe(true);
+	const listed = output();
+	await cli.executeLine('mcp servers --json', listed.io);
+	expect(JSON.parse(listed.stdout.join(''))).toMatchObject([{ name: 'fixture', transport: 'http' }]);
+	await expect(cli.executeLine('mcp tools', output().io)).rejects.toThrow('MCP transport is unavailable');
 });
 
 it('exposes only declared, non-credential options the provider schema defines', async () => {

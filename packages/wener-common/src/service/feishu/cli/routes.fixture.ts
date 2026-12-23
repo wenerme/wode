@@ -76,7 +76,7 @@ export function routeHarness(routes: Record<string, Answer>, options: { readOnly
 			name: 'im',
 			type: 'feishu',
 			readOnly: options.readOnly ?? false,
-			options: { appIdEnv: 'APP', appSecretEnv: 'SECRET' },
+			options: { appId: '${env.APP}', appSecret: '${env.SECRET}' },
 		},
 	]);
 	const runtime = createServiceRuntime({

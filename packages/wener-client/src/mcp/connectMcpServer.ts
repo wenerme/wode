@@ -1,4 +1,4 @@
-import { type ChildProcessWithoutNullStreams, spawn } from 'node:child_process';
+import type { FetchLike } from '@wener/utils';
 
 export interface McpServerConfig {
 	transport: 'stdio' | 'http';
@@ -13,7 +13,9 @@ export interface McpServerConfig {
 }
 export interface McpClientOptions {
 	clientInfo?: { name: string; version: string };
+	fetch?: FetchLike;
 }
+export type ConnectMcpServerOptions = McpClientOptions;
 
 export interface McpTool extends Record<string, unknown> {
 	name: string;
@@ -38,14 +40,14 @@ export interface McpConnection {
 	close(): Promise<void>;
 }
 
-interface JsonRpcResponse {
+export interface JsonRpcResponse {
 	jsonrpc?: string;
 	id?: string | number;
 	result?: any;
 	error?: { code?: number; message?: string; data?: unknown };
 }
 
-interface JsonRpcMessage {
+export interface JsonRpcMessage {
 	jsonrpc: '2.0';
 	id?: number;
 	method: string;
@@ -54,23 +56,26 @@ interface JsonRpcMessage {
 
 const PROTOCOL_VERSION = '2025-03-26';
 
+/** Browser-safe MCP connector; use `@wener/client/mcp/node` when stdio transport is required. */
 export async function connectMcpServer(
 	config: McpServerConfig,
 	signal: AbortSignal,
 	options: McpClientOptions = {},
 ): Promise<McpConnection> {
 	if (config.enabled === false) throw new Error('MCP server is disabled');
+	signal.throwIfAborted();
 	if (config.transport === 'http') return connectHttpMcp(config, signal, options);
-	return connectStdioMcp(config, signal, options);
+	throw new Error('MCP stdio transport is unavailable in this runtime; use @wener/client/mcp/node');
 }
 
-class JsonRpcClient {
+export class JsonRpcClient {
 	private nextId = 1;
 	private readonly pending = new Map<number, { resolve: (value: any) => void; reject: (error: unknown) => void }>();
 	private closed = false;
+	private closing?: Promise<void>;
 
 	constructor(
-		private readonly sendMessage: (message: JsonRpcMessage) => Promise<void>,
+		private readonly sendMessage: (message: JsonRpcMessage, signal?: AbortSignal) => Promise<void>,
 		private readonly closeTransport: () => Promise<void>,
 	) {}
 
@@ -106,7 +111,7 @@ class JsonRpcClient {
 				void this.close().catch(() => undefined);
 			}, timeout);
 		try {
-			await this.sendMessage(message);
+			await this.sendMessage(message, signal);
 			return await result;
 		} catch (error) {
 			this.pending.delete(id);
@@ -127,8 +132,8 @@ class JsonRpcClient {
 		else pending.resolve(message.result);
 	}
 
-	async notify(method: string, params?: Record<string, unknown>): Promise<void> {
-		await this.sendMessage({ jsonrpc: '2.0', method, ...(params ? { params } : {}) });
+	async notify(method: string, params?: Record<string, unknown>, signal?: AbortSignal): Promise<void> {
+		await this.sendMessage({ jsonrpc: '2.0', method, ...(params ? { params } : {}) }, signal);
 	}
 
 	rejectAll(error: unknown): void {
@@ -136,15 +141,17 @@ class JsonRpcClient {
 		this.pending.clear();
 	}
 
-	async close(): Promise<void> {
-		if (this.closed) return;
-		this.closed = true;
-		this.rejectAll(new Error('MCP connection closed'));
-		await this.closeTransport();
+	close(): Promise<void> {
+		if (!this.closing) {
+			this.closed = true;
+			this.rejectAll(new Error('MCP connection closed'));
+			this.closing = Promise.resolve().then(this.closeTransport);
+		}
+		return this.closing;
 	}
 }
 
-async function initialize(
+export async function initializeMcpClient(
 	client: JsonRpcClient,
 	signal: AbortSignal,
 	timeout?: number,
@@ -160,11 +167,11 @@ async function initialize(
 		signal,
 		timeout,
 	);
-	await client.notify('notifications/initialized');
+	await client.notify('notifications/initialized', undefined, signal);
 	return result ?? {};
 }
 
-function createConnection(
+export function createMcpConnection(
 	client: JsonRpcClient,
 	serverInfo: Record<string, unknown> | undefined,
 	timeout: number | undefined,
@@ -189,134 +196,90 @@ function createConnection(
 	};
 }
 
-async function connectStdioMcp(
+export async function connectHttpMcp(
 	config: McpServerConfig,
 	signal: AbortSignal,
-	options: McpClientOptions,
+	options: McpClientOptions = {},
 ): Promise<McpConnection> {
-	if (!config.command) throw new Error('MCP stdio server requires command');
-	let child: ChildProcessWithoutNullStreams;
-	let buffer = '';
-	let closing = false;
-	let client!: JsonRpcClient;
-	const pendingStart: Array<JsonRpcResponse> = [];
-	const onLine = (line: string) => {
-		if (!line.trim()) return;
-		let message: JsonRpcResponse;
-		try {
-			message = JSON.parse(line) as JsonRpcResponse;
-		} catch {
-			return;
-		}
-		if (client) client.resolve(message);
-		else pendingStart.push(message);
-	};
-	child = spawn(config.command, config.args ?? [], {
-		cwd: config.cwd,
-		env: { ...process.env, ...(config.env ?? {}) },
-		stdio: ['pipe', 'pipe', 'pipe'],
-	});
-	child.stdout.setEncoding('utf8');
-	child.stderr.resume();
-	child.stdout.on('data', (chunk: string) => {
-		buffer += chunk;
-		for (;;) {
-			const index = buffer.indexOf('\n');
-			if (index < 0) break;
-			const line = buffer.slice(0, index);
-			buffer = buffer.slice(index + 1);
-			onLine(line);
-		}
-	});
-	const transportError = new Promise<never>((_, reject) => {
-		child.once('error', reject);
-		child.once('exit', (code, detail) => {
-			if (!closing) reject(new Error(`MCP server exited (${code ?? detail ?? 'unknown'})`));
-		});
-	});
-	const send = async (message: JsonRpcMessage) => {
-		if (!child.stdin.writable) throw new Error('MCP server stdin is closed');
-		child.stdin.write(`${JSON.stringify(message)}\n`);
-	};
-	const close = async () => {
-		closing = true;
-		if (!child.killed) child.kill();
-		child.stdin.destroy();
-		child.stdout.destroy();
-		child.stderr.destroy();
-	};
-	client = new JsonRpcClient(send, close);
-	void transportError.catch((error) => client.rejectAll(error));
-	try {
-		const info = await Promise.race([initialize(client, signal, config.timeout ?? 30_000, options), transportError]);
-		for (const message of pendingStart) client.resolve(message);
-		return createConnection(client, info as Record<string, unknown>, config.timeout ?? 30_000);
-	} catch (error) {
-		await client.close();
-		throw error;
-	}
-}
-
-async function connectHttpMcp(
-	config: McpServerConfig,
-	signal: AbortSignal,
-	options: McpClientOptions,
-): Promise<McpConnection> {
+	if (config.enabled === false) throw new Error('MCP server is disabled');
+	signal.throwIfAborted();
 	if (!config.url) throw new Error('MCP HTTP server requires url');
+	const fetchImpl = options.fetch ?? globalThis.fetch;
+	if (typeof fetchImpl !== 'function') throw new Error('Fetch implementation is unavailable');
 	const endpoint = new URL(config.url);
 	let sessionId: string | undefined;
-	let activeController: AbortController | undefined;
-	let activeReader: ReadableStreamDefaultReader<Uint8Array> | undefined;
-	const headers = { accept: 'application/json, text/event-stream', ...(config.headers ?? {}) };
-	const send = async (message: JsonRpcMessage): Promise<JsonRpcResponse> => {
+	let closed = false;
+	const transportController = new AbortController();
+	const activeControllers = new Set<AbortController>();
+	const activeReaders = new Set<ReadableStreamDefaultReader<Uint8Array>>();
+	const headers = new Headers({ accept: 'application/json, text/event-stream' });
+	for (const [key, value] of Object.entries(config.headers ?? {})) headers.set(key, value);
+	const send = async (message: JsonRpcMessage, callSignal?: AbortSignal): Promise<JsonRpcResponse | undefined> => {
+		if (closed || transportController.signal.aborted) throw new Error('MCP connection is closed');
+		const effectiveSignal = callSignal ?? signal;
+		effectiveSignal.throwIfAborted();
 		const controller = new AbortController();
-		activeController = controller;
-		const onAbort = () => controller.abort(signal.reason);
-		signal.addEventListener('abort', onAbort, { once: true });
+		activeControllers.add(controller);
+		const onAbort = () => controller.abort(effectiveSignal.reason);
+		const onClose = () => controller.abort(transportController.signal.reason);
+		effectiveSignal.addEventListener('abort', onAbort, { once: true });
+		transportController.signal.addEventListener('abort', onClose, { once: true });
 		const timer = setTimeout(() => controller.abort(new Error('MCP request timed out')), config.timeout ?? 30_000);
+		let requestReader: ReadableStreamDefaultReader<Uint8Array> | undefined;
 		try {
-			const response = await fetch(endpoint, {
+			const requestHeaders = new Headers(headers);
+			if (sessionId) requestHeaders.set('mcp-session-id', sessionId);
+			requestHeaders.set('content-type', 'application/json');
+			const response = await fetchImpl(endpoint, {
 				method: 'POST',
-				headers: {
-					...headers,
-					...(sessionId ? { 'mcp-session-id': sessionId } : {}),
-					'content-type': 'application/json',
-				},
+				headers: requestHeaders,
 				body: JSON.stringify(message),
+				credentials: 'omit',
 				signal: controller.signal,
 			});
 			const nextSession = response.headers.get('mcp-session-id');
 			if (nextSession) sessionId = nextSession;
-			if (!response.ok) throw new Error(`MCP HTTP ${response.status}`);
+			if (!response.ok) {
+				void response.body?.cancel().catch(() => undefined);
+				throw new Error(`MCP HTTP ${response.status}`);
+			}
 			const contentType = response.headers.get('content-type') ?? '';
-			if (contentType.includes('text/event-stream') && response.body)
-				return await readSseResponse(response.body, message.id, (reader) => {
-					activeReader = reader;
+			if (contentType.includes('text/event-stream') && response.body) {
+				return await readSseResponse(response.body, message.id, controller.signal, (reader) => {
+					requestReader = reader;
+					activeReaders.add(reader);
 				});
+			}
 			const text = await response.text();
 			return parseHttpResponse(text, message.id, contentType);
 		} finally {
-			activeReader = undefined;
-			activeController = undefined;
-			signal.removeEventListener('abort', onAbort);
+			if (requestReader) activeReaders.delete(requestReader);
+			activeControllers.delete(controller);
+			effectiveSignal.removeEventListener('abort', onAbort);
+			transportController.signal.removeEventListener('abort', onClose);
 			clearTimeout(timer);
 		}
 	};
 	const client = new JsonRpcClient(
-		async (message) => {
-			const response = await send(message);
-			client.resolve(response);
+		async (message, callSignal) => {
+			const response = await send(message, callSignal);
+			if (response) client.resolve(response);
 		},
 		async () => {
-			activeController?.abort(new Error('MCP connection closed'));
-			await activeReader?.cancel();
+			closed = true;
+			const reason = new Error('MCP connection closed');
+			if (!transportController.signal.aborted) transportController.abort(reason);
+			for (const controller of activeControllers) controller.abort(reason);
+			const readers = [...activeReaders];
+			activeReaders.clear();
+			await Promise.allSettled(readers.map((reader) => reader.cancel().catch(() => undefined)));
 		},
 	);
 	try {
-		const info = await initialize(client, signal, config.timeout ?? 30_000, options);
-		return createConnection(client, info, config.timeout ?? 30_000);
+		const info = await initializeMcpClient(client, signal, config.timeout ?? 30_000, options);
+		return createMcpConnection(client, info, config.timeout ?? 30_000);
 	} catch (error) {
-		await client.close();
+		await client.close().catch(() => undefined);
 		throw error;
 	}
 }
@@ -324,15 +287,18 @@ async function connectHttpMcp(
 async function readSseResponse(
 	body: ReadableStream<Uint8Array>,
 	requestId: number | undefined,
+	signal: AbortSignal,
 	onReader?: (reader: ReadableStreamDefaultReader<Uint8Array>) => void,
-): Promise<JsonRpcResponse> {
+): Promise<JsonRpcResponse | undefined> {
 	const reader = body.getReader();
 	onReader?.(reader);
 	const decoder = new TextDecoder();
 	let buffer = '';
 	try {
 		for (;;) {
+			signal.throwIfAborted();
 			const chunk = await reader.read();
+			signal.throwIfAborted();
 			buffer += decoder.decode(chunk.value, { stream: !chunk.done });
 			const trailingCarriageReturn = !chunk.done && buffer.endsWith('\r');
 			const normalized = (trailingCarriageReturn ? buffer.slice(0, -1) : buffer).replace(/\r\n|\r/gu, '\n');
@@ -344,14 +310,16 @@ async function readSseResponse(
 				buffer = buffer.slice(boundary + 2);
 				const response = parseSseEvent(event, requestId);
 				if (response) {
-					await reader.cancel();
+					await reader.cancel().catch(() => undefined);
 					return response;
 				}
 			}
 			if (chunk.done) break;
 		}
+		signal.throwIfAborted();
 		const response = parseSseEvent(buffer, requestId);
 		if (response) return response;
+		if (requestId === undefined) return undefined;
 		throw new Error('MCP SSE response did not contain the requested message');
 	} catch (error) {
 		await reader.cancel().catch(() => undefined);
@@ -368,7 +336,13 @@ function parseSseEvent(event: string, requestId: number | undefined): JsonRpcRes
 		.map((line) => line.slice(5).replace(/^ /u, ''))
 		.join('\n');
 	if (!data || data === '[DONE]') return undefined;
-	const response = JSON.parse(data) as JsonRpcResponse;
+	let response: JsonRpcResponse;
+	try {
+		response = JSON.parse(data) as JsonRpcResponse;
+	} catch {
+		return undefined;
+	}
+	if (!response || typeof response !== 'object') return undefined;
 	return requestId === undefined || response.id === requestId ? response : undefined;
 }
 
@@ -379,10 +353,11 @@ export function parseHttpResponse(text: string, requestId: number | undefined, c
 	} catch {
 		if (!contentType.includes('text/event-stream')) throw new Error('Invalid MCP JSON response');
 	}
-	const events = text.replace(/\r\n/gu, '\n').split('\n\n');
+	const events = text.replace(/\r\n|\r/gu, '\n').split('\n\n');
 	for (const event of events) {
 		const response = parseSseEvent(event, requestId);
 		if (response) return response;
 	}
+	if (requestId === undefined) return { jsonrpc: '2.0', id: undefined, result: {} };
 	throw new Error('MCP SSE response did not contain the requested message');
 }

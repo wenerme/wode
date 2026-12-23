@@ -37,7 +37,7 @@ defaults:
     tts: speech
 ```
 
-`edge` is an alias of the `edge-tts` provider. HTTP voice discovery and speech synthesis support cancellation, timeout and bounded responses. Text is XML-escaped and split at safe Unicode boundaries for the Edge protocol.
+Use `edge-tts` for explicit provider selection. HTTP voice discovery and speech synthesis support cancellation, timeout and bounded responses. Text is XML-escaped and split at safe Unicode boundaries for the Edge protocol.
 
 ## Model-backed services
 
@@ -52,13 +52,13 @@ services:
     options:
       model: speech-model-id
       voice: voice-id
-      apiKeyEnv: SPEECH_API_KEY
+      apiKey: ${env.SPEECH_API_KEY}
 defaults:
   services:
     tts: models
 ```
 
-Omit `apiKeyEnv` for a self-hosted endpoint that does not require authentication. An inline `apiKey`, including an `env://NAME` reference, is also supported. Credentials are resolved only when creating a client for an actual operation.
+Omit `apiKey` for a self-hosted endpoint that does not require authentication. Use `${env.NAME}` to reference an environment variable; it is expanded only when resolving the service for an actual operation.
 
 ```sh
 woctl tts 'Hello' --service models --output-file speech.mp3

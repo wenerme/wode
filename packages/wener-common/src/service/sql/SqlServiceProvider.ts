@@ -1,51 +1,59 @@
 import type { ServiceProviderDefinition } from '../registry';
+import type { ServiceProviderContext } from '../runtime/types';
+import { ClickHouseServiceOptionsSchema, resolveSqlBackend, selectSqlProviderAlias, SqlServiceOptionsSchema } from './config';
+import { hasSqlBackendSelector, normalizeSqlDialect } from './dialect';
 import { createSqlService } from './server';
 import { SqlStaticServiceContract } from './SqlServiceContract';
-import { SqlOperations } from './operations';
-import { z } from 'zod';
+import { ClickHouseOperations, SqlOperations } from './operations';
 import { SqlServiceCapability, type ISqlService } from './ISqlService';
 
-export const SqlServiceOptionsSchema = z.strictObject({
-	dialect: z.string().min(1).optional(),
-	filename: z.string().min(1).optional(),
-	timeoutMs: z.number().int().min(1).optional(),
-	connectTimeoutMs: z.number().int().min(1).optional(),
-	maxRowLimit: z.number().int().min(1).optional(),
-	ssl: z.boolean().optional(),
-});
+export { SqlServiceOptionsSchema } from './config';
+
+async function createDatabaseService(context: ServiceProviderContext, allowClickHouse: boolean) {
+	if (typeof context.sqlDriver !== 'function') throw new Error('SQL driver is unavailable');
+	let backend: ReturnType<typeof resolveSqlBackend>;
+	try { backend = resolveSqlBackend(context.config); } catch { throw new Error('Invalid SQL service configuration'); }
+	if ((backend.dialect === 'clickhouse') !== allowClickHouse) throw new Error('Invalid SQL service configuration');
+	try {
+		const adapter = await context.sqlDriver(context);
+		// Only an unconstrained generic `sql` config leaves backend selection to an injected host.
+		if (hasSqlBackendSelector(context.config) && normalizeSqlDialect(adapter.dialect) !== backend.dialect) {
+			await adapter.close();
+			throw new Error('Unexpected SQL dialect');
+		}
+		return { sql: createSqlService({
+			adapter, readOnly: context.config.readOnly, type: allowClickHouse ? 'clickhouse' : 'sql',
+			maxRowLimit: backend.options.maxRowLimit,
+		}) };
+	} catch {
+		throw new Error('SQL driver creation failed');
+	}
+}
+
+const shared = { provides: [SqlServiceCapability], contract: SqlStaticServiceContract };
 
 export const SqlServiceProvider: ServiceProviderDefinition<ISqlService> = {
+	...shared,
 	name: 'sql',
 	title: 'SQL database',
-	description: 'Query and inspect SQLite and PostgreSQL databases using the host SQL driver.',
+	description: 'Query and inspect SQLite, PostgreSQL and MySQL databases using the host SQL driver.',
 	examples: [
 		{ command: 'woctl sql query "SELECT 1 AS value"', description: 'Run a read-only query.' },
 		{ command: 'woctl sql ping', description: 'Check the database connection.' },
 	],
-	aliases: ['sqlite', 'postgres', 'postgresql', 'pg'],
-	provides: [SqlServiceCapability],
+	aliases: ['sqlite', 'postgres', 'postgresql', 'pg', 'mysql'],
+	selectAlias: selectSqlProviderAlias,
 	optionsSchema: SqlServiceOptionsSchema,
-	contract: SqlStaticServiceContract,
 	operations: SqlOperations,
-	async create(context) {
-		if (typeof context.sqlDriver !== 'function') throw new Error('SQL driver is unavailable');
-		const maxRowLimit = context.config.options?.maxRowLimit;
-		if (
-			maxRowLimit !== undefined &&
-			(typeof maxRowLimit !== 'number' || !Number.isSafeInteger(maxRowLimit) || maxRowLimit < 1)
-		)
-			throw new Error('Invalid SQL service configuration');
-		try {
-			return {
-				sql: createSqlService({
-					adapter: await context.sqlDriver(context),
-					readOnly: context.config.readOnly,
-					type: 'sql',
-					maxRowLimit: maxRowLimit as number | undefined,
-				}),
-			};
-		} catch {
-			throw new Error('SQL driver creation failed');
-		}
-	},
+	create: (context) => createDatabaseService(context, false),
+};
+
+export const ClickHouseServiceProvider: ServiceProviderDefinition<ISqlService> = {
+	...shared,
+	name: 'clickhouse',
+	title: 'ClickHouse',
+	description: 'Query and inspect ClickHouse over HTTP(S) with typed parameters.',
+	optionsSchema: ClickHouseServiceOptionsSchema,
+	operations: ClickHouseOperations,
+	create: (context) => createDatabaseService(context, true),
 };

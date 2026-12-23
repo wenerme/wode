@@ -1,5 +1,6 @@
 import type { ServiceCallOptions, ServiceRuntimeClient } from '../../runtime/types';
 import type { ISqlService } from '../types';
+import { assertSqlParameterPrecision } from '../parameters';
 import { SqlServiceContract, type SqlServiceCallOptions, type SqlServiceInputs, type SqlServiceOutputs } from '../SqlServiceContract';
 
 /** Contract calls retain context locally; the generic transport receives cancellation only. */
@@ -54,6 +55,7 @@ export async function createSqlServiceToolClient(
 			const parsed = SqlServiceContract[toolName]['~orpc'].inputSchema!.safeParse(input);
 			if (!parsed.success) throw new TypeError('Invalid SQL service input');
 			if (toolName === 'exec' && (options.readOnly ?? true)) throw new Error('SQL service is read-only');
+			if (parsed.data && 'params' in parsed.data) assertSqlParameterPrecision(parsed.data.params);
 			try {
 				const cancellation = new Promise<never>((_resolve, reject) => {
 					cancel = () => reject(new Error('SQL operation cancelled'));

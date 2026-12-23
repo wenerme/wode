@@ -72,12 +72,11 @@ export function createAiCatalogCommands(serviceProviders: () => string[]): CliCo
 			{
 				name: 'add',
 				arguments: '<name>',
-				description: 'Add an AI provider; prefer environment variable references for credentials',
+					description: 'Add an AI provider; set apiKey to an environment reference in YAML or --input',
 				options: [
 					{ name: 'api', description: 'openai | openai-response | anthropic | gemini' },
 					{ name: 'url', description: 'Provider base URL' },
 					{ name: 'title', description: 'Display title' },
-					{ name: 'api-key-env', description: 'Environment variable name read by the Node host' },
 					{ name: 'input', description: 'Complete provider JSON or @file' },
 				],
 				async run({ args, options }, context) {
@@ -90,13 +89,14 @@ export function createAiCatalogCommands(serviceProviders: () => string[]): CliCo
 									api: optionString(options, 'api') ?? 'openai',
 									baseUrl: optionString(options, 'url'),
 									title: optionString(options, 'title'),
-									apiKeyEnv: optionString(options, 'api-key-env'),
 								};
 					} catch (error) {
 						if (error instanceof SyntaxError) throw new CliUsageError('Provider input must be valid JSON');
 						throw error;
 					}
-					const value = AiProviderSchema.parse(input);
+					const parsed = AiProviderSchema.safeParse(input);
+					if (!parsed.success) throw new CliUsageError('Invalid AI provider configuration');
+					const value = parsed.data;
 					if (!value.baseUrl && !Object.keys(value.endpoints ?? {}).length)
 						throw new CliUsageError('Provider requires --url or endpoint configuration');
 					await changeCommandConfig(context, options, (config, name) => {

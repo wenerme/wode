@@ -8,6 +8,8 @@ export type LinearFetch = (input: RequestInfo | URL, init?: RequestInit) => Prom
 export interface LinearHttpAdapterOptions {
 	fetch?: LinearFetch;
 	sleep?: (milliseconds: number, signal: AbortSignal) => Promise<void>;
+	/** Resolve authorization just in time for a request to the validated configured URL. */
+	getAuthorization?(options: { signal: AbortSignal }): Promise<string>;
 }
 
 export interface LinearRequestOptions extends LinearCallOptions {
@@ -83,11 +85,14 @@ export function createLinearTransport(
 				? { query, variables, operationName: requestOptions.operationName }
 				: { query, variables };
 			try {
+				const auth = options.getAuthorization ? await options.getAuthorization({ signal: controller.signal }) : authorization;
+				controller.signal.throwIfAborted();
 				response = await fetch(resolved.baseUrl, {
 					method: 'POST',
-					headers: { accept: 'application/json', 'content-type': 'application/json', authorization },
+					headers: { accept: 'application/json', 'content-type': 'application/json', authorization: auth },
 					body: JSON.stringify(payloadBody),
 					redirect: 'manual',
+					...(options.getAuthorization ? { credentials: 'omit', referrerPolicy: 'no-referrer' } : {}),
 					signal: controller.signal,
 				});
 			} catch (error) {

@@ -5,6 +5,7 @@ import type { EdgeTtsSocketFactory } from '@wener/client/tts';
 import type {
 	LocalFileSystemFactory,
 	ResolvedServiceContext,
+	SelectServiceProviderAlias,
 	ServiceContract,
 	ServiceOperation,
 	ServiceOptionsSchema,
@@ -25,6 +26,7 @@ export * from './ServiceCapability';
 export interface ServiceProviderDefinition<S = unknown> extends ServiceProviderMetadata {
 	name: string;
 	aliases?: readonly string[];
+	selectAlias?: SelectServiceProviderAlias;
 	provides: readonly ServiceCapability<S>[];
 	/** Execution identities a caller may request; the provider validates the requested value. */
 	identities?: readonly string[];
@@ -33,12 +35,14 @@ export interface ServiceProviderDefinition<S = unknown> extends ServiceProviderM
 	optionsSchema?: ServiceOptionsSchema;
 	/** Configuration admission that needs neither environment values nor a client. */
 	checkConfig?(config: Readonly<CliServiceConfig>): void;
-	/** Resolve raw connection fields through the provider's authorized host, not the registry environment. */
+	/** This provider resolves raw connection fields through its own authorized host port, not the registry environment. */
 	configResolution?: 'provider';
-	/** Exact credential fields in which the provider can resolve local secret references. */
+	/** With references in these exact fields, give the provider raw config; only its authorized host can resolve it. */
 	secretFields?: readonly (readonly string[])[];
-	/** This provider cannot delegate CLI tool calls to an independently injected runtime. */
+	/** Do not dispatch CLI tool calls for this provider to an injected runtime with an independent tool surface. */
 	localRuntimeOnly?: boolean;
+	/** Selection-dependent option values; the provider uses the common resolver only for the chosen branch. */
+	lazyConfigOptions?: readonly string[];
 	contract?: ServiceContract;
 	/** When present, this is the complete tool set, including an explicitly empty set. */
 	operations?: Readonly<Record<string, ServiceOperation<S>>>;
@@ -75,11 +79,13 @@ export interface ServiceDirectoryEntry {
 interface RegisteredProvider {
 	readonly name: string;
 	readonly aliases: readonly string[];
+	readonly selectAlias?: SelectServiceProviderAlias;
 	readonly provides: readonly string[];
 	readonly optionsSchema?: ServiceOptionsSchema;
 	readonly checkConfig?: ServiceProviderDefinition['checkConfig'];
 	readonly configResolution?: ServiceProviderDefinition['configResolution'];
 	readonly secretFields?: ServiceProviderDefinition['secretFields'];
+	readonly lazyConfigOptions?: readonly string[];
 	readonly contract?: ServiceContract;
 	readonly create: ServiceProviderDefinition['create'];
 }
@@ -228,11 +234,13 @@ export class ServiceRegistry {
 		return {
 			name: provider.name,
 			aliases: Object.freeze([...aliases]),
+			selectAlias: provider.selectAlias,
 			provides: Object.freeze([...provider.provides]) as readonly string[],
 			optionsSchema: provider.optionsSchema,
 			checkConfig: provider.checkConfig,
 			configResolution: provider.configResolution,
 			secretFields: provider.secretFields && Object.freeze(provider.secretFields.map((field) => Object.freeze([...field]))),
+			lazyConfigOptions: provider.lazyConfigOptions && Object.freeze([...provider.lazyConfigOptions]),
 			contract: provider.contract,
 			create: provider.create,
 		};
@@ -258,11 +266,10 @@ export class ServiceRegistry {
 				if (!candidates.includes(exact)) throw new Error('Named service is unavailable');
 				return exact;
 			}
-			const named = candidates.filter(
-				(service) =>
-					this.#providerFor(service.config.provider)?.name === explicitName ||
-					this.#providerFor(service.config.provider)?.aliases.includes(explicitName),
-			);
+			const provider = this.#providerFor(explicitName);
+			const selection = provider?.selectAlias?.(explicitName);
+			const named = candidates.filter((service) => provider === this.#providerFor(service.config.provider) &&
+				(!selection || selection.matches(service.config)));
 			if (named.length === 1) return named[0];
 			if (named.length > 1) throw new Error('Ambiguous service selection');
 			throw new Error('Named service is unavailable');
@@ -282,12 +289,15 @@ export class ServiceRegistry {
 		if (existing) return existing.promise as Promise<Record<PropertyKey, unknown>>;
 		const promise = Promise.resolve()
 			.then(() => {
-				const hasLocalSecret = assertServiceSecretReferences(service.config, provider.secretFields);
+				const localSecret = assertServiceSecretReferences(service.config, provider.secretFields);
 				provider.checkConfig?.(service.config);
-				const providerResolution = provider.configResolution === 'provider' || hasLocalSecret;
+				const providerResolution = provider.configResolution === 'provider' || localSecret;
 				return provider.create({
 					name: service.name,
-					config: providerResolution ? service.config : resolveCliServiceConfigEnv(service.config, this.#getEnv),
+					config: providerResolution ? service.config : resolveCliServiceConfigEnv(service.config, this.#getEnv, {
+						provider: provider.name,
+						lazyOptions: provider.lazyConfigOptions,
+					}),
 					context: this.#context,
 					fetch: this.#fetch,
 					sqlDriver: this.#sqlDriver,

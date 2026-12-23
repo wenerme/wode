@@ -78,6 +78,8 @@ export function defineCommand<C>(command: CliCommand<C>): CliCommand<C> {
 
 export class CliUsageError extends Error {}
 
+export const CliHelpOption: CliOption = { name: 'help', aliases: ['h'], type: 'boolean', description: 'Show help' };
+
 export const CliOutputOptions: readonly CliOption[] = [
 	{
 		name: 'output',

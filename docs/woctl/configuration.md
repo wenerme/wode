@@ -46,7 +46,7 @@ defaults:
 
 Native parser 要求 `services` 是数组，每项有唯一 `name`，并且有 `type` 或 `api`。两者同时提供时优先使用 `type`；建议仅填一个以避免误解。只写 `provider` 的数组项不合法。`defaults` 必须是 `{ services: { ... } }`，不能直接写 `defaults: { sql: db }`。内部内存索引的 services map 和 flat defaults 不属于 native 文件格式。
 
-不支持在文件内写 `contexts`、`removeServices`。context 文件不能写 `version` 或 `currentContext`。名称匹配 `[a-zA-Z0-9][a-zA-Z0-9_.-]*`。同一文件内服务重名会报配置错误。
+不支持在文件内写 `contexts`、`removeServices`。旧 `mcpServers` 也会报错，请迁移到 [`services` 下的 `type: mcp`](service/mcp.md#迁移旧配置)。context 文件不能写 `version` 或 `currentContext`。名称匹配 `[a-zA-Z0-9][a-zA-Z0-9_.-]*`。同一文件内服务重名会报配置错误。
 
 ## Context 与覆盖
 
@@ -62,7 +62,7 @@ woctl --config ./woctl.yaml -c local service list --json
 
 非 `local` context 必须有对应物理文件。缺失基础文件或 `local` 文件可使用空配置；其他缺失 context 不会自动创建。`context use` 修改基础文件的默认选择；`-c` 只影响本次调用。
 
-基础与 context 的服务按名称合并，**同名条目整条替换**，不是逐字段合并。defaults 按键覆盖。AI providers、prompts、MCP servers 也按名称覆盖；`defaultModel` 优先采用 context 值。
+基础与 context 的服务按名称合并，**同名条目整条替换**，不是逐字段合并。defaults 按键覆盖。AI providers 和 prompts 也按名称覆盖；`defaultModel` 优先采用 context 值。
 
 用同名 `disabled: true` 条目可以在 context 中禁止继承服务。也支持 `enabled: false`，两种标志不能矛盾。删除 context 自有条目后，继承项可能重新出现。没有删除继承服务的 tombstone 语法。
 
@@ -101,31 +101,59 @@ woctl service remove search
 | `WOCTL_CONFIG` | Native 配置入口 |
 | `WOCTL_CONTEXT` | 本次 context |
 | `WOCTL_LOG_LEVEL` | 日志级别 |
-| `DOCS_AI_KEY` | 示例 AI `apiKeyEnv` 引用，需由使用者自行提供 |
-| `OPENOBSERVE_TOKEN` | 示例 OpenObserve `accessTokenEnv` 引用，需由使用者自行提供 |
 
-旧 `WOCLI_CONFIG/CONTEXT/LOG_LEVEL` 仍作为读取回退，`WOCTL_*` 优先。普通 `headers`、MCP `headers/env`、SQL URL 不执行 `${VAR}` 字符串插值；不要把假的环境变量占位符当成自动认证。AI 有明确的 `apiKeyEnv`，其用法见 [AI](service/ai.md)；OpenObserve 使用 `accessTokenEnv`、`usernameEnv`、`passwordEnv`，见 [OpenObserve](service/openobserve.md)。
+旧 `WOCLI_CONFIG/CONTEXT/LOG_LEVEL` 仍作为读取回退，`WOCTL_*` 优先。
 
-Native service 配置中的字符串字段支持精确的 `env://NAME` 引用，解析发生在实际创建 service 时，不发生在 help、schema、list 或命令树构建阶段。例如：
+### 环境变量引用
+
+在普通配置字段里写 `${env.NAME}`，不添加另一套 `xxxEnv` 字段。例如：
 
 ```yaml
 services:
   - name: observe
     type: openobserve
-    baseUrl: env://OPENOBSERVE_URL
+    baseUrl: '${env.OPENOBSERVE_URL}'
     options:
-      accessToken: env://OPENOBSERVE_TOKEN
+      accessToken: '${env.OPENOBSERVE_TOKEN}'
+  - name: docs
+    type: fs
+    options:
+      url: https://dav.example.test/files/
+      username: '${env.DAV_USERNAME}'
+      password: '${env.DAV_PASSWORD}'
 ```
+
+只识别 `${env.NAME}`，其中变量名是 `[A-Za-z_][A-Za-z0-9_]*`。可以拼接字符串，例如 `Authorization: 'Bearer ${env.TOKEN}'`。缺失时报错；空值仍是空字符串，接着按原字段规则校验。变量值只展开一次，不转成布尔值或数字，不执行表达式。`${NAME}` 和 `{{…}}` 不属于此配置语法；`$${env.NAME}` 可写出字面的 `${env.NAME}`。在 shell 命令里用单引号传包含引用的参数。
+
+完整 URL 可以由一个变量提供。URL 中拼接的凭据、路径和查询参数按组件编码；主机名和端口引用分别校验。URI 中 Basic 认证的顺序是 `https://username:password@host/`，优先使用独立字段以免把凭据带入 URL。账号展示、配置保存、帮助和本地预览依然使用原配置，不写回展开值。只对要创建的服务或要请求的 AI endpoint 展开连接配置；不会替换服务/模型标识、选项键、业务输入或提示词正文。
+
+原有整值 `env://NAME`、旧配置中的 `*Env` 继续作为输入兼容；新配置与服务选项目录只使用普通字段。若同时填写旧服务字段与其新字段，服务拒绝运行并提示冲突。不会自动重写已有配置。
 
 项目根目录的 dotenv 文件按以下优先级提供引用值：`process.env` > `.env.local` > `.env` > `.wode/.env.local` > `.wode/.env`。dotenv 只由 Node native host 读取，不写回 `process.env`，Web 和 shell host 需要显式注入 `getEnv`。
 
-`baseUrl` 也可写成完整的 `'${env.NAME}'` 或带静态协议的 URL 模板，例如 `'https://${env.SERVICE_HOST}'`。URL 在配置时只做静态校验，执行时展开一次。Vault 的 URL 和 token 只使用实际进程环境，不使用项目 dotenv。
+### 本机秘密引用
 
-## 本机秘密引用
+在 macOS 上，可以先把一个值存入系统钥匙串，再在受信的用户配置（默认 `~/.wode`）中引用它：
 
-在受信任的用户配置里，可以用 `'${secrets.NAME}'` 作为 [Vault](service/vault.md) 的整个 `options.auth.token` 值，连接地址必须为固定 HTTPS origin。它不是字符串插值，不可拼接进 URL 或 header，也不从环境变量或其他后端回退。只有真正需要凭据的请求才会查询本机秘密，解析值不写回配置。
+```sh
+woctl secret create LINEAR_KEY --input @./private-token
+```
 
-在支持的原生宿主上，用 `woctl secret create NAME --input @file` 从私有文件录入，不覆盖已有秘密；`--input -` 只接受管道或重定向，不接受终端输入。macOS 可使用原生钥匙串；Bun 读取本机秘密时须用 `--no-env-file` 启动。普通 `--json`、帮助和目录发现不会显示秘密。
+`--input -` 也可从管道读取；拒绝在终端里直接输入，以免回显秘密。输入按原样保存为 UTF-8（包括结尾换行），上限 16 KiB；命令不接收命令行明文，也不覆盖已有条目。存储条目的 service 是 `woctl`，name 是这里的 `LINEAR_KEY`。
+
+```yaml
+services:
+  - name: work
+    type: linear
+    options:
+      apiKey: '${secrets.LINEAR_KEY}'
+```
+
+首版只接受凭据字段的整值引用：Linear 的 `options.apiKey` / `options.accessToken`，以及 Vault 或 OpenBao 的 `options.auth.token`。引用名匹配 `[A-Za-z_][A-Za-z0-9_]*`（最多 128 字符）；不支持拼接进其他字符串、headers、URL 或业务输入。`secret create` 不读取服务配置；帮助、catalog、静态 schema、服务列表和 dry-run 不查询秘密。不将展开值写回配置。
+
+选中受信服务、检查 HTTPS 地址后才查询。使用本机秘密时，`baseUrl` 需为字面的 HTTPS 地址，或省略以使用 provider 固定默认地址，不能通过环境变量选择目标。项目配置不能改变本机凭据服务的选择或覆盖其连接。缺失、为空或无法访问会报错，不回退到环境变量或另一个后端；现有 `${env.NAME}` 凭据仍可使用，适合 CI。
+
+macOS 原生宿主优先用系统 Keychain。若用 Bun，需要以 `bun --no-env-file` 启动且不能同时指定 `--env-file`，避免 Bun 在 woctl 启动前加载项目 dotenv；没有原生钥匙串端口时可以使用只读 `Bun.secrets`。宿主关闭 TLS 校验时不读取本机秘密。`secret create` 仍需要支持原子创建的本机存储端口，不使用 Bun 的覆盖式 `set`。
 
 ## 宿主边界与核验
 

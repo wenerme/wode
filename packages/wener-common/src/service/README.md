@@ -41,4 +41,4 @@ try {
 
 SQL 使用同一套 typed registry：`type: sqlite`、`type: postgres` 等配置实例由 `sql` capability 选择，`ISqlService` 提供 `query`、`exec`、`ping`、`listObject` 和 `describeObject`。`woctl sql query` 始终只读，`woctl sql exec` 必须带 `--yes`；参数通过 `params` 或 `--var` 独立绑定，SQL 文本不会插值。表发现走对象 API，CLI 不拼接 `information_schema`。Native host 注入 SQLite/PostgreSQL driver，浏览器 host 可以使用远程 schema/call runtime。
 
-OpenObserve 使用 `type: openobserve`（别名 `oo`）与 `openobserve` capability；先由独立 `@wener/client/openobserve` 实现协议，再由 typed provider 生成 schema/call 与 CLI。`IOpenObserveService` 提供 health/status、stream 目录/schema/设置/删除、SQL/trace/values/around 查询和 JSON/NDJSON 写入；service 与 adapter 都检查只读策略，CLI 写命令另要求 `--yes`。凭据的 `accessTokenEnv/usernameEnv/passwordEnv` 在懒创建时通过宿主 `getEnv` 解析，help/schema 不读取秘密。完整配置、流程及覆盖见仓库 `docs/woctl/service/openobserve.md`。
+OpenObserve 使用 `type: openobserve`（别名 `oo`）与 `openobserve` capability；协议由 `@wener/client/openobserve` 实现，typed provider 生成 schema/call 与 CLI。service 与 adapter 都检查只读策略，CLI 写命令另要求 `--yes`。`accessToken`、`username` 和 `password` 可以使用 `${env.NAME}`，由公共配置层在服务需要时解析。完整配置、流程及覆盖见仓库 `docs/woctl/service/openobserve.md`。

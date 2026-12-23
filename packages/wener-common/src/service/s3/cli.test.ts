@@ -12,9 +12,9 @@ const context = (args: string[] = [], options: ServiceCliInputContext['options']
 });
 
 describe('S3 CLI preparation', () => {
-	it('exposes the s3 name and s3mini alias', () => {
+	it('exposes s3 without using the name of its underlying client as an alias', () => {
 		expect(S3CliDefinition.name).toBe('s3');
-		expect(S3CliDefinition.aliases).toContain('s3mini');
+		expect(S3CliDefinition.aliases ?? []).not.toContain('s3mini');
 		expect(S3CliDefinition.commands.filter((entry) => entry.mutating).map((entry) => entry.name)).toEqual(['put', 'delete']);
 	});
 

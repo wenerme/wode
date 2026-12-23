@@ -8,7 +8,7 @@ import { HonchoServiceCapability, HonchoServiceContract, HonchoServiceProvider }
 
 type Call = { url: string; method?: string; body?: unknown; headers: Headers };
 
-function setup({ readOnly = true, options = { apiKeyEnv: 'HONCHO_FIXTURE_KEY', workspaceId: 'ws', peerId: 'me' } as Record<string, unknown>, response = (): unknown => ({}) } = {}) {
+function setup({ readOnly = true, options = { apiKey: '${env.HONCHO_FIXTURE_KEY}', workspaceId: 'ws', peerId: 'me' } as Record<string, unknown>, response = (): unknown => ({}) } = {}) {
 	const calls: Call[] = [];
 	const getEnv = vi.fn((name: string) => (name === 'HONCHO_FIXTURE_KEY' ? 'fixture-key' : undefined));
 	const fetch = vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
@@ -135,7 +135,7 @@ describe('Honcho service provider', () => {
 	it('rejects conflicting or missing credentials on load', async () => {
 		const conflict = setup({ options: { apiKey: 'a', apiKeyEnv: 'HONCHO_FIXTURE_KEY' } });
 		await expect(conflict.registry.load(HonchoServiceCapability, 'mem')).rejects.toThrow();
-		const missing = setup({ options: { apiKeyEnv: 'HONCHO_MISSING' } });
+		const missing = setup({ options: { apiKey: '${env.HONCHO_MISSING}' } });
 		await expect(missing.registry.load(HonchoServiceCapability, 'mem')).rejects.toThrow();
 		expect(conflict.fetch).not.toHaveBeenCalled();
 	});

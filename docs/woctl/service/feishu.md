@@ -15,7 +15,7 @@ woctl service list --json
 静态 catalog 包含所有已注册命令，不需要配置服务或凭据。如果 catalog 已有 `feishu`，添加连接即可；如果没有，先更新安装包或重建本地 CLI。
 
 ```sh
-woctl service add feishu --type feishu --option appIdEnv=FEISHU_APP_ID --option appSecretEnv=FEISHU_APP_SECRET
+woctl service add feishu --type feishu --option 'appId=${env.FEISHU_APP_ID}' --option 'appSecret=${env.FEISHU_APP_SECRET}'
 woctl feishu --help
 woctl feishu api list --api-service im --risk read --json
 woctl feishu api describe im.chats.get --json
@@ -36,13 +36,15 @@ node --import tsx apps/woctl/src/cli/main.ts --config apps/woctl/examples/woctl.
 
 ## 从 wode-feishu-cli 迁移
 
-旧 CLI 的每个 `contexts.<name>` 对应 woctl 的一个 `type: feishu` 服务。凭据不写进配置：配置里只记录环境变量名，值放在项目的 `.wode/.env.local`、`.env.local` 或进程环境变量中。
+旧 CLI 的每个 `contexts.<name>` 对应 woctl 的一个 `type: feishu` 服务。凭据字段支持直接值和 `${env.NAME}` 引用。建议把值放在项目的 `.wode/.env.local`、`.env.local` 或进程环境变量中，配置只写引用。命令行示例用单引号防止 shell 展开引用。
+
+应用和 webhook 的凭据分别按需读取。只用 webhook 时可以省略应用凭据；需要签名时配置 `webhookSecret`。已有用户授权仍有效时，读取授权不需要展开 `appSecret`。
 
 | 旧 `contexts.<name>` 字段 | woctl |
 | --- | --- |
-| `appId` / `appSecret` | `options.appIdEnv` / `options.appSecretEnv`，指向保存实际值的变量 |
+| `appId` / `appSecret` | `options.appId` / `options.appSecret` |
 | `domain: feishu \| lark` | `options.domain`（默认 `feishu`） |
-| `webhookUrl` / `webhookSign` | `options.webhookUrlEnv` / `options.webhookSecretEnv` |
+| `webhookUrl` / `webhookSign` | `options.webhookUrl` / `options.webhookSecret` |
 | `tokenCache` | 丢弃；tenant token 在进程内按需获取 |
 | `auth`（用户 token） | 丢弃；在 woctl 中重新 `auth login`，授权保存在本机用户目录，而不是配置文件 |
 | 只读 / 可写 | 新增服务默认只读；`service add --writable` 写入 `readOnly: false` |
@@ -50,7 +52,7 @@ node --import tsx apps/woctl/src/cli/main.ts --config apps/woctl/examples/woctl.
 
 ```sh
 # .wode/.env.local: FEISHU_WORK_APP_ID=cli_xxx and FEISHU_WORK_APP_SECRET=… (placeholders)
-woctl service add work --type feishu --option appIdEnv=FEISHU_WORK_APP_ID --option appSecretEnv=FEISHU_WORK_APP_SECRET
+woctl service add work --type feishu --option 'appId=${env.FEISHU_WORK_APP_ID}' --option 'appSecret=${env.FEISHU_WORK_APP_SECRET}'
 woctl service verify --json
 woctl feishu --service work whoami --json
 woctl feishu --service work auth login --scope contact:user.base:readonly
@@ -74,8 +76,8 @@ services:
   - name: xiaopai
     type: feishu
     options:
-      appIdEnv: FEISHU_XIAOPAI_APP_ID          # values live in .wode/.env.local, not here
-      appSecretEnv: FEISHU_XIAOPAI_APP_SECRET
+      appId: '${env.FEISHU_XIAOPAI_APP_ID}'
+      appSecret: '${env.FEISHU_XIAOPAI_APP_SECRET}'
       redirectUri: http://localhost:9999/callback
 ```
 
@@ -108,7 +110,7 @@ woctl feishu --service xiaopai auth login --all --exclude okr:okr     # later: t
 `--dry-run` 只在本机按同一合同生成请求预览，不需要可写服务和确认，也不读凭据、不发请求。建议先预览，确认无误后再带上确认参数执行。
 
 ```sh
-woctl service add work --type feishu --writable --option appIdEnv=FEISHU_WORK_APP_ID --option appSecretEnv=FEISHU_WORK_APP_SECRET
+woctl service add work --type feishu --writable --option 'appId=${env.FEISHU_WORK_APP_ID}' --option 'appSecret=${env.FEISHU_WORK_APP_SECRET}'
 woctl feishu --service work message send --chat CHAT_ID --text 'hello' --dry-run --json
 woctl feishu --service work message send --chat CHAT_ID --text 'hello' --yes
 woctl feishu --service work message delete MESSAGE_ID --yes --confirm-high-risk

@@ -45,7 +45,7 @@ export function createServiceRuntime(options: {
 				if (!provider.deferConfigResolution) assertServiceSecretReferences(config);
 				return provider.create({
 					name,
-					config: provider.deferConfigResolution ? config : resolveCliServiceConfigEnv(config, options.getEnv),
+					config: provider.deferConfigResolution ? config : resolveCliServiceConfigEnv(config, options.getEnv, { provider: provider.name }),
 					context,
 					fetch: options.fetch ?? globalThis.fetch.bind(globalThis),
 					sqlDriver: options.sqlDriver,
@@ -97,7 +97,7 @@ export function createServiceRuntime(options: {
 			assertDryRunSupported(tool.annotations?.supportsDryRun, body.input);
 			if (
 				context.services[params.service].readOnly !== false &&
-				tool.annotations?.readOnlyHint !== true &&
+				(tool.annotations?.writeRisk !== undefined || tool.annotations?.readOnlyHint !== true) &&
 				!isDryRunBypass(tool.annotations?.supportsDryRun, body.input)
 			)
 				throw new Error('Selected service is read-only');

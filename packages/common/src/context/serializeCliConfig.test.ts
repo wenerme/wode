@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createMemoryCliConfigStore, parseCliConfig, resolveCliContext } from './CliConfig';
+import { CliConfigError } from './configObject';
 import { serializeCliConfig } from './serializeCliConfig';
 
 describe('CLI configuration serialization', () => {
@@ -98,6 +99,21 @@ describe('CLI configuration serialization', () => {
 		expect(Object.hasOwn(restored.services.demo, '__proto__')).toBe(true);
 		expect(Object.hasOwn(restored.contexts.local, '__proto__')).toBe(true);
 		expect(({} as Record<string, unknown>).fixture).toBeUndefined();
+	});
+
+	it('requires manual migration of the former MCP map in root and inline context records', async () => {
+		const message = 'mcpServers is no longer supported; move entries to services with type: mcp';
+		const legacy = { 'fixture-secret': { headers: { Authorization: 'fixture-secret' } } };
+		for (const value of [{ mcpServers: legacy }, { contexts: { 'fixture-secret': { mcpServers: legacy } } }]) {
+			expect(() => parseCliConfig(value)).toThrow(new CliConfigError(message));
+		}
+		const initial = { services: [{ name: 'docs', type: 'mcp', options: { transport: 'http', url: 'https://example.test/mcp' } }],
+			metadata: { mcpServers: 'unrelated extension' } };
+		const config = parseCliConfig(initial);
+		const store = createMemoryCliConfigStore(initial);
+		await expect(store.save({ ...config, mcpServers: legacy })).rejects.toThrow(new CliConfigError(message));
+		expect(serializeCliConfig(await store.load()).services).toMatchObject(initial.services);
+		expect(serializeCliConfig(config).metadata).toEqual(initial.metadata);
 	});
 
 	it('isolates initial/save inputs, loaded values, effective snapshots and serialization outputs', async () => {

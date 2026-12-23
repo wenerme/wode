@@ -1,6 +1,7 @@
 import { z } from 'zod';
-import { hasConfigEnvTemplate, isWholeConfigEnvReference, previewConfigUrl, resolveConfigEnvString, type ConfigEnvLookup } from './configEnv';
+import { hasConfigEnvTemplate, isWholeConfigEnvReference, previewConfigUrl, resolveConfigEnv, type ConfigEnvLookup } from './configEnv';
 import { CliConfigError, configErrorMessage, configObject, isConfigRecord } from './configObject';
+import { canonicalServiceProvider, normalizeLegacyServiceEnvOptions } from './legacyEnvOptions';
 
 export const CliConfigNameSchema = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/, 'Invalid configuration name');
 const serviceType = z
@@ -51,31 +52,46 @@ export const CliServiceConfigSchema = serviceConfig.transform(
 
 export type CliServiceConfig = z.infer<typeof CliServiceConfigSchema>;
 
-const ENV_REFERENCE = /^env:\/\/([A-Za-z_][A-Za-z0-9_]*)$/u;
+const connectionUrlOptions = new Set([
+	'url',
+	'baseUrl',
+	'dataBaseUrl',
+	'adminBaseUrl',
+	'endpoint',
+	'webhookUrl',
+	'redirectUri',
+]);
+const dataMapFields = new Set(['headers', 'env', 'args', 'query', 'queryParams']);
+const staticProviderOptions: Readonly<Record<string, readonly string[]>> = {
+	sql: ['dialect'],
+	clickhouse: ['dialect'],
+	mcp: ['transport'],
+};
 
-/** Resolve baseUrl templates and legacy exact env:// values once, without rewriting the input. */
+/** Resolve only fields used for the selected service connection, never routing or display metadata. */
 export function resolveCliServiceConfigEnv(
 	config: CliServiceConfig,
 	getEnv?: ConfigEnvLookup,
+	settings: { provider?: string; lazyOptions?: readonly string[] } = {},
 ): CliServiceConfig {
-	function resolve(value: unknown): unknown {
-		if (typeof value === 'string') {
-			const match = ENV_REFERENCE.exec(value);
-			if (!match) return value;
-			const resolved = getEnv?.(match[1]);
-			if (resolved === undefined) throw new CliConfigError(`Environment variable ${match[1]} is unavailable`);
-			return resolved;
-		}
-		if (Array.isArray(value)) return value.map(resolve);
-		if (value && typeof value === 'object')
-			return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, resolve(entry)]));
-		return value;
+	const { baseUrl, headers, options, ...rest } = config;
+	const provider = canonicalServiceProvider(settings.provider ?? config.provider);
+	const normalized = normalizeLegacyServiceEnvOptions(provider, options);
+	for (const key of Object.hasOwn(staticProviderOptions, provider) ? staticProviderOptions[provider] : []) {
+		const value = normalized?.[key];
+		if (typeof value === 'string' && hasConfigEnvTemplate(value))
+			throw new CliConfigError(`Environment references are not supported in options.${key}`);
 	}
-	const { baseUrl, ...fields } = config;
-	const resolved = resolve(fields) as Omit<CliServiceConfig, 'baseUrl'>;
-	const url = baseUrl === undefined ? undefined : resolveConfigEnvString(baseUrl, getEnv, { url: true });
-	if (url !== undefined && !absoluteUrl.safeParse(url).success) throw new CliConfigError('Invalid service URL');
-	const result = CliServiceConfigSchema.safeParse({ ...resolved, ...(url !== undefined && { baseUrl: url }) });
+	const lazyEntries = Object.entries(normalized ?? {}).filter(([key]) => settings.lazyOptions?.includes(key));
+	const eager = normalized && (lazyEntries.length
+		? Object.fromEntries(Object.entries(normalized).filter(([key]) => !settings.lazyOptions!.includes(key))) : normalized);
+	const resolved = resolveConfigEnv({ ...(baseUrl === undefined ? {} : { baseUrl }),
+		...(headers === undefined ? {} : { headers }), ...(eager === undefined ? {} : { options: eager }),
+	}, getEnv, { urlValue: ([root, ...path]) => root === 'baseUrl' || (root === 'options' &&
+		!path.slice(0, -1).some((key) => dataMapFields.has(key)) && connectionUrlOptions.has(path.at(-1) ?? '')) }) as Pick<CliServiceConfig, 'baseUrl' | 'headers' | 'options'>;
+	if (lazyEntries.length) resolved.options = { ...resolved.options, ...Object.fromEntries(lazyEntries) };
+	if (resolved.baseUrl !== undefined && !absoluteUrl.safeParse(resolved.baseUrl).success) throw new CliConfigError('Invalid service URL');
+	const result = CliServiceConfigSchema.safeParse({ ...rest, ...resolved });
 	if (!result.success) throw new CliConfigError(configErrorMessage(result.error));
 	return result.data;
 }

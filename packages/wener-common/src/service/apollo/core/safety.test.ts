@@ -41,12 +41,25 @@ describe('Apollo public configuration', () => {
 		'https://user:password@example.test',
 		'https://example.test?token=fixture',
 		'https://example.test/#fragment',
-	])('rejects unsafe endpoint %s before adapter creation', (baseUrl) => {
+		'${env.APOLLO_URL}',
+		'env://APOLLO_URL',
+		'https://${env.APOLLO_HOST}',
+		'https://example.test/${env.APOLLO_PATH}',
+	])('rejects unsafe or unresolved endpoint %s before adapter creation', (baseUrl) => {
 		const createAdapter = vi.fn();
+		expect(ApolloConnectionConfigSchema.safeParse({ ...options, admin: { baseUrl } }).success).toBe(false);
 		expect(() => createApolloService({ ...options, admin: { baseUrl } }, { createAdapter })).toThrow(
 			'Apollo connection config is invalid',
 		);
 		expect(createAdapter).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		'${env.APOLLO_URL}',
+		'env://APOLLO_URL',
+		'https://${env.APOLLO_HOST}',
+	])('keeps pre-resolution options schema accepting env template %s', (baseUrl) => {
+		expect(ApolloServiceOptionsSchema.safeParse({ ...options, admin: { baseUrl } }).success).toBe(true);
 	});
 });
 

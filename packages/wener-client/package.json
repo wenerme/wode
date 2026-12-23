@@ -19,6 +19,7 @@
 		"./ai/message-generation": "./src/ai/message-generation/index.ts",
 		"./ai/message-generation/*": "./src/ai/message-generation/*.ts",
 		"./mcp": "./src/mcp/index.ts",
+		"./mcp/node": "./src/mcp/node.ts",
 		"./17dz": "./src/17dz/index.ts",
 		"./17dz/crypto": "./src/17dz/crypto/index.ts",
 		"./17dz/flow": "./src/17dz/flow/index.ts",
@@ -177,6 +178,10 @@
 			"./mcp": {
 				"types": "./src/mcp/index.ts",
 				"default": "./lib/mcp/index.js"
+			},
+			"./mcp/node": {
+				"types": "./src/mcp/node.ts",
+				"default": "./lib/mcp/node.js"
 			},
 			".": {
 				"types": "./src/index.ts",

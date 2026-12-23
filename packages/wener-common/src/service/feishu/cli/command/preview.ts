@@ -5,7 +5,7 @@ import type { IFeishuService } from '../../IFeishuService';
 import { type FeishuCallOptions } from '../../flows/bind';
 
 /** Placeholder credential names: a preview resolves no credential, so their values are never read. */
-const PREVIEW_OPTIONS = { appIdEnv: 'FEISHU_PREVIEW_APP_ID', appSecretEnv: 'FEISHU_PREVIEW_APP_SECRET' };
+const PREVIEW_OPTIONS = { appId: 'preview', appSecret: 'preview' };
 
 const refusal = (what: string) =>
 	new FeishuServiceError(FeishuServiceErrorCodes.InvalidConfig, `A Feishu preview must not ${what}`);

@@ -305,7 +305,7 @@ function setup(options: { local?: boolean; domain?: 'feishu' | 'lark' } = {}) {
 					name: 'chat',
 					type: 'feishu',
 					readOnly: true,
-					options: { ...(options.domain ? { domain: options.domain } : {}), appIdEnv: 'FEISHU_APP_ID', appSecretEnv: 'FEISHU_APP_SECRET', webhookUrlEnv: 'FEISHU_HOOK' },
+					options: { ...(options.domain ? { domain: options.domain } : {}), appId: '${env.FEISHU_APP_ID}', appSecret: '${env.FEISHU_APP_SECRET}', webhookUrl: '${env.FEISHU_HOOK}' },
 				},
 			],
 		}),

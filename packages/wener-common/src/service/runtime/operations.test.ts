@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
+import { oc } from '@orpc/contract';
 import { z } from 'zod';
 import { defineServiceCapability, ServiceRegistry, type ServiceProviderDefinition } from '../registry';
 import type { IRedisService } from '../redis';
 import { SqlServiceCapability, type ISqlService } from '../sql/ISqlService';
 import { createServiceProviderAdapter } from './createServiceProviderAdapter';
+import { defineContractOperation, type ServiceToolMeta } from './contract';
 import { defineServiceOperation } from './defineServiceOperation';
 import type { ServiceCallOptions, ServiceTool } from './types';
 
@@ -155,10 +157,35 @@ describe('registered service operations', () => {
 		expect(load).not.toHaveBeenCalled();
 		await registry.close();
 	});
+
+	it('projects declared write risk but keeps local checks out of the schema and before service creation', async () => {
+		const preflight = vi.fn(() => { throw new TypeError('Rejected fixture'); });
+		const policy = { preflight };
+		const create = vi.fn((): never => { throw new Error('must not load'); });
+		const procedure = oc.$meta<ServiceToolMeta>({}).input(input).output(input);
+		const define = (contract: typeof procedure) => defineContractOperation({
+			capability: OperationTestCapability, contract, policy, invoke: (service, value, options) => service.echo(value, options),
+		});
+		expect(() => define(procedure.meta({ readOnlyHint: true, writeRisk: 'high-risk-write' }))).toThrow('cannot be read-only');
+		const write = define(procedure.meta({ writeRisk: 'high-risk-write' }));
+		const adapter = createServiceProviderAdapter({ name: 'checked', provides: [OperationTestCapability], operations: { write }, create });
+		policy.preflight = vi.fn();
+		expect(adapter.operationPolicies?.write.preflight).toBe(preflight);
+		const config = { provider: 'checked', readOnly: false };
+		const client = await adapter.create({ name: 'fixture', config, context: { services: { fixture: config } }, fetch: globalThis.fetch });
+		const schema = await client.getSchema();
+		expect(schema.tools.write.annotations).toMatchObject({ readOnlyHint: false, writeRisk: 'high-risk-write' });
+		expect(structuredClone(schema)).not.toHaveProperty('operationPolicies');
+		expect(preflight).not.toHaveBeenCalled();
+		await expect(client.call('write', { value: 'fixture' })).rejects.toThrow('Rejected fixture');
+		expect(preflight).toHaveBeenCalledOnce();
+		expect(create).not.toHaveBeenCalled();
+		await client.close?.();
+	});
 });
 
 // Compile-time regression checks: neither input nor service binding can drift.
-function checkOperationTypes() {
+function _checkOperationTypes() {
 	defineServiceOperation<TestOperationService, { value: string }, { value: string }>({
 		capability: OperationTestCapability, tool,
 		// @ts-expect-error The validator output must match the invocation input.
@@ -168,16 +195,16 @@ function checkOperationTypes() {
 	defineServiceOperation<TestOperationService, { value: string }, { value: string }>({
 		capability: OperationTestCapability, tool, input,
 		// @ts-expect-error A Redis service cannot implement an operationTest invocation.
-		invoke: (service: IRedisService, value, options) => Promise.resolve(value),
+		invoke: (_service: IRedisService, value, _options) => Promise.resolve(value),
 	});
 	defineServiceOperation({ capability: OperationTestCapability, tool, input, invoke(service, value, options) {
 		// @ts-expect-error Inferred validator input is a string, not a number.
-		const wrong: number = value.value;
+		const _wrong: number = value.value;
 		// @ts-expect-error The capability binding exposes only the operationTest service.
 		service.get({ key: 'wrong' }, options);
 		return service.echo(value, options);
 	} });
-	const wrongProvider: ServiceProviderDefinition<ISqlService> = {
+	const _wrongProvider: ServiceProviderDefinition<ISqlService> = {
 		name: 'wrong', provides: [SqlServiceCapability], create: () => { throw new Error('type check only'); },
 		// @ts-expect-error Operations must belong to the provider's declared capability.
 		operations: { echo },

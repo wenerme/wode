@@ -31,7 +31,7 @@ function fixture() {
 			examples: [{ command: 'woctl search example', description: 'Search example' }],
 			optionsSchema: { safeParse: forbidden, jsonSchema: { type: 'object', properties: { limit: { type: 'integer', default: 10 } } } },
 			contract: { methods: { search: { description: 'Search', inputSchema: { type: 'object' }, outputSchema: { type: 'string' }, outputType: 'number' } } },
-			tools: { search: { inputSchema: { type: 'object' }, outputSchema: { type: 'string' } } },
+			tools: { search: { inputSchema: { type: 'object' }, outputSchema: { type: 'string', nullable: true }, annotations: { readOnlyHint: true, destructiveHint: false } } },
 		},
 		{ name: 'http', create: forbidden },
 	];
@@ -114,7 +114,7 @@ it('exports a versioned catalog document schema that validates actual fixture an
 	expect(JSON.parse(renderCliCatalog(catalog, { format: 'jsonschema' }))).toEqual(CliCatalogJsonSchema);
 });
 
-it('renders stable Markdown with static metadata, defaults, schemas, contracts and tools', () => {
+it('renders stable Markdown with TypeScript types and keeps the original schemas in JSON', () => {
 	const { catalog } = fixture();
 	catalog.commands = [...catalog.commands, {
 		name: 'example', aliases: ['eg'], description: 'Example command', arguments: '<query>',
@@ -123,19 +123,42 @@ it('renders stable Markdown with static metadata, defaults, schemas, contracts a
 	}];
 	const markdown = renderCliCatalog(catalog, { format: 'md' });
 	expect(markdown).toBe(renderCliCatalog(catalog, { format: 'md' }));
-	for (const text of ['## Global options', '## Commands', 'woctl example <query>', 'woctl example demo', 'Aliases:', 'Availability:', 'Limit \\| count', '"10"', 'Provider options schema:', '#### Contract', '#### Static tools', 'inputSchema:', 'outputSchema:', 'Static search provider', 'https://example.test/docs', 'Search example']) expect(markdown).toContain(text);
+	for (const text of [
+		'## Global options', '## Commands', 'woctl example <query>', 'woctl example demo', 'Aliases:', 'Availability:',
+		'Limit \\| count', '"10"', 'Provider options:', 'export type ExaServiceOptions =', 'limit?: number;',
+		'#### Contract', '#### Static tools', 'type Input =', 'type Output = number;', 'type Output = (string | null);',
+		'Annotations: ` readOnlyHint: true `, ` destructiveHint: false `',
+		'Static search provider', 'https://example.test/docs', 'Search example',
+	]) expect(markdown).toContain(text);
+	expect(markdown).not.toMatch(/^`{3,}json$/mu);
+	const raw = JSON.parse(renderCliCatalog(catalog, { format: 'json', serviceType: 'exa' })).providers[0];
+	expect(raw.optionsSchema.properties.limit).toEqual({ type: 'integer', default: 10 });
+	expect(raw.contract.methods.search.outputSchema).toEqual({ type: 'string' });
+	expect(raw.tools.search.outputSchema).toEqual({ type: 'string', nullable: true });
 	const http = renderCliCatalog(catalog, { format: 'md', serviceType: 'http' });
-	expect(http).not.toContain('inputSchema:');
-	expect(http).not.toContain('outputSchema:');
-	expect(http).not.toContain('Provider options schema:');
+	expect(http).not.toContain('type Input =');
+	expect(http).not.toContain('type Output =');
+	expect(http).not.toContain('Provider options:');
 });
+
+it('emits valid TypeScript snippets in the generated Markdown for builtin providers', async () => {
+	const { input } = fixture();
+	const markdown = renderCliCatalog(createCliCatalog({ ...input, providers: createBuiltinProviders() }), { format: 'md' });
+	const snippets = [...markdown.matchAll(/^(`{3,})typescript\n([\s\S]*?)^\1$/gmu)].map((match) => match[2]);
+	expect(snippets.some((source) => source.includes('export type SqlServiceOptions'))).toBe(true);
+	expect(snippets.some((source) => source.includes('type Input = '))).toBe(true);
+	expect(markdown).not.toMatch(/^`{3,}json$/mu);
+	await assertTypechecks(snippets.map((source, index) => `namespace CatalogSnippet${index} {\n${source}\n}`).join('\n'));
+}, 60_000);
 
 it('describes raw Zod provider options with the shared helper and retains supplied metadata', () => {
 	const providers = createBuiltinProviders();
 	for (const name of ['sql', 'exa']) {
 		const provider = providers.find((entry) => entry.name === name)!;
 		expect(provider).toBeDefined();
-		expect(describeServiceProvider(provider).optionsSchema?.type).toBe('object');
+		const schema = describeServiceProvider(provider).optionsSchema;
+		if (name === 'sql') expect(schema?.anyOf).toHaveLength(3);
+		else expect(schema?.type).toBe('object');
 	}
 	const exa = describeServiceProvider(fixture().providers[1]);
 	expect(exa.title).toBe('Exa');

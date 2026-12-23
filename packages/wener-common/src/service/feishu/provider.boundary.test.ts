@@ -52,7 +52,7 @@ describe('Feishu provider boundaries (local service)', () => {
 		await feishu.close();
 		await expect(feishu.listChat()).rejects.toMatchObject({ code: 'CLOSED' });
 
-		const webhookOnly = local({}, false, { webhookUrlEnv: 'URL' });
+		const webhookOnly = local({}, false, { webhookUrl: '${env.URL}' });
 		await expect(webhookOnly.feishu.listChat()).rejects.toMatchObject({ code: 'MISSING_APP_CREDENTIAL' });
 		// Input validation precedes credential resolution, so invalid input is reported as such.
 		await expect(webhookOnly.feishu.getChat({ chatId: '' })).rejects.toMatchObject({ code: 'INVALID_INPUT' });

@@ -66,6 +66,15 @@ describe('SQL CLI statement input', () => {
 			null,
 		]);
 	});
+	it('preserves quoted wide integers and rejects unsafe numbers from args and files', async () => {
+		const value = '9007199254740993';
+		const statement = 'SELECT {p0:UInt64}';
+		await expect(prepareSQLStatement(context([statement], { params: `[[${value}]]` }))).rejects.toThrow('decimal strings');
+		await expect(prepareSQLStatement(context([statement], { var: `1=${value}` }))).rejects.toThrow('decimal strings');
+		await expect(prepareSQLStatement(context(['@q.yaml'], {}, { '@q.yaml': `query: SELECT 1\nparams: [${value}]` })))
+			.rejects.toThrow('decimal strings');
+		expect((await prepareSQLStatement(context([statement], { params: `[["${value}"]]` }))).params).toEqual([[value]]);
+	});
 	it.each(['0=x', '-1=x', 'name=x', '1.5=x', '9007199254740992=x', '1'])(
 		'rejects invalid assignment %s without disclosing values',
 		async (value) => {
@@ -179,6 +188,38 @@ describe('SQL CLI service operations', () => {
 		await run(client, {});
 		expect(client.exec).toHaveBeenCalledWith({ statement: 'UPDATE t SET x=$1', params: [2] }, {});
 	});
+
+	it('enforces backend-specific write risk in a portable command even when a host omits the prepare scope', async () => {
+		const fixture = service();
+		const client = { ...fixture, dialect: 'mysql' };
+		const readText = vi.fn(async () => 'UPDATE fixture SET id = 1');
+		const cli = createServiceCliCommand(SQLCliDefinition, {
+			readText,
+			async run(_operation, _options, _context, prepare) { await (await prepare())(client, {}); },
+		});
+		const exec = cli.commands!.find((entry) => entry.name === 'exec')!;
+		await expect(exec.run!({ args: ['@write.sql'], options: { yes: true }, help: '' }, undefined)).rejects.toThrow('--confirm-high-risk');
+		expect(fixture.exec).not.toHaveBeenCalled();
+		await exec.run!({ args: ['@write.sql'], options: { yes: true, 'confirm-high-risk': true }, help: '' }, undefined);
+		expect(fixture.exec).toHaveBeenCalledOnce();
+		const input = context(['@write.sql'], { yes: true });
+		await expect(command('exec').prepare({ ...input, writeRisk: 'high-risk-write' })).rejects.toThrow('--confirm-high-risk');
+		expect(input.readText).not.toHaveBeenCalled();
+	});
+	it.each([
+		['clickhouse', 'SELECT {p0:UInt64} AS `id`'],
+		['mysql', 'SELECT ? AS `id` # fixture'],
+		['postgres', 'SELECT $tag$fixture$tag$, $1'],
+	])('delegates remote %s explain to query but still enforces the actual local dialect', async (dialect, statement) => {
+		const client = service();
+		const run = await command('explain').prepare(context([statement], { params: '[42]' }));
+		expect(() => run(client, {})).toThrow('SQL explain requires a read-only statement');
+		expect(client.query).not.toHaveBeenCalled();
+		for (const target of [dialect, 'remote']) {
+			await run({ ...client, dialect: target }, {});
+			expect(client.query).toHaveBeenLastCalledWith(expect.objectContaining({ statement: `EXPLAIN ${statement}`, params: [42] }), {});
+		}
+	});
 	it.each(['SELECT 1', 'EXPLAIN SELECT 1', '/* header */ EXPLAIN SELECT 1', '-- header\nEXPLAIN SELECT 1'])(
 		'explains safely without duplicate prefix: %s',
 		async (statement) => {
@@ -190,6 +231,17 @@ describe('SQL CLI service operations', () => {
 			});
 		},
 	);
+	it.each([
+		['mysql', '# comment\nEXPLAIN SELECT 1'],
+		['postgresql', '/* outer /* inner */ outer */ EXPLAIN SELECT 1'],
+		['remote', '# comment\nEXPLAIN SELECT 1'],
+		['remote', '/* outer /* inner */ outer */ EXPLAIN SELECT 1'],
+	])('detects existing EXPLAIN after dialect-specific comments (%s): %s', async (dialect, statement) => {
+		const client = { ...service(), dialect };
+		const run = await command('explain').prepare(context([statement]));
+		await run(client, {});
+		expect(client.query.mock.calls[0]?.[0]).toMatchObject({ statement });
+	});
 	it.each([
 		'DELETE FROM t',
 		'EXPLAIN ANALYZE SELECT 1',

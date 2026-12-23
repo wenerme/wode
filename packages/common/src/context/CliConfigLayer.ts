@@ -1,8 +1,7 @@
 import { z } from 'zod';
 import { AiConfigShape } from './AiConfig';
 import { type CliConfig } from './CliConfig';
-import { CliConfigError, configErrorMessage, configObject, isConfigRecord } from './configObject';
-import { CliMcpServersSchema } from './McpConfig';
+import { CliConfigError, configErrorMessage, configObject, isConfigRecord, withoutLegacyMcpServers } from './configObject';
 import { CliConfigNameSchema, normalizeCliServices } from './ServiceConfig';
 
 export type CliConfigLayerKind = 'base' | 'context';
@@ -13,19 +12,18 @@ export interface CliConfigLayerDocument extends Record<string, unknown> {
 	defaults: { services: Record<string, string> };
 }
 
-const nativeLayer = configObject(
+const nativeLayer = withoutLegacyMcpServers.pipe(configObject(
 	z.looseObject({
 		...AiConfigShape,
 		title: z.string().optional(),
 		version: z.literal(1).optional(),
 		currentContext: CliConfigNameSchema.optional(),
 		services: z.array(z.unknown()).default([]),
-		mcpServers: CliMcpServersSchema.optional(),
 		defaults: z
 			.strictObject({ services: z.record(CliConfigNameSchema, CliConfigNameSchema).default({}) })
 			.default({ services: {} }),
 	}),
-);
+));
 
 /** 仅接受 native 文档：数组 services、嵌套 defaults.services，不接受内联 contexts。 */
 export function parseCliConfigLayer(value: unknown, { kind }: { kind: CliConfigLayerKind }): CliConfigLayer {

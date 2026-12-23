@@ -1,4 +1,5 @@
 import { type TtsRequest, validateEdgeTtsRequest, validateOpenAiTtsRequest } from '@wener/client/tts';
+import { normalizeLegacyServiceEnvOptions } from '../config';
 import { EdgeTtsServiceOptionsSchema, OpenAiTtsServiceOptionsSchema } from './config';
 import { TtsRequestSchema } from './input';
 
@@ -7,14 +8,14 @@ export function preflightTtsRequest(provider: string, input: TtsRequest, options
 	try {
 		const request = TtsRequestSchema.safeParse(input);
 		if (!request.success) throw new Error();
-		if (provider === 'edge-tts' || provider === 'edge') {
+		if (provider === 'edge-tts') {
 			const parsed = EdgeTtsServiceOptionsSchema.safeParse(options === undefined ? {} : options);
 			if (!parsed.success) throw new Error();
 			validateEdgeTtsRequest(request.data, parsed.data.voice);
 			return request.data;
 		}
 		if (provider === 'openai-tts' || provider === 'openai-speech') {
-			const parsed = OpenAiTtsServiceOptionsSchema.safeParse(options === undefined ? {} : options);
+			const parsed = OpenAiTtsServiceOptionsSchema.safeParse(normalizeLegacyServiceEnvOptions('openai-tts', options === undefined ? {} : options));
 			if (!parsed.success) throw new Error();
 			return validateOpenAiTtsRequest(request.data, { model: parsed.data.model, voice: parsed.data.voice });
 		}

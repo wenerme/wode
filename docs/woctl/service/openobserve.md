@@ -14,7 +14,7 @@ services:
     readOnly: true
     options:
       organization: default
-      accessTokenEnv: OPENOBSERVE_TOKEN
+      accessToken: '${env.OPENOBSERVE_TOKEN}'
       timeoutMs: 30000
       maxResponseBytes: 8388608
 defaults:
@@ -22,7 +22,7 @@ defaults:
     openobserve: observe
 ```
 
-启动 CLI 前设置 `OPENOBSERVE_TOKEN`。`accessTokenEnv` 是环境变量名，运行时才由宿主读取；配置不会把 `${NAME}` 当作环境变量插值。也支持直接配置 `accessToken`。Basic auth 使用 `username`/`password`，或 `usernameEnv`/`passwordEnv`；Bearer 与 Basic 只能选择一种。直接值和对应的 `*Env` 不应同时配置。
+启动 CLI 前设置 `OPENOBSERVE_TOKEN`，创建服务实例时才会解析 `${env.OPENOBSERVE_TOKEN}`。使用 Basic 认证时，将 `accessToken` 换成 `username` 和 `password`，两者也支持 `${env.NAME}`。Bearer 与 Basic 只能选择一种。
 
 ```sh
 woctl oo --help

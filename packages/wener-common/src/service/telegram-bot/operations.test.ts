@@ -34,7 +34,7 @@ describe('Telegram Bot registered operations', () => {
 	});
 
 	it.each(['unknown', 'input', 'cancelled'])('rejects %s before credentials or HTTP', async (kind) => {
-		const config = { provider: 'telegram-bot', readOnly: true, options: { botTokenEnv: 'TELEGRAM_TEST_TOKEN' } };
+		const config = { provider: 'telegram-bot', readOnly: true, options: { botToken: '${env.TELEGRAM_TEST_TOKEN}' } };
 		const getEnv = vi.fn(() => '123456789:AAFixtureTokenValueForTestsOnly12');
 		const fetch = vi.fn<typeof globalThis.fetch>();
 		const client = await createServiceProviderAdapter(TelegramBotServiceProvider).create({
@@ -49,7 +49,7 @@ describe('Telegram Bot registered operations', () => {
 	});
 
 	it('rejects a write from a read-only configured service before HTTP', async () => {
-		const config = { provider: 'telegram-bot', readOnly: true, options: { botTokenEnv: 'TELEGRAM_TEST_TOKEN' } };
+		const config = { provider: 'telegram-bot', readOnly: true, options: { botToken: '${env.TELEGRAM_TEST_TOKEN}' } };
 		const getEnv = vi.fn(() => '123456789:AAFixtureTokenValueForTestsOnly12');
 		const fetch = vi.fn<typeof globalThis.fetch>();
 		const client = await createServiceProviderAdapter(TelegramBotServiceProvider).create({

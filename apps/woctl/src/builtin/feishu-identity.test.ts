@@ -7,7 +7,7 @@ import { expect, it, vi } from 'vitest';
 import { createCli } from '../createCli';
 import { createFeishuHostExtension } from '../commands/feishu-host';
 
-const options = { domain: 'lark', appIdEnv: 'APP_ID', appSecretEnv: 'APP_SECRET' };
+const options = { domain: 'lark', appId: '${env.APP_ID}', appSecret: '${env.APP_SECRET}' };
 const valid = (): FeishuOAuthGrant => ({
 	accessToken: 'fixture-user-access', refreshToken: 'fixture-user-refresh', expiresAt: Date.now() + 60_000, scopes: ['im:chat:read'],
 	openId: 'ou_fixture_private',

@@ -51,10 +51,11 @@ describe('SQL service contract', () => {
 		const ajv = new Ajv2020({ strict: false });
 		for (const [name, procedure] of Object.entries(SqlRouter)) {
 			expect(procedure['~orpc'].meta).toMatchObject({ readOnlyHint: name !== 'exec', destructiveHint: name === 'exec' });
+			// AJV normalizes nullable unions in place. Leave the shared contract schemas unchanged.
 			for (const schema of [procedure['~orpc'].inputSchema!, procedure['~orpc'].outputSchema!])
-				expect(() => ajv.compile(toJsonSchema(schema))).not.toThrow();
+				expect(() => ajv.compile(structuredClone(toJsonSchema(schema)))).not.toThrow();
 		}
-		const validate = ajv.compile(toJsonSchema(SqlRouter.query['~orpc'].inputSchema!));
+		const validate = ajv.compile(structuredClone(toJsonSchema(SqlRouter.query['~orpc'].inputSchema!)));
 		expect(validate({ statement: 'SELECT $1', params: [{ nested: true }], limit: 1 })).toBe(true);
 		expect(validate({ statement: 'SELECT 1', limit: 0 })).toBe(false);
 		expect(validate({ statement: 'SELECT 1', connection: 'private' })).toBe(false);
@@ -74,7 +75,10 @@ describe('SQL service contract', () => {
 				description: method.description,
 				inputSchema: method.inputSchema,
 				outputSchema: method.outputSchema,
-				annotations: { readOnlyHint: name !== 'exec', destructiveHint: name === 'exec' },
+				annotations: {
+					readOnlyHint: name !== 'exec', destructiveHint: name === 'exec',
+					...(name === 'exec' ? { writeRisk: 'write' } : {}),
+				},
 			});
 		}
 	});

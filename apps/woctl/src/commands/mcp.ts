@@ -1,26 +1,34 @@
 import { type CliCommand, type CliOptions, CliUsageError } from '@wener/common/cli';
 import { getCliOutputOptions } from '@wener/common/cli/getCliOutputOptions';
-import { type CliMcpServerConfig, redactMcpArgs, sanitizeMcpUrl } from 'common/context';
+import { serviceCliConfirmOptions, serviceCliConfirmWrite } from '@wener/common/service/cli';
+import { type IMcpServiceContract, McpServiceContract, type McpServiceOutputs } from '@wener/common/service/mcp';
+import { createRemoteServiceToolClient } from '@wener/common/service/runtime/client';
+import type { CliServiceConfig } from 'common/context';
 import { formatJsonSchemaTypeScriptExpression } from 'common/utils';
 import { optionString, readCommandText, writeCommandOutput } from '../command-utils';
-import type { WoctlCommand, CliExecution, WocliMcpConnection } from '../createCli';
+import type { CliExecution, WoctlCommand } from '../createCli';
 
-type ServerEntry = { name: string; config: CliMcpServerConfig };
+type ServerEntry = { name: string; enabled: boolean; transport?: string; service: CliServiceConfig };
+type McpTool = McpServiceOutputs['listTools'][number];
 
 const typescriptOption = { name: 'typescript', type: 'boolean' as const, description: 'Show tool contracts as TypeScript' };
 
+function serverRow(server: string, { server: _remoteServer, ...fields }: Record<string, unknown>) {
+	return { server, ...fields };
+}
+
 function writeToolInfo(
 	server: string,
-	tool: Awaited<ReturnType<WocliMcpConnection['listTools']>>[number],
+	tool: McpTool,
 	options: CliOptions,
 	context: CliExecution,
 ) {
-	if (options.typescript !== true) return writeCommandOutput({ server, ...tool }, options, context);
+	if (options.typescript !== true) return writeCommandOutput(serverRow(server, tool), options, context);
 	writeToolContracts([tool], context, server);
 }
 
 function writeToolContracts(
-	tools: Awaited<ReturnType<WocliMcpConnection['listTools']>>,
+	tools: readonly McpTool[],
 	context: CliExecution,
 	server?: string,
 ) {
@@ -45,71 +53,78 @@ function writeToolContracts(
 	context.stdout(`export interface ${interfaceName} {\n${methods.join('\n')}\n}\n`);
 }
 
-function servers(context: CliExecution): ServerEntry[] {
-	return Object.entries(context.getConfigContext().mcpServers ?? {}).map(([name, config]) => ({ name, config }));
+function servers(context: CliExecution, options: CliOptions): ServerEntry[] {
+	const resolved = context.getConfigContext(options);
+	return Object.entries(resolved.configuredServices ?? resolved.services)
+		.filter(([, config]) => context.getServiceCapabilities?.(config.provider).includes('mcp'))
+		.map(([name, service]) => {
+			const transport = service.options?.transport;
+			return { name, enabled: Object.hasOwn(resolved.services, name), service,
+				transport: transport === 'http' || transport === 'stdio' ? transport : undefined };
+		});
 }
 
-function selectServer(context: CliExecution, name: string): ServerEntry {
-	const server = servers(context).find((entry) => entry.name === name);
+function selectServer(context: CliExecution, name: string, options: CliOptions): ServerEntry {
+	const server = servers(context, options).find((entry) => entry.name === name);
 	if (!server) throw new CliUsageError(`Unknown MCP server: ${name}`);
-	if (server.config.enabled === false) throw new CliUsageError(`MCP server is disabled: ${name}`);
+	if (!server.enabled) throw new CliUsageError(`MCP server is disabled: ${name}`);
 	return server;
 }
 
-function adHocServer(options: CliOptions): ServerEntry | undefined {
-	const url = optionString(options, 'url');
-	const name = optionString(options, 'name');
-	if (url === undefined && name === undefined) return undefined;
-	if (!url || !name) throw new CliUsageError('Ad hoc MCP requires both --url and --name');
-	try {
-		const parsed = new URL(url);
-		if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error();
-	} catch {
-		throw new CliUsageError('Ad hoc MCP --url must be an HTTP(S) URL');
-	}
-	return { name, config: { transport: 'http', url, enabled: true } };
+function selectedServers(context: CliExecution, options: CliOptions, name?: string): ServerEntry[] {
+	return name === undefined ? servers(context, options).filter((entry) => entry.enabled) : [selectServer(context, name, options)];
 }
 
-function selectCommandServer(context: CliExecution, name: string | undefined, options: CliOptions): ServerEntry {
-	const adhoc = adHocServer(options);
-	if (adhoc) {
-		if (name !== undefined && name !== adhoc.name) throw new CliUsageError(`Unknown ad hoc MCP server: ${name}`);
-		return adhoc;
-	}
-	if (!name) throw new CliUsageError('MCP server name is required');
-	return selectServer(context, name);
+async function request<T>(
+	context: CliExecution, options: CliOptions, entry: ServerEntry, invoke: (client: IMcpServiceContract) => Promise<T>,
+): Promise<T> {
+	return context.withServices(options, async (runtime) =>
+		invoke(await createRemoteServiceToolClient<IMcpServiceContract>(runtime, entry.name, { signal: context.signal })));
 }
 
-async function connectEntry(context: CliExecution, entry: ServerEntry): Promise<WocliMcpConnection> {
-	if (!context.host.mcp) throw new CliUsageError('MCP is only available in the Node CLI');
-	return context.host.mcp.connect(entry.config, context.signal);
+function listTools(context: CliExecution, options: CliOptions, entry: ServerEntry) {
+	return request(context, options, entry, (client) => client.listTools());
 }
 
 function safeServer(entry: ServerEntry) {
-	const { config } = entry;
 	return {
-		name: entry.name,
-		transport: config.transport,
-		enabled: config.enabled !== false,
-		title: config.title,
-		description: config.description,
-		...(config.transport === 'http'
-			? { url: sanitizeMcpUrl(config.url) }
-			: {
-					command: config.command,
-					args: redactMcpArgs(config.args?.map((value) => (value.length > 160 ? `${value.slice(0, 157)}...` : value))),
-				}),
+		name: entry.name, enabled: entry.enabled, readOnly: entry.service.readOnly !== false, transport: entry.transport, provider: 'mcp',
 	};
 }
 
 function textResult(value: unknown): string {
 	if (typeof value === 'string') return value;
-	if (value && typeof value === 'object' && Array.isArray((value as { content?: unknown }).content)) {
-		const text = (value as { content: Array<{ type?: string; text?: string }> }).content
-			.filter((item) => item.type === 'text' && item.text)
-			.map((item) => item.text)
-			.join('\n');
-		if (text) return text;
+	if (value && typeof value === 'object') {
+		const record = value as { content?: unknown; contents?: unknown };
+		if (Array.isArray(record.content)) {
+			const text = record.content
+				.filter((item): item is { type: 'text'; text: string } =>
+					Boolean(
+						item &&
+							typeof item === 'object' &&
+							(item as { type?: unknown }).type === 'text' &&
+							typeof (item as { text?: unknown }).text === 'string' &&
+							(item as { text: string }).text,
+					),
+				)
+				.map((item) => item.text)
+				.join('\n');
+			if (text) return text;
+		}
+		if (Array.isArray(record.contents)) {
+			const text = record.contents
+				.filter((item): item is { text: string } =>
+					Boolean(
+						item &&
+							typeof item === 'object' &&
+							typeof (item as { text?: unknown }).text === 'string' &&
+							(item as { text: string }).text,
+					),
+				)
+				.map((item) => item.text)
+				.join('\n');
+			if (text) return text;
+		}
 	}
 	return JSON.stringify(value, null, 2);
 }
@@ -123,10 +138,7 @@ function listCommand(): CliCommand<CliExecution> {
 		name: 'servers',
 		aliases: ['list'],
 		description: 'List configured MCP servers without connecting',
-		run: ({ options }, context) => {
-			const adhoc = adHocServer(options);
-			return writeCommandOutput((adhoc ? [adhoc] : servers(context)).map(safeServer), options, context);
-		},
+		run: ({ options }, context) => writeCommandOutput(servers(context, options).map(safeServer), options, context),
 	};
 }
 
@@ -137,29 +149,20 @@ function toolsCommand(): CliCommand<CliExecution> {
 		description: 'List MCP tool names, or inspect one tool',
 		options: [typescriptOption],
 		async run({ args, options }, context) {
-			const adhoc = adHocServer(options);
-			const selected = args[0] || adhoc
-				? [selectCommandServer(context, args[0], options)]
-				: servers(context).filter((s) => s.config.enabled !== false);
+			const selected = selectedServers(context, options, args[0]);
 			const rows: Record<string, unknown>[] = [];
 			for (const server of selected) {
-				const client = await connectEntry(context, server);
-				try {
-					const tools = await client.listTools(context.signal);
-					if (args[1]) {
-						const tool = tools.find((item) => item.name === args[1]);
-						if (!tool) throw new CliUsageError(`Unknown MCP tool: ${args[1]}`);
-						writeToolInfo(server.name, tool, options, context);
-						return;
-					}
-					for (const tool of tools) rows.push({ server: server.name, ...tool });
-				} finally {
-					await client.close();
+				const tools = await listTools(context, options, server);
+				if (args[1]) {
+					const tool = tools.find((item) => item.name === args[1]);
+					if (!tool) throw new CliUsageError(`Unknown MCP tool: ${args[1]}`);
+					return writeToolInfo(server.name, tool, options, context);
 				}
+				for (const tool of tools) rows.push(serverRow(server.name, tool));
 			}
 			if (options.typescript === true) {
 				return writeToolContracts(rows.map((tool) => ({
-					...tool, name: selected.length > 1 ? `${tool.server}/${tool.name}` : tool.name,
+					...tool, name: selected.length > 1 ? `${tool.server}/${tool.name}` : String(tool.name),
 				})), context, selected.length === 1 ? selected[0].name : undefined);
 			}
 			const output = getCliOutputOptions(context, options);
@@ -179,19 +182,10 @@ function resourcesCommand(): CliCommand<CliExecution> {
 		arguments: '[server]',
 		description: 'List MCP resources',
 		async run({ args, options }, context) {
-			const adhoc = adHocServer(options);
-			const selected = args[0] || adhoc
-				? [selectCommandServer(context, args[0], options)]
-				: servers(context).filter((s) => s.config.enabled !== false);
 			const rows: Record<string, unknown>[] = [];
-			for (const server of selected) {
-				const client = await connectEntry(context, server);
-				try {
-					for (const resource of await client.listResources(context.signal))
-						rows.push({ server: server.name, ...resource });
-				} finally {
-					await client.close();
-				}
+			for (const server of selectedServers(context, options, args[0])) {
+				const resources = await request(context, options, server, (client) => client.listResources());
+				for (const resource of resources) rows.push(serverRow(server.name, resource));
 			}
 			writeCommandOutput(rows, options, context);
 		},
@@ -205,15 +199,10 @@ function readCommand(): CliCommand<CliExecution> {
 		arguments: '<server> <uri>',
 		description: 'Read an MCP resource',
 		async run({ args, options }, context) {
-			const entry = selectCommandServer(context, args[0], options);
-			const client = await connectEntry(context, entry);
-			try {
-				const result = await client.readResource(args[1], context.signal);
-				if (jsonOption(options)) writeCommandOutput(result, options, context);
-				else context.stdout(textResult(result));
-			} finally {
-				await client.close();
-			}
+			const entry = selectServer(context, args[0], options);
+			const result = await request(context, options, entry, (client) => client.readResource({ uri: args[1] }));
+			if (jsonOption(options)) writeCommandOutput(result, options, context);
+			else context.stdout(textResult(result));
 		},
 	};
 }
@@ -225,38 +214,35 @@ function infoCommand(): CliCommand<CliExecution> {
 		description: 'Show MCP server or tool information',
 		options: [typescriptOption],
 		async run({ args, options }, context) {
-			const entry = selectCommandServer(context, args[0], options);
+			const entry = selectServer(context, args[0], options);
 			if (!args[1] && options.typescript !== true) {
-				const client = await connectEntry(context, entry);
-				try {
-					writeCommandOutput({ server: safeServer(entry), info: client.serverInfo ?? null }, options, context);
-				} finally {
-					await client.close();
-				}
+				const { serverInfo } = await request(context, options, entry, (client) => client.status());
+				writeCommandOutput({ server: safeServer(entry), info: serverInfo }, options, context);
 				return;
 			}
-			const client = await connectEntry(context, entry);
-			try {
-				const tools = await client.listTools(context.signal);
-				if (!args[1]) return writeToolContracts(tools, context, entry.name);
-				const tool = tools.find((item) => item.name === args[1]);
-				if (!tool) throw new CliUsageError(`Unknown MCP tool: ${args[1]}`);
-				writeToolInfo(entry.name, tool, options, context);
-			} finally {
-				await client.close();
-			}
+			const tools = await listTools(context, options, entry);
+			if (!args[1]) return writeToolContracts(tools, context, entry.name);
+			const tool = tools.find((item) => item.name === args[1]);
+			if (!tool) throw new CliUsageError(`Unknown MCP tool: ${args[1]}`);
+			writeToolInfo(entry.name, tool, options, context);
 		},
 	};
 }
 
 function callCommand(): CliCommand<CliExecution> {
+	const risk = McpServiceContract.callTool['~orpc'].meta.writeRisk!;
 	return {
 		name: 'call',
 		output: 'fixed',
 		arguments: '<server> <tool> [input]',
-		options: [{ name: 'input', aliases: ['i'], description: 'JSON, @file, or - to read stdin' }],
+		options: [
+			{ name: 'input', aliases: ['i'], description: 'JSON, @file, or - to read stdin' },
+			...serviceCliConfirmOptions(risk),
+		],
 		description: 'Call an MCP tool',
 		async run({ args, options }, context) {
+			const entry = selectServer(context, args[0], options);
+			serviceCliConfirmWrite(risk, options, entry.service.readOnly !== false, 'MCP service tool calls');
 			const raw = args[2] ?? optionString(options, 'input') ?? '{}';
 			const text = await readCommandText(raw, context);
 			let input: unknown;
@@ -267,15 +253,10 @@ function callCommand(): CliCommand<CliExecution> {
 			}
 			if (!input || typeof input !== 'object' || Array.isArray(input))
 				throw new CliUsageError('MCP tool input must be a JSON object');
-			const entry = selectCommandServer(context, args[0], options);
-			const client = await connectEntry(context, entry);
-			try {
-				const result = await client.callTool(args[1], input as Record<string, unknown>, context.signal);
-				if (jsonOption(options)) writeCommandOutput(result, options, context);
-				else context.stdout(textResult(result));
-			} finally {
-				await client.close();
-			}
+			const tool = { name: args[1], arguments: input as Record<string, unknown> };
+			const result = await request(context, options, entry, (client) => client.callTool(tool));
+			if (jsonOption(options)) writeCommandOutput(result, options, context);
+			else context.stdout(textResult(result));
 		},
 	};
 }
@@ -288,20 +269,14 @@ function grepCommand(): CliCommand<CliExecution> {
 		async run({ args, options }, context) {
 			const pattern = args[0]
 				.replace(/[.+^${}()|[\]\\]/g, '\\$&')
-				.replace(/\*/g, '.*')
+				.replace(/\*+/g, '.*')
 				.replace(/\?/g, '.');
 			const regex = new RegExp(pattern, 'i');
 			const rows: Record<string, unknown>[] = [];
-			const adhoc = adHocServer(options);
-			for (const server of (adhoc ? [adhoc] : servers(context).filter((s) => s.config.enabled !== false))) {
-				const client = await connectEntry(context, server);
-				try {
-					for (const tool of await client.listTools(context.signal))
-						if (regex.test(`${server.name}/${tool.name} ${tool.description ?? ''}`))
-							rows.push({ server: server.name, ...tool });
-				} finally {
-					await client.close();
-				}
+			for (const server of selectedServers(context, options)) {
+				for (const tool of await listTools(context, options, server))
+					if (regex.test(`${server.name}/${tool.name} ${tool.description ?? ''}`))
+						rows.push(serverRow(server.name, tool));
 			}
 			writeCommandOutput(rows, options, context);
 		},
@@ -311,12 +286,8 @@ function grepCommand(): CliCommand<CliExecution> {
 export function createMcpCommand(): WoctlCommand {
 	return {
 		name: 'mcp',
-		hostCapability: 'mcp',
+		serviceCapability: 'mcp',
 		description: 'MCP servers, tools, resources and calls',
-		options: [
-			{ name: 'url', description: 'Temporary HTTP MCP URL; not saved to configuration' },
-			{ name: 'name', description: 'Temporary MCP server name' },
-		],
 		commands: [
 			listCommand(),
 			toolsCommand(),

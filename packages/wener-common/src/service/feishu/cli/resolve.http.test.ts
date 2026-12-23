@@ -114,7 +114,7 @@ describe('Feishu resolve', () => {
 	});
 
 	it('refuses a wiki link of the other brand in the service itself, before any request', async () => {
-		const { feishu: service, fetch } = local({}, false, { appIdEnv: 'APP', appSecretEnv: 'SECRET', domain: 'lark' });
+		const { feishu: service, fetch } = local({}, false, { appId: '${env.APP}', appSecret: '${env.SECRET}', domain: 'lark' });
 		await expect(service.resolveRef({ ref: `https://acme.feishu.cn/wiki/${WIKI}` })).rejects.toThrow(
 			'The link is a Feishu link, but the selected service uses Lark; select a Feishu service',
 		);

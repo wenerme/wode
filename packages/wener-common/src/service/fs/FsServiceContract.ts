@@ -4,8 +4,8 @@ import type { ServiceToolMeta } from '../runtime/contract';
 
 const fs = oc.$meta<ServiceToolMeta>({});
 const readTool: ServiceToolMeta = { readOnlyHint: true, destructiveHint: false };
-const writeTool: ServiceToolMeta = { readOnlyHint: false, destructiveHint: false };
-const destructiveTool: ServiceToolMeta = { readOnlyHint: false, destructiveHint: true };
+const writeTool: ServiceToolMeta = { readOnlyHint: false, destructiveHint: false, writeRisk: 'write' };
+const destructiveTool: ServiceToolMeta = { readOnlyHint: false, destructiveHint: true, writeRisk: 'write' };
 
 export const FsWriteOperations = new Set(['write', 'mkdir', 'rm', 'mv', 'cp']);
 

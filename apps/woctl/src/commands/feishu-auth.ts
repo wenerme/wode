@@ -1,5 +1,7 @@
 import { exchangeFeishuOAuthGrant, type FeishuDomain, verifyFeishuUserGrant } from '@wener/client/feishu/server';
 import { type CliOptions, CliUsageError } from '@wener/common/cli';
+import { resolveConfigEnvString } from '@wener/common/service/config';
+import { parseFeishuHostOptions } from './feishu-config';
 import {
 	createFeishuConnection,
 	FEISHU_LOGIN_CALLBACK_PATH,
@@ -10,7 +12,6 @@ import {
 	type FeishuAuthProfile,
 	type FeishuAuthStore,
 	type FeishuLoopbackRedirect,
-	FeishuServiceOptionsSchema,
 	isFeishuOAuthScope,
 	missingFeishuUserGrant,
 	parseFeishuLoopbackRedirect,
@@ -222,17 +223,25 @@ export function createFeishuAuthCommand(ports: {
 				resolveProviderName: (value) => context.resolveServiceProvider?.(value) ?? value,
 			});
 			const config = resolved.services[service];
-			const parsed = FeishuServiceOptionsSchema.safeParse(config.options ?? {});
+			const getEnv = host.getEnv ?? ((key: string) => host.env?.[key]);
+			const parsed = parseFeishuHostOptions(config.options, getEnv);
 			if (!parsed.success)
 				throw new CliUsageError(
 					parsed.error.issues.some((issue) => issue.path[0] === 'redirectUri')
 						? `The redirectUri service option must be ${REDIRECT_RULE}`
 						: 'Feishu service configuration is invalid',
 				);
-			const getEnv = host.getEnv ?? ((key: string) => host.env?.[key]);
-			const { appIdEnv, appSecretEnv, timeoutMs } = parsed.data;
-			const appId = appIdEnv && getEnv(appIdEnv);
-			if (!appId || !appSecretEnv) throw new CliUsageError('Feishu auth requires appIdEnv and appSecretEnv');
+			const { appId: id, appSecret: secretInput, timeoutMs } = parsed.data;
+			let appId: string | undefined;
+			if (id) {
+				try {
+					appId = resolveConfigEnvString(id, getEnv).trim();
+				} catch {
+					// Never forward a credential lookup error from the host.
+					throw new CliUsageError('Feishu auth requires appId and appSecret');
+				}
+			}
+			if (!appId || !secretInput) throw new CliUsageError('Feishu auth requires appId and appSecret');
 			const connection = createFeishuConnection({
 				context: resolved.name,
 				service,
@@ -241,9 +250,13 @@ export function createFeishuAuthCommand(ports: {
 			});
 			const fetch = host.fetch ?? globalThis.fetch.bind(globalThis);
 			const appSecret = () => {
-				const value = getEnv(appSecretEnv);
-				if (!value?.trim()) throw new CliUsageError('Feishu app secret is unavailable');
-				return value;
+				try {
+					const value = resolveConfigEnvString(secretInput, getEnv);
+					if (value.trim()) return value;
+				} catch {
+					// Never forward a credential lookup error from the host.
+				}
+				throw new CliUsageError('Feishu app secret is unavailable');
 			};
 			if (name === 'login' && authorize) {
 				if (!/^[A-Za-z0-9_-]{1,128}$/u.test(appId)) throw new CliUsageError('Invalid Feishu app ID');

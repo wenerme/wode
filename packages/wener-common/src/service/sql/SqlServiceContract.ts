@@ -68,7 +68,7 @@ export const SqlServiceContract = {
 	query: sql.input(SqlMethodInputs.query).output(SqlMethodOutputs.query)
 		.meta(meta('Execute one read-only SQL statement with bound parameters and bounded pagination')),
 	exec: sql.input(SqlMethodInputs.exec).output(SqlMethodOutputs.exec)
-		.meta(meta('Execute one SQL statement with bound parameters; requires a writable service', false)),
+		.meta({ ...meta('Execute one SQL statement with bound parameters; requires a writable service', false), writeRisk: 'write' }),
 	listObject: sql.input(SqlMethodInputs.listObject).output(SqlMethodOutputs.listObject)
 		.meta(meta('List database objects under an optional parent with search and bounded pagination')),
 	describeObject: sql.input(SqlMethodInputs.describeObject).output(SqlMethodOutputs.describeObject)

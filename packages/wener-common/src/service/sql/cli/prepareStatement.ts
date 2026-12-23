@@ -1,6 +1,7 @@
 import { parse as parseYaml } from 'yaml';
 import { type ServiceCliInputContext, serviceCliString, serviceCliStrings } from '../../cli/ServiceCliDefinition';
 import { ServiceCliInputError } from '../../cli/ServiceCliInputError';
+import { assertSqlParameterPrecision, SqlParameterPrecisionError } from '../parameters';
 import type { SQLQueryInput } from '../types';
 
 export const SQLQueryFileMaxBytes = 1024 * 1024;
@@ -91,6 +92,7 @@ export async function prepareSQLStatement(context: ServiceCliInputContext): Prom
 		while (params.length < position) params.push(null);
 		params[position - 1] = value;
 	}
+	try { assertSqlParameterPrecision(params); } catch { throw new ServiceCliInputError(SqlParameterPrecisionError); }
 	return {
 		statement: input.statement.trim(),
 		params,

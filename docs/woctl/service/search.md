@@ -15,7 +15,7 @@ woctl search --list-services --json
 Exa 可以同时提供搜索和页面抓取：
 
 ```sh
-woctl service add research --type exa --option apiKey=env://EXA_API_KEY
+woctl service add research --type exa --option 'apiKey=${env.EXA_API_KEY}'
 woctl service default set search research
 woctl service default set fetch research
 woctl search 'Web Standards JavaScript' --service research --limit 5 --json

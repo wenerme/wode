@@ -1,7 +1,7 @@
-import { execFile } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { execFile, spawnSync } from 'node:child_process';
+import { copyFile, cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { beforeAll, expect, it } from 'vitest';
@@ -13,7 +13,101 @@ const exec = promisify(execFile);
 const cwd = fileURLToPath(new URL('..', import.meta.url));
 beforeAll(async () => {
 	await exec(process.execPath, ['--import', 'tsx', 'scripts/build.ts', 'cli'], { cwd });
-});
+}, 120_000);
+
+it('rejects unknown root commands without the full CLI chunk and preserves parser diagnostics', async () => {
+	const directory = await mkdtemp(join(tmpdir(), 'woctl-root-parse-'));
+	try {
+		const cli = join(directory, 'cli.mjs');
+		await copyFile(join(cwd, 'dist/cli.js'), cli);
+		await writeFile(join(directory, 'package.json'), '{"type":"module"}');
+		await mkdir(join(directory, 'chunks'));
+		await cp(join(cwd, 'dist/chunks/cli'), join(directory, 'chunks/cli'), {
+			recursive: true, filter: (file) => !basename(file).startsWith('full-cli-'),
+		});
+		const env = { HOME: directory, USERPROFILE: directory, PATH: `${dirname(process.execPath)}:/usr/bin:/bin` };
+		const unknown = 'Unknown command: status; run the command with --help';
+		for (const [args, message] of [
+			[['status'], unknown],
+			[['-cfixture', '--help', 'status'], unknown],
+			[['--', 'status'], unknown],
+			[['status', '--bogus'], 'Unknown option: --bogus; run the command with --help'],
+			[['status', '--json=maybe'], '--json requires a boolean'],
+			[['status', '--output'], '--output requires one value'],
+			[['status', '--config'], '--config requires a file path'],
+			[['https://fixture.invalid/private'], 'Unknown command; run the command with --help'],
+		] as const) {
+			await expect(exec(process.execPath, [cli, ...args], { cwd: directory, env, timeout: 20_000 }))
+				.rejects.toMatchObject({ code: 2, stdout: '', stderr: `woctl: ${message}\n` });
+		}
+		// Recognized aliases run the normal path, and non-YAML paths retain their earlier diagnostics.
+		const full = join(cwd, 'dist/cli.js');
+		expect((await exec(process.execPath, [full, 'svc', '--help'], { cwd: directory, env })).stdout)
+			.toMatch(/Usage: woctl service/u);
+		await expect(exec(process.execPath, [full, 'status', '--config', 'fixture.txt'], { cwd: directory, env }))
+			.rejects.toMatchObject({ code: 2, stderr: 'woctl: Unsupported configuration extension; use .yaml or .yml\n' });
+	} finally {
+		await rm(directory, { recursive: true, force: true });
+	}
+}, 120_000);
+
+it.skipIf(process.platform === 'win32')('uses a linked POSIX launcher with Bun first, Node fallback and no retry', async () => {
+	const directory = await mkdtemp(join(tmpdir(), 'woctl launcher-'));
+	try {
+		const bin = join(directory, 'bin');
+		const launcher = join(bin, 'woctl');
+		await mkdir(bin);
+		await symlink('../linked-woctl', launcher);
+		await symlink(join(cwd, 'dist/woctl'), join(directory, 'linked-woctl'));
+		const { stdout: readlink } = await exec('/bin/sh', ['-c', 'command -v readlink']);
+		await symlink(readlink.trim(), join(bin, 'readlink'));
+		await symlink(process.execPath, join(bin, 'node'));
+		const env = { HOME: directory, USERPROFILE: directory, PATH: bin };
+		expect((await exec(launcher, ['--version'], { cwd: directory, env })).stdout.trim()).toBe(APP_VERSION);
+
+		// If Bun exits unsuccessfully, preserve its exit and argv instead of re-executing the command in Node.
+		await writeFile(join(bin, 'bun'), '#!/bin/sh\nprintf "%s\\n" "$@"\nexit 17\n', { mode: 0o700 });
+		await expect(exec(launcher, ['arg with spaces', '--', '-'], { cwd: directory, env })).rejects.toMatchObject({
+			code: 17,
+			stdout: expect.stringMatching(/^--config=\/dev\/null\n--no-env-file\n--no-install\n[^\n]*\/cli\.js\narg with spaces\n--\n-\n$/u),
+		});
+	} finally {
+		await rm(directory, { recursive: true, force: true });
+	}
+}, 60_000);
+
+it.skipIf(process.platform === 'win32' || process.env.WOCTL_TEST_BUN !== '1')(
+	'runs the POSIX launcher and SQLite worker with Bun without loading project dotenv or preloads', async () => {
+		const directory = await mkdtemp(join(tmpdir(), 'woctl-bun-'));
+		try {
+			const config = join(directory, 'config.yaml');
+			const marker = join(directory, 'preload-ran');
+			await writeFile(config, 'services:\n  - name: db\n    type: sqlite\n    options: { filename: ":memory:" }\n');
+			await writeFile(join(directory, '.env'), 'WOCTL_LOG_LEVEL=invalid-project-fixture\n');
+			await writeFile(join(directory, 'bunfig.toml'), 'preload = ["./preload.js"]\n');
+			await writeFile(join(directory, 'preload.js'), 'await Bun.write("preload-ran", "fixture");\n');
+			const { stdout: bun } = await exec('/bin/sh', ['-c', 'command -v bun']);
+			// Omit Node from the explicit runtime selection PATH.
+			const bin = join(directory, 'bin');
+			await mkdir(bin);
+			await symlink(bun.trim(), join(bin, 'bun'));
+			const env = { HOME: directory, USERPROFILE: directory, PATH: bin, XDG_CONFIG_HOME: directory };
+			const launcher = join(cwd, 'dist/woctl');
+			const { stdout } = await exec(launcher, ['--config', config, 'sql', 'query', 'SELECT 1 AS value', '--json'], {
+				cwd: directory, env, timeout: 30_000,
+			});
+			expect(JSON.parse(stdout).rows).toEqual([{ value: 1 }]);
+			await expect(readFile(marker)).rejects.toMatchObject({ code: 'ENOENT' });
+			const rendered = spawnSync(launcher, ['render', '-', '--input', 'markdown', '--format', 'md'], {
+				cwd: directory, env, input: '# Via stdin\n', encoding: 'utf8', timeout: 20_000,
+			});
+			expect(rendered.status).toBe(0);
+			expect(rendered.stdout).toBe('# Via stdin\n');
+		} finally {
+			await rm(directory, { recursive: true, force: true });
+		}
+	}, 60_000,
+);
 
 it('detects agents in the real native host and keeps explicit output and document commands stable', async () => {
 	const directory = await mkdtemp(join(tmpdir(), 'woctl-agent-output-'));
@@ -23,6 +117,7 @@ it('detects agents in the real native host and keeps explicit output and documen
 			config,
 			'services:\n  - name: system\n    type: system\nprompts:\n  greet:\n    template: Hello {{name}}\n',
 		);
+		await writeFile(join(directory, '.env'), 'AI_AGENT=fixture-project\n');
 		// Start with no inherited agent indicators, even when Vitest itself is run by an agent.
 		const env = { HOME: directory, PATH: `${dirname(process.execPath)}:/usr/bin:/bin` };
 		const run = (agent: Record<string, string>, ...argv: string[]) =>
@@ -49,15 +144,23 @@ it('detects agents in the real native host and keeps explicit output and documen
 		expect((await run(agent, '--version')).stdout.trim()).toBe(APP_VERSION);
 		expect((await run(agent, 'prompt', 'show', 'greet')).stdout.trim()).toBe('Hello {{name}}');
 		expect((await run(agent, 'prompt', 'render', 'greet', '--var', 'name=Agent')).stdout.trim()).toBe('Hello Agent');
-		const info = (await run(agent, 'info')).stdout;
+		const sessionId = '01abcdef-2345-4789-8abc-0123456789ab';
+		const info = (await run({
+			...agent, PI_SESSION_ID: sessionId, PI_SESSION_FILE: '/private/fixture.jsonl',
+			PI_PROVIDER: 'provider-fixture', PI_MODEL: 'model-fixture', PI_REASONING_LEVEL: 'high',
+		}, 'info')).stdout;
 		expect(info.trim().split('\n')).toHaveLength(1);
-		expect(JSON.parse(info).terminal.stdoutIsTTY).toBe(false);
+		expect(JSON.parse(info)).toMatchObject({
+			isAgent: true, agent: 'pi', terminal: { stdoutIsTTY: false },
+			agentInfo: { name: 'pi', sessionId, provider: 'provider-fixture', model: 'model-fixture', reasoningLevel: 'high' },
+		});
+		expect(info).not.toContain('fixture.jsonl');
 	} finally {
 		await rm(directory, { recursive: true, force: true });
 	}
 }, 120_000);
 
-it('runs SQL through the actual single-file CLI build and persists a temporary SQLite database', async () => {
+it('runs SQL through the built CLI and persists a temporary SQLite database', async () => {
 	const directory = await mkdtemp(join(tmpdir(), 'woctl-sql-built-'));
 	try {
 		const file = join(directory, 'config.yaml');
@@ -84,6 +187,46 @@ it('runs SQL through the actual single-file CLI build and persists a temporary S
 	}
 });
 
+it('runs configured stdio MCP in the native host and refuses both removed connection paths', async () => {
+	const directory = await mkdtemp(join(tmpdir(), 'woctl-mcp-built-'));
+	try {
+		const file = join(directory, 'config.yaml');
+		const script = join(directory, 'fixture.cjs');
+		await writeFile(script, `
+			const { createInterface } = require('node:readline');
+			createInterface({ input: process.stdin }).on('line', (line) => {
+				const { id, method } = JSON.parse(line);
+				if (id === undefined) return;
+				const result = method === 'initialize'
+					? { protocolVersion: '2025-03-26', serverInfo: { name: 'fixture', version: '1' }, capabilities: { tools: {} } }
+					: method === 'tools/list' ? { tools: [{ name: 'fixture-tool', inputSchema: { type: 'object' } }] } : {};
+				console.log(JSON.stringify({ jsonrpc: '2.0', id, result }));
+			});
+		`);
+		const original = JSON.stringify({ services: [{ name: 'fixture', type: 'mcp', options: {
+			transport: 'stdio', command: process.execPath, args: [script],
+		} }] });
+		await writeFile(file, original);
+		const run = (...args: string[]) => exec(process.execPath, [join(cwd, 'dist/cli.js'), '--config', file, ...args], {
+			cwd: directory, env: { HOME: directory, PATH: `${dirname(process.execPath)}:/usr/bin:/bin` }, timeout: 20_000,
+		});
+		expect(JSON.parse((await run('mcp', 'tools', 'fixture', '--json')).stdout)).toMatchObject([{ name: 'fixture-tool' }]);
+		await expect(run('mcp', 'call', 'fixture', 'fixture-tool', '@missing.json', '--yes', '--confirm-high-risk'))
+			.rejects.toMatchObject({ code: 2, stderr: expect.stringContaining('read-only') });
+		await expect(run('mcp', '--url', 'https://example.test/mcp', '--name', 'fixture', 'tools'))
+			.rejects.toMatchObject({ code: 2, stderr: expect.stringContaining('Unknown option') });
+		expect(await readFile(file, 'utf8')).toBe(original);
+		const old = 'mcpServers:\n  fixture-secret:\n    command: fixture-secret\n';
+		await writeFile(file, old);
+		const rejected = await run('mcp', 'servers').catch((error: unknown) => error);
+		expect(rejected).toMatchObject({ code: 2, stderr: expect.stringContaining('move entries to services with type: mcp') });
+		expect(rejected).toMatchObject({ stderr: expect.not.stringContaining('fixture-secret') });
+		expect(await readFile(file, 'utf8')).toBe(old);
+	} finally {
+		await rm(directory, { recursive: true, force: true });
+	}
+}, 60_000);
+
 it('renders a Markdown file with a diagram, math, distinct headings and a Unicode table in the built CLI', async () => {
 	const directory = await mkdtemp(join(tmpdir(), 'woctl-render-'));
 	try {
@@ -109,7 +252,7 @@ it('renders a Markdown file with a diagram, math, distinct headings and a Unicod
 	}
 }, 60_000);
 
-it('renders and exports a Word document through the actual single-file native CLI', async () => {
+it('renders and exports a Word document through the built native CLI', async () => {
 	const directory = await mkdtemp(join(tmpdir(), 'woctl-built-word-'));
 	try {
 		const input = join(directory, 'report.docx');
@@ -130,6 +273,42 @@ it('renders and exports a Word document through the actual single-file native CL
 		expect(await readFile(dest, 'utf8')).toContain('![图](../images/image-1.png)');
 		expect(new Uint8Array(await readFile(join(media, 'image-1.png')))).toEqual(WordFixtureImage);
 		expect((await call('render', input, '--image', 'kitty')).stdout).toContain('\x1b_Ga=T,f=100');
+	} finally {
+		await rm(directory, { recursive: true, force: true });
+	}
+}, 60_000);
+
+it('routes offline render commands with ordinary option grammar and never opens service configuration', async () => {
+	const directory = await mkdtemp(join(tmpdir(), 'woctl-offline-render-'));
+	try {
+		const config = join(directory, 'invalid.yaml');
+		await writeFile(config, 'services: [');
+		const call = (...args: string[]) =>
+			exec(process.execPath, [join(cwd, 'dist/cli.js'), '--config', config, ...args], {
+				cwd: directory,
+				env: { HOME: directory, PATH: `${dirname(process.execPath)}:/usr/bin:/bin`, WOCTL_LOG_LEVEL: 'error' },
+				timeout: 20_000,
+			});
+		// A global option's value may itself be a command name. Only route the actual command.
+		const result = await call('--context', 'render', '--log-level=debug', 'md', '--text', '# Title');
+		expect(result.stdout).toBe('# Title\n');
+		expect(result.stderr).toContain('[info] execute markdown');
+		expect(result.stderr).not.toContain('Configuration unavailable');
+		const help = await call('-c', 'local', 'render', '--help');
+		expect(help.stdout).toContain('Usage: woctl render [source]');
+		expect(help.stdout).toContain('--media-dir');
+		expect(help.stderr).toBe('');
+		await writeFile(join(directory, '-sample.txt'), 'literal file\n');
+		expect((await call('render', '--', '-sample.txt')).stdout).toBe('literal file\n');
+		await expect(call('render', '--log-level', 'unknown', '--text', 'hello')).rejects.toMatchObject({
+			code: 2,
+			stderr: expect.stringContaining('Invalid --log-level'),
+		});
+		await expect(call('render', '--config', 'invalid.json', '--text', 'hello')).rejects.toMatchObject({
+			code: 2,
+			stderr: expect.stringContaining('Unsupported configuration extension'),
+		});
+		expect((await call('-h', '--context', 'render', 'catalog')).stdout).toContain('Usage: woctl catalog');
 	} finally {
 		await rm(directory, { recursive: true, force: true });
 	}

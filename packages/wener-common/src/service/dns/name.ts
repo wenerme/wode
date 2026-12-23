@@ -1,4 +1,3 @@
-// biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are rejected deliberately
 const CONTROL = /[\x00-\x1f\x7f]/u;
 
 /** A DNS name usable as a path segment: not empty, `..`, `/`, `\` or control characters. `.` is the root. */

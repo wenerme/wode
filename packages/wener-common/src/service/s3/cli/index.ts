@@ -5,7 +5,6 @@ import type { S3ServiceInputs } from '../S3ServiceContract';
 
 export const S3CliDefinition: ServiceCliDefinition<IS3Service> = {
 	name: 's3',
-	aliases: ['s3mini'],
 	description: 'List, read, write and delete objects in an S3-compatible bucket',
 	options: [],
 	commands: [

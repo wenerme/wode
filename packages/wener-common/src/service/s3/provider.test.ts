@@ -26,8 +26,8 @@ function runtime(
 	options: Record<string, unknown> = {
 		url: 'https://s3.example.test',
 		bucket: 'bucket',
-		accessKeyIdEnv: 'S3_FIXTURE_KEY_ID',
-		secretAccessKeyEnv: 'S3_FIXTURE_SECRET',
+		accessKeyId: '${env.S3_FIXTURE_KEY_ID}',
+		secretAccessKey: '${env.S3_FIXTURE_SECRET}',
 	},
 	readOnly = true,
 	fetchImpl?: FetchLike,
@@ -155,8 +155,8 @@ describe('S3 service provider', () => {
 	it('rejects a url without a bucket', async () => {
 		const test = runtime({
 			url: 'https://s3.example.test',
-			accessKeyIdEnv: 'S3_FIXTURE_KEY_ID',
-			secretAccessKeyEnv: 'S3_FIXTURE_SECRET',
+			accessKeyId: '${env.S3_FIXTURE_KEY_ID}',
+			secretAccessKey: '${env.S3_FIXTURE_SECRET}',
 		});
 		await expect(
 			test.runtime.call({ params: { service: 'store' }, body: { toolName: 'listObject', input: {} } }),
@@ -173,8 +173,8 @@ describe('S3 service provider', () => {
 				options: {
 					url: 'https://s3.example.test',
 					bucket: 'bucket',
-					accessKeyIdEnv: 'S3_FIXTURE_KEY_ID',
-					secretAccessKeyEnv: 'S3_FIXTURE_SECRET',
+					accessKeyId: '${env.S3_FIXTURE_KEY_ID}',
+					secretAccessKey: '${env.S3_FIXTURE_SECRET}',
 				},
 			},
 			context: { services: {} },

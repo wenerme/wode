@@ -119,7 +119,9 @@ export function createNativeVaultHost(store: FileCliConfigStore, env: NodeJS.Pro
 	return {
 		connection: (snapshot) => ({
 			async authorize({ name, config }) {
-				if (!hasTrustedNativeCredentialRuntime()) throw new Error('Vault connection not authorized');
+				if (!hasTrustedNativeCredentialRuntime()) {
+					throw new Error('Vault connection not authorized: untrusted credential runtime');
+				}
 				const trusted = await store.assertTrustedVault(snapshot, name, config);
 				try {
 					if (!trusted.baseUrl) throw new Error();
@@ -127,7 +129,7 @@ export function createNativeVaultHost(store: FileCliConfigStore, env: NodeJS.Pro
 					const allowed = validateVaultOrigin(resolveConfigEnvString(trusted.baseUrl, getEnv, { url: true }));
 					return { getEnv, getSecret, authorizeOrigin: (origin, targetNamespace) => origin === allowed && targetNamespace === namespace };
 				} catch {
-					throw new Error('Vault connection not authorized');
+					throw new Error('Vault connection not authorized: invalid HTTPS origin or namespace');
 				}
 			},
 		}),

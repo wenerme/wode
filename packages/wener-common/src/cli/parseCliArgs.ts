@@ -1,5 +1,26 @@
 import { type CliOption, type CliOptions, CliUsageError } from './CliCommand';
 
+/** Locate the next command token without a command registry. Full validation still uses parseCliArgs. */
+export function findCliCommandIndex(argv: readonly string[], definitions: readonly CliOption[], start = 0): number {
+	let index = start;
+	while (index < argv.length && argv[index].startsWith('-')) {
+		const token = argv[index];
+		if (token === '--') return index + 1;
+		const long = token.startsWith('--');
+		const names = long ? [token.slice(2).split('=', 1)[0]] : [...token.slice(1).split('=', 1)[0]];
+		let consumesValue = false;
+		for (let flag = 0; flag < names.length; flag++) {
+			const option = findOption(definitions, `${long ? '--' : '-'}${names[flag]}`);
+			if (!option) return -1;
+			if (option.type === 'boolean') continue;
+			consumesValue = !token.includes('=') && (long || flag === names.length - 1);
+			break;
+		}
+		index += consumesValue ? 2 : 1;
+	}
+	return index;
+}
+
 /** 按命令声明解析，不读取进程 argv，也不对字符串选项做数字/布尔转换。 */
 export function parseCliArgs(argv: readonly string[], definitions: readonly CliOption[]) {
 	const args: string[] = [];
@@ -62,6 +83,16 @@ export function parseCliArgs(argv: readonly string[], definitions: readonly CliO
 /** 仅回显像命令/选项名的 token。 */
 export function safeCliToken(token: string): string | undefined {
 	return /^-{0,2}[A-Za-z][A-Za-z-]{0,31}$/u.test(token) ? token : undefined;
+}
+
+/** Match diagnostics in the CLI tree and in registry-free entry points. */
+export function unknownCliCommandError(token: string, scope = ''): CliUsageError {
+	const name = safeCliToken(token);
+	return new CliUsageError(
+		name
+			? `Unknown command: ${[scope, name].filter(Boolean).join(' ')}; run the command with --help`
+			: 'Unknown command; run the command with --help',
+	);
 }
 
 function findOption(definitions: readonly CliOption[], token: string): CliOption | undefined {

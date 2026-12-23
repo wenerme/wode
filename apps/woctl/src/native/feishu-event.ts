@@ -1,6 +1,7 @@
 import { FeishuWsError, type FeishuWsSocketFactory, type OpenFeishuWsEventSourceOptions } from '@wener/client/feishu/ws';
 import { openNodeFeishuWsEventSource } from '@wener/client/feishu/ws/node';
-import { FeishuServiceOptionsSchema } from '@wener/common/service/feishu';
+import { resolveConfigEnvString } from '@wener/common/service/config';
+import { parseFeishuHostOptions } from '../commands/feishu-config';
 import { type CliConfigStore, resolveCliContext } from 'common/context';
 import type { FeishuEventSource, FeishuEventSourceFactory } from '../commands/feishu-event';
 
@@ -30,15 +31,24 @@ export function createNativeFeishuEventSourceFactory(
 		if (!entry || entry.type !== 'feishu') {
 			throw new FeishuWsError('Feishu service is unavailable', { retryable: false });
 		}
-		const parsed = FeishuServiceOptionsSchema.safeParse(entry.options ?? {});
+		const parsed = (() => {
+			try { return parseFeishuHostOptions(entry.options, options.getEnv); }
+			catch { throw new FeishuWsError('Feishu service configuration is invalid', { retryable: false }); }
+		})();
 		if (!parsed.success || parsed.data.domain !== domain) {
 			throw new FeishuWsError('Feishu service configuration is invalid', { retryable: false });
 		}
-		const { appIdEnv, appSecretEnv, timeoutMs } = parsed.data;
-		const appId = appIdEnv ? options.getEnv(appIdEnv)?.trim() : undefined;
-		const appSecret = appSecretEnv ? options.getEnv(appSecretEnv)?.trim() : undefined;
+		const { timeoutMs } = parsed.data;
+		let appId: string;
+		let appSecret: string;
+		try {
+			appId = resolveConfigEnvString(parsed.data.appId ?? '', options.getEnv).trim();
+			appSecret = resolveConfigEnvString(parsed.data.appSecret ?? '', options.getEnv).trim();
+		} catch {
+			throw new FeishuWsError('Feishu event credentials are unavailable', { retryable: false });
+		}
 		if (!appId || !appSecret) {
-			throw new FeishuWsError('Feishu event listen requires appIdEnv and appSecretEnv', { retryable: false });
+			throw new FeishuWsError('Feishu event listen requires appId and appSecret', { retryable: false });
 		}
 		const source = await openNodeFeishuWsEventSource({
 			domain,

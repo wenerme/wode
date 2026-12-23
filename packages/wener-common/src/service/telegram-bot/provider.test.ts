@@ -9,7 +9,7 @@ import { TelegramBotOperations } from './operations';
 
 const FIXTURE_TOKEN = '123456789:AAFixtureTokenValueForTestsOnly12';
 
-function runtime(options: Record<string, unknown> = { botTokenEnv: 'TELEGRAM_FIXTURE_TOKEN' }, readOnly = true) {
+function runtime(options: Record<string, unknown> = { botToken: '${env.TELEGRAM_FIXTURE_TOKEN}' }, readOnly = true) {
 	const getEnv = vi.fn((name: string) => name === 'TELEGRAM_FIXTURE_TOKEN' ? FIXTURE_TOKEN : undefined);
 	const fetch = vi.fn<FetchLike>(async () => Response.json({ ok: true, result: { id: 1, username: 'fixture_bot' } }));
 	const service = normalizeCliServices([{ name: 'bot', type: 'telegram-bot', readOnly, options }]);
@@ -23,11 +23,11 @@ function runtime(options: Record<string, unknown> = { botTokenEnv: 'TELEGRAM_FIX
 }
 
 describe('Telegram Bot service options schema', () => {
-	it('requires botTokenEnv and rejects inline botToken', () => {
-		expect(TelegramBotServiceOptionsSchema.safeParse({ botTokenEnv: 'TELEGRAM_BOT_TOKEN' }).success).toBe(true);
+	it('requires botToken and rejects the legacy botTokenEnv field', () => {
+		expect(TelegramBotServiceOptionsSchema.safeParse({ botToken: FIXTURE_TOKEN }).success).toBe(true);
 		expect(TelegramBotServiceOptionsSchema.safeParse({}).success).toBe(false);
-		expect(TelegramBotServiceOptionsSchema.safeParse({ botToken: FIXTURE_TOKEN }).success).toBe(false);
-		expect(TelegramBotServiceOptionsSchema.safeParse({ botTokenEnv: 'TELEGRAM_BOT_TOKEN', botToken: FIXTURE_TOKEN }).success).toBe(false);
+		expect(TelegramBotServiceOptionsSchema.safeParse({ botToken: '' }).success).toBe(false);
+		expect(TelegramBotServiceOptionsSchema.safeParse({ botTokenEnv: 'TELEGRAM_BOT_TOKEN' }).success).toBe(false);
 	});
 });
 

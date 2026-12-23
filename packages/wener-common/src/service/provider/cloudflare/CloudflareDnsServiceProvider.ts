@@ -7,6 +7,7 @@ import {
 	type CloudflareZone,
 } from '@wener/client/cloudflare';
 import { z } from 'zod';
+import { resolveConfigEnvString } from '../../config';
 import type { DnsRRSet, DnsZone } from '../../dns/DnsServiceContract';
 import { DnsServiceCapability, type IDnsService } from '../../dns/IDnsService';
 import { normalizeDnsName, normalizeDnsRecordName, sameDnsName } from '../../dns/name';
@@ -29,11 +30,9 @@ import { DnsOperationScope, formatPageCursor, pageLocally, parsePageCursor, plan
 import type { ServiceProviderDefinition } from '../../registry';
 import type { ServiceProviderContext } from '../../runtime/types';
 
-const envName = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/u);
 export const CloudflareDnsServiceOptionsSchema = Object.assign(
 	z.strictObject({
 		apiToken: z.string().min(1).optional(),
-		apiTokenEnv: envName.optional(),
 		accountId: z.string().regex(/^[A-Za-z0-9]{1,64}$/u).optional(),
 		timeoutMs: z.number().int().min(1).max(3_600_000).optional(),
 		maxBatchChanges: z.number().int().min(1).max(100_000).optional(),
@@ -42,8 +41,7 @@ export const CloudflareDnsServiceOptionsSchema = Object.assign(
 		jsonSchema: {
 			type: 'object',
 			properties: {
-				apiToken: { type: 'string', description: 'Cloudflare API token (Bearer); prefer apiTokenEnv.' },
-				apiTokenEnv: { type: 'string', description: 'Environment variable holding the API token.' },
+				apiToken: { type: 'string', description: 'Cloudflare API token (Bearer).' },
 				accountId: { type: 'string', description: 'Account id used when creating zones.' },
 				timeoutMs: { type: 'integer', minimum: 1, description: 'Deadline of one whole DNS operation (default 30000).' },
 				maxBatchChanges: { type: 'integer', minimum: 1, description: 'Largest batch one setRecord/deleteRecord may send (default 200, the Cloudflare free plan limit).' },
@@ -171,7 +169,7 @@ export function groupCloudflareRecords(records: CloudflareDnsRecord[]): DnsRRSet
 export interface CloudflareDnsServiceInit {
 	readOnly: boolean;
 	options: CloudflareDnsServiceOptions;
-	/** Called lazily on the first operation; resolves credentials. */
+	/** Called lazily on the first network operation. */
 	createClient(): CloudflareClient;
 }
 
@@ -255,7 +253,7 @@ export function createCloudflareDnsService(init: CloudflareDnsServiceInit): IDns
 				if (name === '.') throw new TypeError('Cloudflare does not host the root zone');
 				if (!options.accountId) throw new Error('Cloudflare createZone requires the accountId service option');
 				const input = { name: bare(name), accountId: options.accountId, ...(kind ? { type: kind } : {}) };
-				// The preview is built locally: no credentials are resolved and nothing is sent.
+				// The preview is built locally without sending a request.
 				if (dryRun === true) return { ok: true as const, dryRun: true, zone: { id: name, name }, request: prepareCloudflareCreateZone(input) };
 				return { ok: true as const, zone: toCloudflareDnsZone(await getClient().createZone(input, req(signal))) };
 			});
@@ -352,23 +350,17 @@ export function createCloudflareDnsService(init: CloudflareDnsServiceInit): IDns
 	return service;
 }
 
-/** Parses options at instance creation; the token is read on the first operation. */
-export function createCloudflareDnsServiceFromContext({ config, getEnv, fetch }: ServiceProviderContext): IDnsService {
+export function createCloudflareDnsServiceFromContext({ config, fetch, getEnv }: ServiceProviderContext): IDnsService {
 	const parsed = CloudflareDnsServiceOptionsSchema.safeParse(config.options ?? {});
 	if (!parsed.success) throw new Error('Invalid Cloudflare service configuration');
 	const options = parsed.data;
-	if (options.apiToken !== undefined && options.apiTokenEnv !== undefined) throw new Error('Conflicting Cloudflare credential configuration');
-	if (options.apiToken === undefined && options.apiTokenEnv === undefined) throw new Error('Cloudflare service requires apiToken or apiTokenEnv');
+	const { apiToken } = options;
+	if (!apiToken) throw new Error('Cloudflare service requires apiToken');
 	return createCloudflareDnsService({
 		readOnly: config.readOnly !== false,
 		options,
 		createClient() {
-			let apiToken = options.apiToken;
-			if (options.apiTokenEnv !== undefined) {
-				apiToken = getEnv?.(options.apiTokenEnv);
-				if (!apiToken) throw new Error('Cloudflare credential environment variable is unavailable');
-			}
-			return new CloudflareClient({ apiToken: apiToken!, baseUrl: config.baseUrl, fetch, timeoutMs: 0 });
+			return new CloudflareClient({ apiToken: resolveConfigEnvString(apiToken, getEnv), baseUrl: config.baseUrl, fetch, timeoutMs: 0 });
 		},
 	});
 }
@@ -384,6 +376,7 @@ export const CloudflareDnsServiceProvider: ServiceProviderDefinition<IDnsService
 	aliases: ['cf'],
 	provides: [DnsServiceCapability],
 	optionsSchema: CloudflareDnsServiceOptionsSchema,
+	lazyConfigOptions: ['apiToken'],
 	operations: DnsOperations,
 	create(context) {
 		return { dns: createCloudflareDnsServiceFromContext(context) };

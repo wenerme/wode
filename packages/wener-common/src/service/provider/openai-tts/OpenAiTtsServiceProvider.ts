@@ -16,7 +16,7 @@ export const OpenAiTtsServiceProvider: ServiceProviderDefinition<ITtsService> = 
 	contract: TtsStaticServiceContract,
 	operations: TtsOperations,
 	create(context) {
-		const connection = resolveOpenAiTtsConnectionOptions(context.config, context.getEnv);
+		const connection = resolveOpenAiTtsConnectionOptions(context.config);
 		return {
 			tts: createTtsService(
 				createOpenAiTtsClient({ ...connection, headers: context.config.headers, fetch: context.fetch }),

@@ -14,7 +14,7 @@ import type {
 } from '../IFileSystem';
 import { assertReaddirEntryLimit, validateReaddirMaxEntries } from '../readdirLimit';
 import { throwIfFileSystemAborted, validateReadFileMaxBytes } from '../resourceLimits';
-import { resolveData } from '../utils';
+import { resolveData } from '../utils.js';
 import type { FileSystemContract } from './FileSystemContract';
 
 type FileSystemContractClient = ContractRouterClient<typeof FileSystemContract>;

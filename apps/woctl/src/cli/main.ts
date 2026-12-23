@@ -1,18 +1,26 @@
-import { CliUsageError } from '@wener/common/cli';
-import { CliConfigError } from 'common/context';
+import type { CliContext } from '@wener/common/cli/Cli';
+import { CliHelpOption, CliUsageError } from '@wener/common/cli/CliCommand';
+import { findCliCommandIndex, parseCliArgs, unknownCliCommandError } from '@wener/common/cli/parseCliArgs';
 import { APP_NAME } from '../const';
-import { createCli } from '../createCli';
-import { createNativeHost, getNativeCommandOptions } from '../native';
+import { getNativeCommandOptions, hasConfigFileExtension } from '../native/command-options';
+import { GlobalCliOptions, isRenderCommand } from './options';
 
-const controller = new AbortController();
-const abort = () => controller.abort(new Error('Command cancelled'));
-process.once('SIGINT', abort);
-process.once('SIGTERM', abort);
-try {
+// Injected from the complete native registrations, not a separately maintained command list.
+// Running this TS file directly has no manifest and uses the normal registry.
+declare const __WOCTL_NATIVE_ROOTS__: readonly string[];
+
+async function main(signal: AbortSignal): Promise<number> {
 	const input = getNativeCommandOptions(process.argv.slice(2));
-	const cli = createCli(createNativeHost({ config: input.config }));
-	const result = await cli.execute(input.argv, {
-		signal: controller.signal,
+	const globalOptions = [CliHelpOption, ...GlobalCliOptions];
+	const command = input.argv[findCliCommandIndex(input.argv, globalOptions)];
+	const supportedConfig = hasConfigFileExtension(input.config);
+	if (supportedConfig && typeof __WOCTL_NATIVE_ROOTS__ !== 'undefined' && !__WOCTL_NATIVE_ROOTS__.includes(command ?? '')) {
+		// No root matched, so only global options apply. Keep the full parser's error order and token redaction.
+		const { args } = parseCliArgs(input.argv, globalOptions);
+		if (args.length) throw unknownCliCommandError(args[0]);
+	}
+	const io: CliContext = {
+		signal,
 		stdoutStream: new WritableStream<Uint8Array>({
 			write(chunk) {
 				return new Promise<void>((resolve, reject) => {
@@ -47,13 +55,30 @@ try {
 		stderr: (value) => {
 			process.stderr.write(`${value}\n`);
 		},
-	});
-	process.exitCode = result.exitCode;
+	};
+	// Unsupported config extensions still use the normal native configuration error path.
+	if (isRenderCommand(command) && supportedConfig) {
+		const { executeNativeRender } = await import('../native/render-cli');
+		return executeNativeRender(input.argv, io);
+	}
+	const { executeNativeCli } = await import('../native/full-cli');
+	return executeNativeCli(input, io);
+}
+
+const controller = new AbortController();
+const abort = () => controller.abort(new Error('Command cancelled'));
+process.once('SIGINT', abort);
+process.once('SIGTERM', abort);
+try {
+	process.exitCode = await main(controller.signal);
 } catch (error) {
 	process.stderr.write(`${APP_NAME}: ${error instanceof Error ? error.message : 'Command failed'}\n`);
 	process.exitCode = controller.signal.aborted
 		? 130
-		: error instanceof CliUsageError || error instanceof CliConfigError
+		: error instanceof CliUsageError ||
+				(error instanceof Error &&
+					error.name === 'CliConfigError' &&
+					error instanceof (await import('common/context')).CliConfigError)
 			? 2
 			: 1;
 } finally {

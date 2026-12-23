@@ -66,7 +66,7 @@ function harness(answers: Record<string, Answer>, readOnly = false) {
 	const runtime = createServiceRuntime({
 		context: {
 			services: normalizeCliServices([
-				{ name: 'im', type: 'feishu', readOnly, options: { appIdEnv: 'APP', appSecretEnv: 'SECRET' } },
+				{ name: 'im', type: 'feishu', readOnly, options: { appId: '${env.APP}', appSecret: '${env.SECRET}' } },
 			]),
 		},
 		providers: new ServiceProviderRegistry([createServiceProviderAdapter(FeishuServiceProvider)]),

@@ -71,7 +71,6 @@ export function unescapeCharacterString(raw: string): string {
 
 /** Quotes one character-string: escapes `"` and `\`, control bytes become `\DDD`. */
 export function quoteCharacterString(value: string): string {
-	// biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are escaped deliberately
 	return `"${value.replace(/[\\"]|[\x00-\x1f\x7f]/gu, (ch) => (ch === '\\' || ch === '"' ? `\\${ch}` : `\\${String(ch.charCodeAt(0)).padStart(3, '0')}`))}"`;
 }
 

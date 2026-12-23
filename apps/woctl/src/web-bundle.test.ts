@@ -39,7 +39,7 @@ it('builds and executes the Web SDK without process, Buffer, require or Node pro
 			const cli = Wocli.createCli({ config: Wocli.createMemoryCliConfigStore({ services: [{ name: 'system', type: 'system' }] }) });
 			const io = {signal: new AbortController().signal, stdout: text => lines.push(text)};
 			await cli.executeLine('system echo "web-bundle" --json', io);
-			await cli.executeLine('system echo "agent-host"', {...io, outputDefaults: {format: 'json', compact: true}});
+			await cli.executeLine('system echo "agent-host"', {...io, env: {AI_AGENT: 'pi'}});
 			await cli.execute(['markdown', '--text', ${JSON.stringify('# Web render\n\n## Graph\n\n```mermaid\nflowchart LR\n A[Start] --> B[Done]\n```\n\n| Name | Value |\n| --- | --- |\n| Item | 1 |\n\n$$\\frac{x^2+1}{x-1}$$')}], io);
 			await cli.executeLine('prompt import greet --text "Hello {{name}}"', io);
 			await cli.executeLine('prompt render greet --var name=web', io);

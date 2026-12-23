@@ -1,6 +1,7 @@
 export * from './client';
 export * from './types';
 export * from './createServiceProviderAdapter';
+export * from './contract';
 export * from './defineServiceOperation';
 export * from './getServiceOptionsJsonSchema';
 export * from './createServiceRuntime';

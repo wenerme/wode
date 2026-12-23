@@ -1,28 +1,42 @@
 # MCP 客户端
 
-woctl 通过 native MCP 宿主连接 stdio 或 HTTP server，发现并调用 tools、读取 resources。当前 CLI 是客户端，不提供 MCP gateway。MCP 使用 `mcpServers`，不属于 services 数组的 provider 选择流程。
+woctl 通过 `services` 中的 `type: mcp` 连接 stdio 或 HTTP server，发现并调用 tools、读取 resources。CLI 是客户端，不提供 MCP gateway。
 
 ## 配置
 
-在基础文件或 context 文件中加入：
+在基础文件或 context 文件的 `services` 中加入：
 
 ```yaml
-services: []
-defaults:
-  services: {}
-mcpServers:
-  local-tools:
-    transport: stdio
-    command: node
-    args: [./fixtures/mcp-server.mjs]
-    enabled: true
-  remote-tools:
-    transport: http
-    url: https://mcp.example.test/mcp
-    timeout: 30000
+services:
+  - name: docs
+    type: mcp
+    baseUrl: https://docs.example.test/mcp
+    options:
+      transport: http
+      timeout: 30000
+  - name: local-tools
+    type: mcp
+    enabled: false
+    readOnly: false
+    options:
+      transport: stdio
+      command: node
+      args: [./fixtures/mcp-server.mjs]
+      cwd: /path/to/trusted/project
 ```
 
-本地脚本须是自己提供的真实 MCP server，示例不会生成它。stdio 还支持 env/cwd，HTTP 支持 headers，值均为显式字符串；没有 `${DOCS_MCP_TOKEN}` 插值。timeout 是毫秒正整数，配置 schema 上限 300000。`enabled: false` 禁止使用该 server。context 同名 server 整条替换基础项，见 [配置](../configuration.md)。
+必须明确指定 `options.transport`。HTTP 使用 `baseUrl` 或 `options.url`（两者不能冲突），`options.headers` 覆盖同名服务 `headers`。stdio 只使用受信配置的 `command`、`args`、`env`、`cwd`；不要混入 HTTP 设置。连接配置支持 `${env.NAME}` 引用。`timeout` 是毫秒正整数，默认 30000，上限 300000。`enabled: false` 禁止访问。
+
+本地脚本须由自己提供并审查，示例不会生成它。**只读查询也会启动 stdio 进程**，进程继承宿主环境，不是沙箱。确认可信后再启用 `local-tools`。工具输入和远端元数据不会成为本地启动配置。
+
+### 迁移旧配置
+
+旧 `mcpServers` 和临时 `woctl mcp --url/--name` 已移除。把旧映射的键作为 `services` 条目的 `name`，加上 `type: mcp`，再按上例迁移：
+
+- HTTP：把 `url` 改为 `baseUrl`；`headers` 可保留在服务层，`transport: http` 和 `timeout` 放入 `options`。
+- stdio：把 `transport: stdio`、`command`、`args`、`env`、`cwd`、`timeout` 放入 `options`。`enabled`、`title`、`description` 留在服务条目上。
+
+迁完后删除旧块；配置有 `mcpServers` 会明确报错，不会自动重写或丢弃它。若不想修改日常配置，可用独立文件：`woctl --config ./mcp-example.yaml mcp tools docs`。同名服务覆盖规则见 [配置](../configuration.md)。
 
 ## 实际命令树
 
@@ -32,7 +46,7 @@ mcp
   tools [server] [tool]
   resources [server]
   info <server> [tool]
-  call <server> <tool> [input]   --input / -i
+  call <server> <tool> [input]   --input / -i   --yes --confirm-high-risk
   read <server> <uri>
   grep <pattern>
 ```
@@ -41,14 +55,27 @@ mcp
 woctl -c dev mcp --help
 woctl -c dev mcp call --help
 woctl -c dev mcp servers --json
-woctl -c dev mcp tools local-tools --json
-woctl -c dev mcp tools local-tools search --json
-woctl -c dev mcp info local-tools search --json
-woctl -c dev mcp info local-tools search --typescript
-woctl -c dev mcp info local-tools --typescript
+woctl -c dev mcp tools docs --json
+woctl -c dev mcp tools docs search --json
+woctl -c dev mcp info docs search --json
+woctl -c dev mcp info docs search --typescript
+woctl -c dev mcp info docs --typescript
 ```
 
-servers/list 只列配置，不连接；tools/resources 不指定 server 时顺序访问全部启用项。call/read/info 明确使用 server 位置参数，不支持 `--service` 或 `--list-services`；也不使用 `defaults.services` 消除歧义。只有宿主提供 MCP 且 context 配置了 server 时，mcp 命令才可见。
+`mcp servers`、`mcp list` 和本地 `svc schema docs` 只读配置或静态合同，不连接。`tools`、`resources` 和 `grep` 未指定 server 时顺序连接全部启用项。`call`、`read`、`info` 明确使用 server 位置参数，不支持 `--service` 或 `--list-services`，也不使用 `defaults.services` 消除歧义。根帮助按已配置且启用的服务显示 `mcp`，实际请求需要宿主提供连接端口或注入 service runtime。
+
+`type: mcp` 也支持通用服务命令。`status` 返回初始化信息 `serverInfo`，列表返回数组，读取和调用保留原始 MCP 结果：
+
+```sh
+woctl svc schema docs --json
+woctl svc call docs status
+woctl svc call docs listTools
+woctl svc call docs listResources
+woctl svc call docs readResource --input '{"uri":"resource://example"}'
+# 仅在已启用受信服务并核对工具效果后执行
+woctl mcp call local-tools echo '{"message":"hello"}' --yes --confirm-high-risk
+woctl svc call local-tools callTool --input '{"name":"echo","arguments":{"message":"hello"}}' --yes --confirm-high-risk
+```
 
 `mcp tools [server]` 默认每行只显示一个工具名，没有表头和行数页脚。跨多个 server 列出时，名称显示为 `server/tool`。`--json` 保留完整 schema 与描述；显式 `--output describe`、`--output wide` 或字段选择也继续使用普通 renderer。`mcp tools <server> <tool>` 查看单个工具的完整元数据，也可继续使用 `mcp info <server> <tool>`。
 
@@ -56,12 +83,12 @@ servers/list 只列配置，不连接；tools/resources 不指定 server 时顺�
 
 ## 输入、资源与输出流程
 
-先发现工具 schema，再按必填字段构造输入（以下 search 为假设的服务器工具名）：
+先发现工具 schema，再按必填字段构造输入。以下 `search` 为假设的工具名，调用前需启用受信的 `local-tools`：
 
 ```sh
-woctl mcp call local-tools search '{"query":"example"}' --json
-woctl mcp call local-tools search --input @tool-input.json --json
-printf '{"query":"example"}' | woctl mcp call local-tools search --input - --json
+woctl mcp call local-tools search '{"query":"example"}' --yes --confirm-high-risk --json
+woctl mcp call local-tools search --input @tool-input.json --yes --confirm-high-risk --json
+printf '{"query":"example"}' | woctl mcp call local-tools search --input - --yes --confirm-high-risk --json
 woctl mcp resources local-tools --json
 woctl mcp read local-tools 'resource://example' --json > resource.json
 woctl mcp grep '*search*' --json
@@ -73,8 +100,10 @@ call/read 默认提取 text 内容，无法提取时显示 JSON 文本；`--json
 
 ## 权限、错误与宿主
 
-MCP call 没有通用 service readOnly 或 `--yes` 确认门槛。调用前先核对 tool 的作用、schema 与服务器授权，不应把 tools annotations 当作 CLI 已强制执行的权限策略。工具返回业务错误结果时未必抛异常，需要检查完整 JSON；进程退出 0 不代表所有远端业务成功。
+`type: mcp` 默认只读。任意 `callTool` 按高风险写入处理，不信任远端只读标记，不支持 dry-run。须设置 `readOnly: false`，并在 CLI 同时传 `--yes --confirm-high-risk`。`mcp call` 在读取文件或 stdin 之前检查权限与确认。工具返回业务错误结果时未必抛异常，需检查完整 JSON。
 
-未知/禁用 server、未知 tool、输入错误通常退出 2；连接、协议、网络异常通常退出 1；native 取消异常退出 130。HTTP 支持 Streamable HTTP/SSE，不等同于通用 `http` service transport。Web 默认没有 MCP host，不能启动 stdio；自定义宿主即使注入 MCP，也须自行处理浏览器网络及 CORS 限制。
+未知/禁用 server、未知 tool、输入错误通常退出 2；连接、协议、网络异常通常退出 1；native 取消异常退出 130。HTTP 支持 Streamable HTTP/SSE，不等同于通用 `http` service transport。Web 默认没有本地 MCP transport，不能启动 stdio；可以由宿主注入远端 service runtime。
 
-实现：`apps/woctl/src/commands/mcp.ts`、`native/mcp.ts` 和 `packages/wener-client/src/mcp/connectMcpServer.ts`。离线证据在 `commands/mcp.test.ts` 与 `connectMcpServer.test.ts`。CLI 测试通过，client 本轮未重跑，未连接真实服务器；最终运行状态统一见 [覆盖表](../coverage.md)。
+`@wener/common/service/mcp` 导出合同和 `McpServiceProvider`，不加载 Node transport。宿主通过 `hostExtensions[].providerPorts` 注入 `{ mcp: { connect } }`。`@wener/client/mcp` 为 HTTP-only 的跨端入口；Node 宿主需要 stdio 或同时支持两种 transport 时使用 `@wener/client/mcp/node`，参见 `apps/woctl/src/native/mcp.ts`。每次服务调用独立连接并关闭，初始化和请求共享超时预算。离线测试见 `apps/woctl/src/commands/mcp.test.ts`。
+
+MCP 先授权原始连接配置，再展开 `${env.NAME}`。原生 CLI 只取受信进程环境，不读取项目 dotenv；嵌入宿主可在授权结果中返回 `getEnv`，或在没有授权回调时显式注入 MCP 专用 `getEnv`。授权回调未返回环境端口时，不会回退到通用环境查找。

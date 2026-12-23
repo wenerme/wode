@@ -7,10 +7,15 @@ import { preflightTtsRequest } from './preflight';
 const invalid = /^Invalid TTS request or configuration$/u;
 
 describe('pure TTS preflight', () => {
-	it.each(['edge-tts', 'edge'])('validates %s with static voice options', (provider) => {
+	it('validates edge-tts with static voice options', () => {
 		const request = Object.freeze({ text: 'test', voice: 'zh-CN-XiaoxiaoNeural', format: 'mp3' as const });
-		expect(preflightTtsRequest(provider, request, { voice: 'zh-CN-YunxiNeural' })).toEqual(request);
-		expect(preflightTtsRequest(provider, { text: 'test', speed: 1.5 })).toMatchObject({ text: 'test', speed: 1.5 });
+		expect(preflightTtsRequest('edge-tts', request, { voice: 'zh-CN-YunxiNeural' })).toEqual(request);
+		expect(preflightTtsRequest('edge-tts', { text: 'test', speed: 1.5 })).toMatchObject({ text: 'test', speed: 1.5 });
+	});
+
+	it('does not apply Edge-specific validation to a separate provider named edge', () => {
+		const request = { text: 'test', model: 'custom-model', format: 'wav' as const };
+		expect(preflightTtsRequest('edge', request)).toEqual(request);
 	});
 
 	it.each([
@@ -36,6 +41,8 @@ describe('pure TTS preflight', () => {
 				{ model: 'configured-model', voice: 'configured-voice' },
 			),
 		).toEqual({ text: 'test', model: 'request-model', voice: 'nova' });
+		expect(preflightTtsRequest(provider, { text: 'test' }, { model: 'legacy-model', apiKeyEnv: 'LEGACY_KEY' }))
+			.toMatchObject({ text: 'test', model: 'legacy-model' });
 	});
 
 	it.each([{ rate: '+1%' }, { pitch: '+1Hz' }, { volume: '+1%' }])(
@@ -111,7 +118,7 @@ describe('pure TTS preflight', () => {
 		});
 		try {
 			for (const credentials of [
-				{ apiKeyEnv: 'TEST_TTS_UNRESOLVED_KEY' },
+				{ apiKey: '${env.TEST_TTS_UNRESOLVED_KEY}' },
 				{ apiKey: 'env://TEST_TTS_UNRESOLVED_KEY' },
 			]) {
 				expect(preflightTtsRequest('openai-tts', { text: 'test' }, { model: 'model', ...credentials })).toMatchObject({

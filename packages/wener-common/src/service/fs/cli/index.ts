@@ -1,7 +1,8 @@
 import { type ServiceCliDefinition, type ServiceCliOptions, serviceCliString } from '../../cli/ServiceCliDefinition';
 import { ServiceCliInputError } from '../../cli/ServiceCliInputError';
+import { serviceCliConfirmOptions, serviceCliConfirmWrite } from '../../cli/writeRisk';
 import {
-	FS_MAX_CONTENT_BYTES, FS_MAX_CONTENT_CHARS, FS_MAX_LIST_ENTRIES, type FsServiceInputs,
+	FS_MAX_CONTENT_BYTES, FS_MAX_CONTENT_CHARS, FS_MAX_LIST_ENTRIES, FsServiceContract, type FsServiceInputs,
 } from '../FsServiceContract';
 import type { IFsService } from '../IFsService';
 
@@ -28,26 +29,23 @@ function integer(options: ServiceCliOptions, name: string, max: number): number 
 	return value;
 }
 
-function confirm(options: ServiceCliOptions, command: string) {
-	if (options.yes !== true) throw new ServiceCliInputError(`fs ${command} requires --yes`);
-}
-
 const flag = (name: string, description: string) => ({ name, description, type: 'boolean' as const });
-const yes = (description: string) => flag('yes', description);
 const overwrite = flag('overwrite', 'Replace an existing destination');
 
 function transfer(name: 'mv' | 'cp'): Command {
+	const risk = FsServiceContract[name]['~orpc'].meta.writeRisk!;
 	return {
 		name,
+		tool: name,
 		aliases: [name === 'mv' ? 'move' : 'copy'],
 		mutating: true,
 		arguments: '<from> <to>',
 		description: `${name === 'mv' ? 'Move' : 'Copy'} a file or directory; requires --yes and a writable service`,
-		options: [overwrite, yes(`Confirm the ${name === 'mv' ? 'move' : 'copy'}`)],
+		options: [overwrite, ...serviceCliConfirmOptions(risk)],
 		prepare(context) {
+			serviceCliConfirmWrite(risk, context.options, context.readOnly, `fs ${name}`);
 			const from = requirePath(context.args, 0, 'Source path');
 			const to = requirePath(context.args, 1, 'Destination path');
-			confirm(context.options, name);
 			const input: FsServiceInputs['mv'] = { from, to, overwrite: context.options.overwrite === true };
 			return (service, callOptions) => service[name](input, callOptions);
 		},
@@ -62,6 +60,7 @@ export const FsCliDefinition: ServiceCliDefinition<IFsService> = {
 	commands: [
 		{
 			name: 'list',
+			tool: 'list',
 			aliases: ['ls'],
 			arguments: '[path]',
 			description: 'List a directory',
@@ -94,6 +93,7 @@ export const FsCliDefinition: ServiceCliDefinition<IFsService> = {
 		},
 		{
 			name: 'stat',
+			tool: 'stat',
 			argument: 'path',
 			description: 'Show metadata for a path',
 			prepare(context) {
@@ -103,6 +103,7 @@ export const FsCliDefinition: ServiceCliDefinition<IFsService> = {
 		},
 		{
 			name: 'read',
+			tool: 'read',
 			aliases: ['cat'],
 			argument: 'path',
 			description: 'Read a file as UTF-8 text or Base64',
@@ -120,6 +121,7 @@ export const FsCliDefinition: ServiceCliDefinition<IFsService> = {
 		},
 		{
 			name: 'write',
+			tool: 'write',
 			mutating: true,
 			argument: 'path',
 			description: 'Write a file; requires --yes and a writable service',
@@ -127,14 +129,14 @@ export const FsCliDefinition: ServiceCliDefinition<IFsService> = {
 				{ name: 'content', description: 'Content, @file or - for stdin' },
 				{ name: 'encoding', description: 'Content encoding: utf8 (default) or base64' },
 				overwrite,
-				yes('Confirm writing the file'),
+				...serviceCliConfirmOptions(FsServiceContract.write['~orpc'].meta.writeRisk!),
 			],
 			async prepare(context) {
+				serviceCliConfirmWrite(FsServiceContract.write['~orpc'].meta.writeRisk!, context.options, context.readOnly, 'fs write');
 				const path = requirePath(context.args);
 				const contentArgument = serviceCliString(context.options, 'content');
 				if (contentArgument === undefined) throw new ServiceCliInputError('--content is required');
 				const enc = encoding(context.options);
-				confirm(context.options, 'write');
 				const content = await context.readText(contentArgument, {
 					label: 'File content',
 					maxBytes: enc === 'base64' ? FS_MAX_CONTENT_CHARS : FS_MAX_CONTENT_BYTES,
@@ -150,19 +152,21 @@ export const FsCliDefinition: ServiceCliDefinition<IFsService> = {
 		},
 		{
 			name: 'mkdir',
+			tool: 'mkdir',
 			mutating: true,
 			argument: 'path',
 			description: 'Create a directory; requires --yes and a writable service',
-			options: [flag('recursive', 'Create parent directories'), yes('Confirm creating the directory')],
+			options: [flag('recursive', 'Create parent directories'), ...serviceCliConfirmOptions(FsServiceContract.mkdir['~orpc'].meta.writeRisk!)],
 			prepare(context) {
+				serviceCliConfirmWrite(FsServiceContract.mkdir['~orpc'].meta.writeRisk!, context.options, context.readOnly, 'fs mkdir');
 				const path = requirePath(context.args);
-				confirm(context.options, 'mkdir');
 				const input: FsServiceInputs['mkdir'] = { path, recursive: context.options.recursive === true };
 				return (service, callOptions) => service.mkdir(input, callOptions);
 			},
 		},
 		{
 			name: 'rm',
+			tool: 'rm',
 			aliases: ['remove'],
 			mutating: true,
 			argument: 'path',
@@ -170,11 +174,11 @@ export const FsCliDefinition: ServiceCliDefinition<IFsService> = {
 			options: [
 				flag('recursive', 'Remove a non-empty directory'),
 				flag('force', 'Ignore a missing path'),
-				yes('Confirm removing the path'),
+				...serviceCliConfirmOptions(FsServiceContract.rm['~orpc'].meta.writeRisk!),
 			],
 			prepare(context) {
+				serviceCliConfirmWrite(FsServiceContract.rm['~orpc'].meta.writeRisk!, context.options, context.readOnly, 'fs rm');
 				const path = requirePath(context.args);
-				confirm(context.options, 'rm');
 				const input: FsServiceInputs['rm'] = {
 					path, recursive: context.options.recursive === true, force: context.options.force === true,
 				};

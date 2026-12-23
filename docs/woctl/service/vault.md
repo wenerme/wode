@@ -2,11 +2,11 @@
 
 `woctl vault` 使用同一个 `vault` provider 连接 HashiCorp Vault 和 OpenBao。`type: openbao` 是同义配置类型。当前支持健康、token 身份、KV v1/v2，以及 Database secrets engine 的用户名/密码角色（例如 MySQL）。AppRole 登录、租约续期、Transit、PKI 和集群管理不在当前版本。
 
-要读取由 Vault 托管的 MySQL 凭据，用下面的 [Database 命令](#database)。这些命令不会自动把凭据交给 SQL 客户端。
+[SQL 的 `type: mysql`](sql.md#配置与选择) 使用调用者提供的凭据直连 MySQL，不会自动向 Vault 领取、续期或撤销凭据。要从 Vault 取 MySQL 凭据，用下面的 [Database 命令](#database)。
 
 ## 配置
 
-在本机受信任的用户配置目录中声明服务，默认配置文件为 `~/.wode/woctl.yaml`。`--config` 只选择文件，不提升该文件的信任级别。Vault 从用户基础配置和所选 context 计算候选服务与默认值，不使用自动发现的项目 YAML。项目层覆盖所选服务或声明 Vault 默认项时拒绝连接，项目 `.env` 也不提供 Vault 地址或凭据。建议用户配置目录及文件分别使用 `0700` 和 `0600`。
+在本机受信任的用户配置目录中声明服务，默认配置文件为 `~/.wode/woctl.yaml`。`--config` 只选择文件，不提升该文件的信任级别。Vault 从用户基础配置和所选 context 计算候选服务与默认值，不使用自动发现的项目 YAML。项目层覆盖所选服务或声明 Vault 默认项时拒绝连接，项目 `.env` 也不提供 Vault 地址或凭据。用户配置目录与配置文件均不能是符号链接，也不能对同组或其他用户可写，建议分别使用 `0700` 和 `0600`（使用 Stow / Chezmoi / Nix 等 dotfiles 符号链接管理时，需改用真实目录与文件）。
 
 ```yaml
 services:
@@ -27,7 +27,7 @@ defaults:
     vault: team-secrets
 ```
 
-使用已有、短期且按挂载点限权的 token，通过进程环境注入。不会自动读取 Vault/OpenBao token helper，也不接受 `--token` 或 `--url` 临时连接。`baseUrl` 是 HTTPS origin，不带用户名、密码、代理路径、查询或片段。挂载点的真实路径和 KV 版本由管理员明确配置；woctl 不向服务器申请全局挂载列表，也不会在失败后换版重试。不要把非 KV 引擎配置成 KV；Vault ACL 仍是服务端权限依据。
+使用已有、短期且按挂载点限权的 token，通过进程环境注入。不会自动读取 Vault/OpenBao token helper，也不接受 `--token` 或 `--url` 临时连接。`baseUrl` 必须是 HTTPS origin（原生 CLI 不启用环回明文 HTTP；本地 `vault server -dev` / `bao server -dev` 请配置本地 TLS），不带用户名、密码、代理路径、查询或片段。挂载点的真实路径和 KV 版本由管理员明确配置；woctl 不向服务器申请全局挂载列表，也不会在失败后换版重试。不要把非 KV 引擎配置成 KV；Vault ACL 仍是服务端权限依据。
 
 连接非根命名空间时，在可信用户配置的 `options.namespace` 填写静态路径，如 `team/dev`，不带首尾斜线，并为该范围配置限权 token。`baseUrl` 不加入 namespace；挂载路径相对于所选 namespace。原生 CLI 将 HTTPS origin 和 namespace 一起绑定到已授权配置，不读取 `VAULT_NAMESPACE` / `BAO_NAMESPACE`，不在失败后退回根命名空间。省略该字段仍连接根命名空间。目标部署须支持 namespace。
 
@@ -50,7 +50,7 @@ woctl vault kv metadata apps payments/db --json
 
 `--list-services`、`mounts` 和帮助不连接服务器。`status` 是集群健康检查，不发送 token 或 namespace；可用于只配置地址的服务。备用、密封、未初始化等状态用结构化结果报告。`whoami` 使用选定的 namespace，只返回策略、TTL 和是否可续期，不返回 token 或 accessor。V1 不支持版本或版本元数据。列表只返回一层目录/键名；服务端不按每个子 key 的读权限过滤这些名字。
 
-如果列表端点对空目录或不存在的目录返回 404，woctl 保留该错误，不将其改成空列表。读取包含不安全 JSON number 的既有密钥会失败，不会返回经过舍入的值。
+如果列表端点对空目录或不存在的目录返回 404，woctl 保留该错误，不将其改成空列表。读取包含不安全或无法以 IEEE-754 双精度无损往返的 JSON number（例如超过 `MAX_SAFE_INTEGER` 的整数、高精度小数或 `-0`）的既有密钥会按无损保护拒绝，不会返回经过舍入的值；遇到此类存量密钥请改用原生 `vault`/`bao` CLI 检查，或将精确数值改为字符串存储。
 
 ```sh
 # 先创建只有自己可以写入的目录。已存在的输出文件不会被覆盖。
@@ -125,6 +125,6 @@ path "sys/leases/revoke/database/creds/mysql-reader/+" {
 }
 ```
 
-不需要撤销的身份不应获该权限。撤销请求的 URL 路径含租约 ID，代理访问日志应对该段脱敏。不要添加全局租约或批量撤销权限，也不要将 Database 挂载伪装成 KV；不同引擎或不同 KV 版本的挂载路径不可相同或互为父子。普通 service schema/call 不公开这三个 Database 操作。
+不需要撤销的身份不应获该权限。撤销请求的 URL 路径含租约 ID，代理访问日志应对该段脱敏。不要添加全局租约或批量撤销权限，也不要将 Database 挂载伪装成 KV；不同引擎的挂载路径不可相同或互为父子。普通 service schema/call 不公开这三个 Database 操作。
 
 独立客户端见 `@wener/client/vault`，完整 typed service 见 `@wener/common/service/vault`。客户端无隐式环境读取或本地文件依赖；嵌入宿主需显式传入授权端口，普通工具目录只公开元数据方法。

@@ -7,7 +7,7 @@ import { createServiceRuntime } from '../runtime/createServiceRuntime';
 import { ServiceProviderRegistry } from '../runtime/ServiceProviderRegistry';
 import { GrafanaServiceCapability, GrafanaServiceProvider } from './index';
 
-function runtime(options: Record<string, unknown> = { accessTokenEnv: 'GRAFANA_FIXTURE_TOKEN' }, readOnly = true) {
+function runtime(options: Record<string, unknown> = { accessToken: '${env.GRAFANA_FIXTURE_TOKEN}' }, readOnly = true) {
 	const getEnv = vi.fn((name: string) => name === 'GRAFANA_FIXTURE_TOKEN' ? 'fixture-token' : undefined);
 	const fetch = vi.fn<FetchLike>(async () => Response.json({ database: 'ok' }));
 	const service = normalizeCliServices([{ name: 'metrics', type: 'grafana', readOnly, baseUrl: 'https://grafana.example.test', options }]);

@@ -1,3 +1,4 @@
+import type { CliServiceConfig } from '../config';
 import type { ServiceProvider } from './types';
 
 export class ServiceProviderRegistry {
@@ -18,12 +19,29 @@ export class ServiceProviderRegistry {
 		return this;
 	}
 	get(name: string): ServiceProvider {
-		const provider = this.#providers.get(name) ?? this.#aliases.get(name);
+		const provider = this.find(name);
 		if (!provider) throw new Error('Unknown service provider');
 		return provider;
 	}
+	find(name: string): ServiceProvider | undefined {
+		return this.#providers.get(name) ?? this.#aliases.get(name);
+	}
 	resolveName(name: string): string | undefined {
-		return (this.#providers.get(name) ?? this.#aliases.get(name))?.name;
+		return this.find(name)?.name;
+	}
+	selectionKey(type: string): string {
+		const provider = this.find(type);
+		return JSON.stringify([provider?.name ?? type, provider?.selectAlias?.(type)?.key ?? null]);
+	}
+
+	getOptionsSchema(type: string) {
+		const provider = this.find(type);
+		return provider?.selectAlias?.(type)?.optionsSchema ?? provider?.optionsSchema;
+	}
+	matchesServiceType(config: Readonly<CliServiceConfig>, type: string): boolean {
+		const target = this.find(type);
+		if (!target) return config.provider === type;
+		return this.find(config.provider) === target && (target.selectAlias?.(type)?.matches(config) ?? true);
 	}
 	list(): string[] {
 		return [...this.#providers.keys()];

@@ -22,6 +22,9 @@ const requiredSubpaths = [
 	'./service/sql',
 	'./service/sql/client',
 	'./service/sql/cli',
+	'./service/sql/SqlServiceProvider',
+	'./service/fs/FsServiceProvider',
+	'./fs/orpc',
 	'./service/openobserve',
 	'./service/openobserve/client',
 	'./service/openobserve/cli',
@@ -232,11 +235,21 @@ async function consumePublishedCli(packages) {
 		const sql = await import('@wener/common/service/sql');
 		const sqlCli = await import('@wener/common/service/sql/cli');
 		const sqlClient = await import('@wener/common/service/sql/client');
-		const sqlProvider = sql;
+		const sqlProvider = await import('@wener/common/service/sql/SqlServiceProvider');
+		const fsProvider = await import('@wener/common/service/fs/FsServiceProvider');
+		const fsService = await import('@wener/common/service/fs');
 		assert.equal(typeof sql.createSqlService, 'function');
 		assert.equal(typeof sqlCli.SQLCliDefinition, 'object');
 		assert.equal(typeof sqlClient.createSqlServiceToolClient, 'function');
 		assert.equal(typeof sqlProvider.SqlServiceProvider, 'object');
+		assert.equal(sqlProvider.SqlServiceOptionsSchema, sql.SqlServiceOptionsSchema);
+		assert.equal(fsProvider.FsServiceOptionsSchema, fsService.FsServiceOptionsSchema);
+		const { createContractClientFileSystem } = await import('@wener/common/fs/orpc');
+		assert.equal(typeof createContractClientFileSystem, 'function');
+		const portableMcp = await import('@wener/client/mcp');
+		const nodeMcp = await import('@wener/client/mcp/node');
+		assert.equal(typeof nodeMcp.connectMcpServer, 'function');
+		await assert.rejects(portableMcp.connectMcpServer({ transport: 'stdio', command: 'unused' }, new AbortController().signal), /use @wener\/client\/mcp\/node/u);
 		assert.equal(typeof generateMessage, 'function');
 		assert.equal(typeof CliConfigError, 'function');
 		const providers = new ServiceProviderRegistry([]);

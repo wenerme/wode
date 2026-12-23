@@ -76,7 +76,7 @@ function harness(options: { readOnly?: boolean; fail?: string } = {}) {
 			name: 'im',
 			type: 'feishu',
 			readOnly: options.readOnly ?? false,
-			options: { appIdEnv: 'APP', appSecretEnv: 'SECRET' },
+			options: { appId: '${env.APP}', appSecret: '${env.SECRET}' },
 		},
 	]);
 	const runtime = createServiceRuntime({

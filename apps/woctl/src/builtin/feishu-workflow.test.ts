@@ -23,7 +23,7 @@ async function fixture(additional: Partial<FeishuHostPorts> = {}, host: Partial<
 	paths.push(root);
 	const path = join(root, 'archive');
 	const config = createMemoryCliConfigStore({ defaults: { feishu: 'work' }, services: ['work', 'other'].map((name) => ({
-		name, type: 'feishu', readOnly: true, options: { domain: 'lark', appIdEnv: 'APP_ID', appSecretEnv: 'APP_SECRET' },
+		name, type: 'feishu', readOnly: true, options: { domain: 'lark', appId: '${env.APP_ID}', appSecret: '${env.APP_SECRET}' },
 	})) });
 	let mode: 'ok' | 'fail' | 'repeat' | 'missing' = 'ok';
 	let appId = 'cli_fixture';

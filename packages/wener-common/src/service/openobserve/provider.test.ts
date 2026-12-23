@@ -4,7 +4,7 @@ import { createServiceRuntime, ServiceProviderRegistry } from '../runtime';
 import { createServiceProviderAdapter } from '../runtime/createServiceProviderAdapter';
 import { OpenObserveServiceProvider } from './index';
 
-function runtime(options: Record<string, unknown> = { organization: 'tenant', accessTokenEnv: 'OO_FIXTURE_TOKEN' }, readOnly = true) {
+function runtime(options: Record<string, unknown> = { organization: 'tenant', accessToken: '${env.OO_FIXTURE_TOKEN}' }, readOnly = true) {
 	const getEnv = vi.fn((name: string) => (name === 'OO_FIXTURE_TOKEN' ? 'PRIVATE_TOKEN' : undefined));
 	const fetch = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => Response.json({ hits: [], total: 0 }));
 	const context = {
@@ -56,7 +56,7 @@ describe('OpenObserve service provider', () => {
 		{ username: 42 },
 		{ unknown: 'PRIVATE' },
 		{ accessToken: 'PRIVATE', accessTokenEnv: 'OO_FIXTURE_TOKEN' },
-		{ accessTokenEnv: 'MISSING_TOKEN' },
+		{ accessToken: '${env.MISSING_TOKEN}' },
 	])('rejects malformed or unavailable configuration without HTTP: %j', async (options) => {
 		const test = runtime(options);
 		try {
@@ -65,7 +65,7 @@ describe('OpenObserve service provider', () => {
 					params: { service: 'observe' },
 					body: { toolName: 'search', input: { sql: 'SELECT 1', startTimeMicros: 1, endTimeMicros: 2 } },
 				}),
-			).rejects.toThrow('Failed to create service');
+			).rejects.toThrow(/^(?:Failed to create service|Use either accessToken or accessTokenEnv, not both|Environment variable MISSING_TOKEN is unavailable)$/u);
 			expect(test.fetch).not.toHaveBeenCalled();
 		} finally {
 			await test.runtime.close();

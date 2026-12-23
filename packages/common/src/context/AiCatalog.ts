@@ -1,5 +1,6 @@
 import type { MessageGenerationProtocol, MessageGenerationTarget } from '@wener/client/ai/message-generation';
 import type { ModelCapability } from '@wener/common/ai/model/registry';
+import { CliConfigError, previewConfigUrl, resolveConfigEnvString } from '@wener/common/service/config';
 import type { AiModel, AiProtocol, AiProvider } from './AiConfig';
 import type { ResolvedCliContext } from './CliConfig';
 
@@ -120,13 +121,32 @@ export function resolveAiModel(
 			})?.[1];
 	if (config.endpointKey && !endpoint) throw new Error('Model endpoint is not configured');
 	const api = normalizeAiProtocol(options.protocol ?? config.api ?? endpoint?.api ?? provider.api);
-	const baseUrl = endpoint?.baseUrl ?? provider.baseUrl;
-	if (!baseUrl) throw new Error('AI provider requires a base URL');
-	const keyEnv = endpoint?.apiKeyEnv ?? provider.apiKeyEnv;
-	const apiKey =
-		endpoint?.apiKey ?? provider.apiKey ?? (keyEnv ? (options.env?.[keyEnv] ?? options.getEnv?.(keyEnv)) : undefined);
-	if (keyEnv && !apiKey && options.requireKey !== false)
-		throw new Error('Provider API key environment variable is not set');
+	const expand = options.requireKey !== false;
+	const lookup = (name: string) => (options.env && Object.hasOwn(options.env, name) ? options.env[name] : undefined) ?? options.getEnv?.(name);
+	const rawBaseUrl = endpoint?.baseUrl ?? provider.baseUrl;
+	if (!rawBaseUrl) throw new Error('AI provider requires a base URL');
+	const rawHeaders = { ...provider.headers, ...endpoint?.headers };
+	// 优先级：endpoint apiKey → provider apiKey（含 ${env.NAME} 引用）→ endpoint apiKeyEnv → provider apiKeyEnv（旧兼容）
+	const rawKey = endpoint?.apiKey ?? provider.apiKey;
+	const keyEnv = rawKey === undefined ? (endpoint?.apiKeyEnv ?? provider.apiKeyEnv) : undefined;
+	let baseUrl: string;
+	let apiKey: string | undefined;
+	let headers: Record<string, string>;
+	if (expand) {
+		baseUrl = resolveConfigEnvString(rawBaseUrl, lookup, { url: true });
+		if (!URL.canParse(baseUrl)) throw new CliConfigError('Invalid AI base URL');
+		headers = Object.fromEntries(
+			Object.entries(rawHeaders).map(([name, value]) => [name, resolveConfigEnvString(value, lookup)]),
+		);
+		apiKey = rawKey !== undefined ? resolveConfigEnvString(rawKey, lookup) : keyEnv ? lookup(keyEnv) : undefined;
+		if (keyEnv && !apiKey && options.requireKey !== false)
+			throw new Error('Provider API key environment variable is not set');
+	} else {
+		baseUrl = previewConfigUrl(rawBaseUrl) ?? 'https://env.invalid/';
+		headers = rawHeaders;
+		// No authentication in an offline planning/description target.
+		apiKey = undefined;
+	}
 	return {
 		name: `${providerName}/${alias}`,
 		providerName,
@@ -134,6 +154,6 @@ export function resolveAiModel(
 		config,
 		provider,
 		capabilities,
-		target: { api, baseUrl, apiKey, headers: { ...provider.headers, ...endpoint?.headers } },
+		target: { api, baseUrl, apiKey, headers },
 	};
 }

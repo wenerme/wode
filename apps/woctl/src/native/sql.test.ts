@@ -1,5 +1,9 @@
+import { mkdtemp, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
-import { createSqliteAdapter } from './sql';
+import { createNativeSqlDriver, createSqliteAdapter } from './sql';
 import { createPostgresAdapter } from './sql-postgres';
 
 const sqlite = (readOnly = false) =>
@@ -10,6 +14,25 @@ const expensive = {
 };
 
 describe('native SQLite driver', () => {
+	it('persists mixed-case URL targets and never substitutes memory for an invalid file URL', async () => {
+		const dir = await mkdtemp(join(tmpdir(), 'woctl-sql-uri-'));
+		const config = (baseUrl: string, provider = 'sql') => ({
+			name: 'fixture', config: { provider, baseUrl, readOnly: false }, context: { services: {} }, fetch: globalThis.fetch,
+		});
+		try {
+			for (const [name, url] of [
+				['a.sqlite', pathToFileURL(join(dir, 'a.sqlite')).href.replace(/^file:/u, 'FILE:')],
+				['b.sqlite', `SQLITE:${join(dir, 'b.sqlite')}`],
+			]) {
+				const db = await createNativeSqlDriver(config(url));
+				try { await db.exec({ statement: 'CREATE TABLE fixture (id INT)' }); } finally { await db.close(); }
+				expect((await stat(join(dir, name))).isFile()).toBe(true);
+			}
+			await expect(createNativeSqlDriver(config('https://example.test/file', 'sqlite'))).rejects.toThrow('SQLite requires');
+		} finally {
+			await rm(dir, { recursive: true, force: true });
+		}
+	});
 	it('binds parameters, pages results and describes real temporary database objects', async () => {
 		const db = sqlite();
 		try {

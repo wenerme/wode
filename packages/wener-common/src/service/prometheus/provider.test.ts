@@ -7,7 +7,7 @@ import { createServiceRuntime } from '../runtime/createServiceRuntime';
 import { ServiceProviderRegistry } from '../runtime/ServiceProviderRegistry';
 import { PrometheusServiceCapability, PrometheusServiceProvider } from './index';
 
-function runtime(options: Record<string, unknown> = { accessTokenEnv: 'PROM_FIXTURE_TOKEN' }, readOnly = true) {
+function runtime(options: Record<string, unknown> = { accessToken: '${env.PROM_FIXTURE_TOKEN}' }, readOnly = true) {
 	const getEnv = vi.fn((name: string) => name === 'PROM_FIXTURE_TOKEN' ? 'fixture-token' : undefined);
 	const fetch = vi.fn<FetchLike>(async (_input, _init) => Response.json({ status: 'success', data: { resultType: 'scalar', result: [1, '1'] } }));
 	const service = normalizeCliServices([{ name: 'metrics', type: 'prom', readOnly, baseUrl: 'https://metrics.example.test', options }]);

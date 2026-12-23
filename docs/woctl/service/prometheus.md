@@ -24,7 +24,7 @@ services:
     baseUrl: https://metrics.example.test
     readOnly: true
     options:
-      accessTokenEnv: PROMETHEUS_TOKEN
+      accessToken: '${env.PROMETHEUS_TOKEN}'
       apiPrefix: /api/v1
       timeoutMs: 30000
       maxResponseBytes: 8388608
@@ -33,7 +33,7 @@ defaults:
     prometheus: metrics
 ```
 
-`apiPrefix` 默认是 `/api/v1`，可用于兼容带部署前缀的 Prometheus 或 VictoriaMetrics。认证支持 Bearer、Basic 或普通 headers；凭据可以使用 `accessTokenEnv`、`usernameEnv`、`passwordEnv`，运行时才解析。帮助、配置检查、service list 和 schema 不读取环境变量，也不发网络请求。
+`apiPrefix` 默认是 `/api/v1`，可用于兼容带部署前缀的 Prometheus 或 VictoriaMetrics。认证支持 Bearer、Basic 或普通 headers。`accessToken`、`username`、`password` 和 header 值中的 `${env.NAME}` 在创建服务实例时解析。帮助、配置检查、service list 和 schema 不读取凭据，也不发网络请求。
 
 ```sh
 woctl prom --help

@@ -36,6 +36,8 @@ export interface ServiceCatalogViewOptions {
 	resolveProviderName(name: string): string | undefined;
 	/** 返回某个 canonical provider 声明的能力列表；未提供时能力始终为空数组。 */
 	getProviderCapabilities?(canonicalProvider: string): readonly string[];
+	/** Use the same backend/alias/default matcher as configuration diagnostics. */
+	matchesDefault?(config: Readonly<CliServiceConfig>, key: string): boolean;
 }
 
 /**
@@ -64,12 +66,13 @@ export function buildServiceCatalogView(
 		};
 	});
 
-	// defaults 的 key 可能是 provider 名/别名，也可能是能力名；统一解析为 canonical provider 名（解析失败时保留原 key 以兼容能力名场景）。
-	const defaultsByCanonicalProvider = new Map<string, Set<string>>();
+	const defaultNames = new Set<string>();
 	for (const [key, value] of Object.entries(defaults)) {
-		const canonicalKey = resolveProviderName(key) ?? key;
-		if (!defaultsByCanonicalProvider.has(canonicalKey)) defaultsByCanonicalProvider.set(canonicalKey, new Set());
-		defaultsByCanonicalProvider.get(canonicalKey)!.add(value);
+		const entry = entries.find((item) => item.name === value);
+		if (!entry?.canonicalProvider || !entry.enabled) continue;
+		const matches = options.matchesDefault?.(services[value], key) ??
+			((resolveProviderName(key) ?? key) === entry.canonicalProvider || entry.capabilities.includes(key));
+		if (matches) defaultNames.add(value);
 	}
 
 	// 按 canonical provider 分组，仅在启用且已知的实例间判断默认/歧义。
@@ -81,26 +84,11 @@ export function buildServiceCatalogView(
 		groups.get(key)!.push(entry);
 	}
 
-	const defaultNames = new Set<string>();
 	const ambiguousNames = new Set<string>();
-	for (const [provider, group] of groups) {
+	for (const group of groups.values()) {
 		if (group.length <= 1) continue;
-		const defaultCandidates = new Set<string>();
-		for (const [key, names] of defaultsByCanonicalProvider) {
-			if (key !== provider) continue;
-			for (const name of names) if (group.some((entry) => entry.name === name)) defaultCandidates.add(name);
-		}
-		if (defaultCandidates.size === 1) {
-			defaultNames.add([...defaultCandidates][0]);
-		} else {
+		if (group.filter((entry) => defaultNames.has(entry.name)).length !== 1) {
 			for (const entry of group) ambiguousNames.add(entry.name);
-		}
-	}
-	// 单实例也可能被显式标记为默认（即使不需要消歧）。
-	for (const entry of entries) {
-		if (entry.status !== 'known' || !entry.enabled) continue;
-		for (const [key, names] of defaultsByCanonicalProvider) {
-			if (key === entry.canonicalProvider && names.has(entry.name)) defaultNames.add(entry.name);
 		}
 	}
 

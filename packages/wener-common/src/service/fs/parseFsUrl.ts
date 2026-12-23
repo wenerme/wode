@@ -64,8 +64,9 @@ function parseUrl(value: string): URL {
 export function parseFsUrl(value: string): ParsedFsUrl {
 	if (typeof value !== 'string' || !value.trim() || value.includes('\0')) throw new FsUrlError('Filesystem URL is required');
 	const input = value.trim();
-	const scheme = SchemeRe.exec(input)?.[1]?.toLowerCase();
-	if (!scheme) return { kind: 'local', root: input };
+	const prefix = SchemeRe.exec(input);
+	if (!prefix) return { kind: 'local', root: input };
+	const scheme = prefix[1].toLowerCase();
 	switch (scheme) {
 		case 'file': {
 			const url = parseUrl(input);
@@ -100,7 +101,10 @@ export function parseFsUrl(value: string): ParsedFsUrl {
 		case 'http':
 		case 'https': {
 			const protocol = scheme === 'webdav' || scheme === 'http' ? 'http://' : 'https://';
-			const url = parseUrl(input.replace(SchemeRe, protocol));
+			const address = input.slice(prefix[0].length);
+			// A WebDAV endpoint must include an authority; the URL parser would otherwise reinterpret the path as a host.
+			if (!address || /^[/\\?#\s]/u.test(address)) throw new FsUrlError('Invalid filesystem URL');
+			const url = parseUrl(`${protocol}${address}`);
 			const credentials = credentialsOf(url);
 			url.username = '';
 			url.password = '';

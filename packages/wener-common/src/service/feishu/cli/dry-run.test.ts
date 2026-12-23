@@ -18,7 +18,7 @@ function harness(readOnly = true) {
 		(name: string) => ({ APP: 'cli_fixture', SECRET: 'fixture-secret', HOOK: 'https://example.test/hook' })[name],
 	);
 	const store = { load: vi.fn(), save: vi.fn(), remove: vi.fn(), withRefreshLock: vi.fn() };
-	const options = { appIdEnv: 'APP', appSecretEnv: 'SECRET', webhookUrlEnv: 'HOOK' };
+	const options = { appId: '${env.APP}', appSecret: '${env.SECRET}', webhookUrl: '${env.HOOK}' };
 	const services = normalizeCliServices([{ name: 'im', type: 'feishu', readOnly, options }]);
 	const runtime = createServiceRuntime({
 		context: { services },

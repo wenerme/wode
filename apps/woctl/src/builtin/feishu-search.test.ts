@@ -18,7 +18,7 @@ it('searches through the host, writes JSONL, and exits 3 when a table leaves res
 	});
 	const store = { load: vi.fn(), save: vi.fn(), remove: vi.fn(), async withRefreshLock(_, __, run) { return run(); } } satisfies FeishuAuthStore;
 	const cli = createCli({
-		config: createMemoryCliConfigStore({ services: [{ name: 'work', type: 'feishu', readOnly: true, options: { appIdEnv: 'APP_ID', appSecretEnv: 'APP_SECRET' } }] }),
+		config: createMemoryCliConfigStore({ services: [{ name: 'work', type: 'feishu', readOnly: true, options: { appId: '${env.APP_ID}', appSecret: '${env.APP_SECRET}' } }] }),
 		hostExtensions: [createFeishuHostExtension({ authStore: store })],
 		fetch,
 		getEnv: (name: string) => (name === 'APP_ID' ? 'cli_fixture' : 'fixture-secret'),

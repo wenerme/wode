@@ -8,7 +8,7 @@ import { createCli, type CliHost } from '../createCli';
  * Drive multipart uploads and collaborators through the real woctl registration: the host's ranged port, stderr
  * progress, and the runtime's wire projection of each part (Base64 across the transport).
  */
-const options = { appIdEnv: 'APP_ID', appSecretEnv: 'APP_SECRET' };
+const options = { appId: '${env.APP_ID}', appSecret: '${env.APP_SECRET}' };
 const DOC = 'AbCdEfGhIjKlMnOpQrStUvWxYz1';
 
 function fixture(host: Partial<CliHost> = {}, readOnly = false) {

@@ -11,15 +11,11 @@ import { OpenObserveOperations } from './operations';
 import { OpenObserveServiceCapability } from './IOpenObserveService';
 import type { OpenObserveServiceCallOptions } from './OpenObserveServiceContract';
 
-const envName = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/u);
 export const OpenObserveServiceOptionsSchema = Object.assign(z.strictObject({
 	organization: z.string().min(1).max(255).optional(),
 	accessToken: z.string().min(1).optional(),
-	accessTokenEnv: envName.optional(),
 	username: z.string().min(1).optional(),
-	usernameEnv: envName.optional(),
 	password: z.string().optional(),
-	passwordEnv: envName.optional(),
 	timeoutMs: z.number().int().min(1).max(3_600_000).optional(),
 	maxResponseBytes: z
 		.number()
@@ -31,35 +27,25 @@ export const OpenObserveServiceOptionsSchema = Object.assign(z.strictObject({
 	jsonSchema: {
 		type: 'object',
 		properties: {
-			organization: { type: 'string' }, accessToken: { type: 'string' }, accessTokenEnv: { type: 'string' },
-			username: { type: 'string' }, usernameEnv: { type: 'string' }, password: { type: 'string' }, passwordEnv: { type: 'string' },
+			organization: { type: 'string' }, accessToken: { type: 'string' },
+			username: { type: 'string' }, password: { type: 'string' },
 			timeoutMs: { type: 'integer', minimum: 1 }, maxResponseBytes: { type: 'integer', minimum: 1 },
 		},
 		additionalProperties: false,
 	},
 });
 const configOptions = OpenObserveServiceOptionsSchema;
-function options({ config, getEnv }: ServiceProviderContext): OpenObserveClientOptions {
+function options({ config }: ServiceProviderContext): OpenObserveClientOptions {
 	if (!config.baseUrl) throw new Error('OpenObserve service requires baseUrl');
 	const parsed = configOptions.safeParse(config.options ?? {});
 	if (!parsed.success) throw new Error('Invalid OpenObserve service configuration');
 	const value = parsed.data;
-	function credential(name: 'accessToken' | 'username' | 'password'): string | undefined {
-		const reference = value[`${name}Env`];
-		if (value[name] !== undefined && reference !== undefined)
-			throw new Error('Conflicting OpenObserve credential configuration');
-		if (reference === undefined) return value[name];
-		const secret = getEnv?.(reference);
-		if (secret === undefined || !secret.length)
-			throw new Error('OpenObserve credential environment variable is unavailable');
-		return secret;
-	}
 	return {
 		baseUrl: config.baseUrl,
 		organization: value.organization,
-		accessToken: credential('accessToken'),
-		username: credential('username'),
-		password: credential('password'),
+		accessToken: value.accessToken,
+		username: value.username,
+		password: value.password,
 		timeoutMs: value.timeoutMs,
 		maxResponseBytes: value.maxResponseBytes,
 		headers: config.headers,

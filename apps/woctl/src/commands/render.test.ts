@@ -4,6 +4,19 @@ import { describe, expect, it, vi } from 'vitest';
 import { createWebCli } from '../web';
 
 describe('render commands', () => {
+	it('does not load service configuration for embedded render or its help', async () => {
+		const load = vi.fn(async () => {
+			throw new Error('render must not load service configuration');
+		});
+		const cli = createWebCli({ config: { load, save: vi.fn() } });
+		const stdout = vi.fn();
+		const io = { signal: new AbortController().signal, stdout };
+		await cli.executeLine('md --text "# Offline"', io);
+		expect(stdout).toHaveBeenLastCalledWith('# Offline\n');
+		await cli.executeLine('render --help', io);
+		expect(stdout.mock.lastCall?.[0]).toContain('Usage: woctl render');
+		expect(load).not.toHaveBeenCalled();
+	});
 	it('uses host stdin/file ports and supports output file semantics', async () => {
 		const stdout = vi.fn();
 		const writeText = vi.fn(async (_path: string, _content: string) => {});

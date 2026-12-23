@@ -40,7 +40,7 @@ describe('Prometheus registered operations', () => {
 	});
 
 	it.each(['unknown', 'input', 'cancelled'])('rejects %s before credentials or HTTP', async (kind) => {
-		const config = { provider: 'prometheus', readOnly: true, baseUrl: 'https://metrics.example.test', options: { accessTokenEnv: 'PROM_TEST_TOKEN' } };
+		const config = { provider: 'prometheus', readOnly: true, baseUrl: 'https://metrics.example.test', options: { accessToken: 'fixture-token' } };
 		const getEnv = vi.fn(() => 'fixture-token');
 		const fetch = vi.fn<typeof globalThis.fetch>();
 		const client = await createServiceProviderAdapter(PrometheusServiceProvider).create({

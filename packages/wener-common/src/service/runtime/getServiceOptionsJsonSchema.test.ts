@@ -50,7 +50,8 @@ describe('static service options JSON schema', () => {
 		const safeParse = vi.spyOn(provider.optionsSchema!, 'safeParse');
 		const adapter = createServiceProviderAdapter(provider);
 		const json = getServiceOptionsJsonSchema(adapter.optionsSchema)!;
-		for (const field of fields) expect(json.properties).toHaveProperty(field);
+		const fieldsAcrossBranches = Object.assign({}, json.properties, ...(Array.isArray(json.anyOf) ? json.anyOf.map((branch) => branch.properties) : []));
+		for (const field of fields) expect(fieldsAcrossBranches).toHaveProperty(field);
 		expect(create).not.toHaveBeenCalled();
 		expect(safeParse).not.toHaveBeenCalled();
 		create.mockRestore();

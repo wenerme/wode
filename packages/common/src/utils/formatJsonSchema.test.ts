@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatJsonSchema, formatJsonSchemaTypeScript, formatToolSignature } from './formatJsonSchema';
+import { formatJsonSchema, formatJsonSchemaTypeScript, formatJsonSchemaTypeScriptExpression, formatToolSignature } from './formatJsonSchema';
 
 it('emits standalone TypeScript with local refs, quoted properties, comments and union arrays', () => {
 	const output = formatJsonSchemaTypeScript({
@@ -15,6 +15,26 @@ it('emits standalone TypeScript with local refs, quoted properties, comments and
 	expect(output).toContain('values?: Array<(string | number)>;');
 	expect(output).not.toContain('string<uri>');
 	expect(output).not.toContain('Identifier;');
+});
+
+it('preserves nullable values separately from optional fields without widening a constrained enum', () => {
+	const output = formatJsonSchemaTypeScriptExpression({
+		type: 'object', required: ['value'], additionalProperties: false,
+		properties: {
+			value: { type: 'string', nullable: true },
+			items: { type: 'array', nullable: true, items: { type: 'number', nullable: true } },
+			state: { type: 'string', enum: ['closed'], nullable: true },
+		},
+	});
+	expect(output).toContain('value: (string | null);');
+	expect(output).toContain('items?: (Array<(number | null)> | null);');
+	expect(output).toContain('state?: "closed";');
+});
+
+it('uses concise records for map and empty closed object schemas', () => {
+	expect(formatJsonSchemaTypeScriptExpression({ type: 'object' })).toBe('Record<string, unknown>');
+	expect(formatJsonSchemaTypeScriptExpression({ type: 'object', additionalProperties: false })).toBe('Record<string, never>');
+	expect(formatJsonSchemaTypeScriptExpression({ type: 'object', additionalProperties: { type: 'integer' } })).toBe('Record<string, number>');
 });
 
 describe('formatJsonSchema', () => {

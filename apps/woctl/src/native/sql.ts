@@ -1,47 +1,47 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import type { SqlAdapter, SqlAdapterFactory, SqlCallOptions } from '@wener/common/service/sql';
+import { resolveSqlBackend, type SqlAdapter, type SqlAdapterFactory, type SqlCallOptions } from '@wener/common/service/sql';
 import { getSqliteWorkerCommand } from './sqlite-worker-command';
 
-function timeout(value: unknown, fallback = 30_000): number {
-	if (value === undefined) return fallback;
-	if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1 || value > 3_600_000)
-		throw new TypeError('Invalid SQL timeout');
-	return value;
-}
-
 export const createNativeSqlDriver: SqlAdapterFactory = async ({ config }) => {
-	const options = config.options ?? {};
-	const allowed = ['dialect', 'filename', 'timeoutMs', 'connectTimeoutMs', 'maxRowLimit', 'ssl'];
-	if (Object.keys(options).some((key) => !allowed.includes(key))) throw new TypeError('Invalid SQL configuration');
-	const dialect =
-		options.dialect ??
-		(config.provider === 'sql'
-			? options.filename !== undefined || config.baseUrl?.startsWith('file:') || config.baseUrl?.startsWith('sqlite:')
-				? 'sqlite'
-				: 'postgres'
-			: config.provider);
-	const timeoutMs = timeout(options.timeoutMs);
-	const connectTimeoutMs = timeout(options.connectTimeoutMs, 10_000);
+	const { dialect, options } = resolveSqlBackend(config);
+	const timeoutMs = options.timeoutMs ?? 30_000;
+	if (dialect === 'clickhouse' || dialect === 'mysql') {
+		try {
+			if (!config.baseUrl) throw new Error('Missing SQL endpoint');
+			const connection = {
+				...options, url: new URL(config.baseUrl), readOnly: config.readOnly !== false,
+				timeoutMs, maxRowLimit: options.maxRowLimit ?? 10_000,
+			};
+			if (dialect === 'clickhouse') {
+				const { createClickHouseAdapter } = await import('./sql-clickhouse');
+				return createClickHouseAdapter(connection);
+			}
+			const { createMysqlAdapter } = await import('./sql-mysql');
+			return createMysqlAdapter({ ...connection, ssl: options.ssl, connectTimeoutMs: options.connectTimeoutMs ?? 10_000 });
+		} catch {
+			throw new Error('Invalid SQL connection configuration');
+		}
+	}
+	const connectTimeoutMs = options.connectTimeoutMs ?? 10_000;
 	if (dialect === 'sqlite') {
 		let filename = options.filename;
-		if (filename === undefined && config.baseUrl?.startsWith('file:')) filename = fileURLToPath(config.baseUrl);
-		if (filename === undefined && config.baseUrl?.startsWith('sqlite:'))
-			filename = config.baseUrl.slice('sqlite:'.length);
+		if (filename === undefined && config.baseUrl !== undefined) {
+			if (/^file:/iu.test(config.baseUrl)) filename = fileURLToPath(config.baseUrl);
+			else if (/^sqlite:/iu.test(config.baseUrl)) filename = config.baseUrl.slice('sqlite:'.length);
+			else throw new TypeError('SQLite requires a file: or sqlite: URL');
+		}
 		if (filename === undefined) filename = ':memory:';
 		if (typeof filename !== 'string' || !filename || filename.includes('\0'))
 			throw new TypeError('Invalid SQLite filename');
 		return createSqliteAdapter({ filename, readOnly: config.readOnly, timeoutMs, busyTimeoutMs: connectTimeoutMs });
 	}
-	if (!['postgres', 'postgresql', 'pg'].includes(String(dialect))) throw new TypeError('Unsupported SQL dialect');
 	if (!config.baseUrl || !['postgres:', 'postgresql:'].includes(new URL(config.baseUrl).protocol))
 		throw new TypeError('PostgreSQL requires a connection URL');
-	if (options.ssl !== undefined && typeof options.ssl !== 'boolean')
-		throw new TypeError('Invalid SQL TLS configuration');
 	const { createPostgresAdapter } = await import('./sql-postgres');
 	return createPostgresAdapter({
 		connectionString: config.baseUrl,
-		ssl: options.ssl as boolean | undefined,
+		ssl: options.ssl,
 		timeoutMs,
 		connectTimeoutMs,
 	});
@@ -77,7 +77,8 @@ export function createSqliteAdapter(options: {
 	function run<T>(method: string, input: unknown, callOptions: SqlCallOptions = {}): Promise<T> {
 		callOptions.signal?.throwIfAborted();
 		if (closed) return Promise.reject(new Error('SQL connection is closed'));
-		const timeoutMs = timeout(callOptions.timeoutMs, options.timeoutMs);
+		const timeoutMs = callOptions.timeoutMs ?? options.timeoutMs;
+		if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 3_600_000) throw new TypeError('Invalid SQL timeout');
 		if (!worker) {
 			const { executable, args } = getSqliteWorkerCommand();
 			const failure = new Error('SQL connection failed');

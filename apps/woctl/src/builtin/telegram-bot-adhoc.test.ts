@@ -41,6 +41,9 @@ describe('Telegram Bot ad hoc connections', () => {
 		const test = setup();
 		await test.cli.execute(['tgbot', '--token', token, '--list-services', '--json'], test.io);
 		expect(JSON.parse(test.stdout.at(-1)!)).toEqual([{ name: 'telegram-bot', provider: 'telegram-bot', readOnly: false, default: true, adHoc: true }]);
+		expect(test.getEnv).not.toHaveBeenCalled();
+		expect(test.fetch).not.toHaveBeenCalled();
+		expect(await (await test.cli.serviceCatalog()).getService({ key: 'telegram-bot' })).toBeUndefined();
 		await test.cli.execute(['tgbot', '--token', token, '--service', 'session-bot', '--list-services', '--json'], test.io);
 		expect(JSON.parse(test.stdout.at(-1)!)[0].name).toBe('session-bot');
 		await test.cli.execute(['tgbot', '--token', token, '--service', 'session-bot', 'whoami', '--json'], test.io);

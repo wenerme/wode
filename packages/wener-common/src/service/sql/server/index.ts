@@ -1,4 +1,5 @@
 import { assertSQLAllowed } from '../readonly';
+import { assertSqlParameterPrecision } from '../parameters';
 import type { ISqlService, SQLObjectReference, SqlAdapter, SqlCallOptions } from '../types';
 import { SqlMethodInputs, type SqlServiceCallOptions } from '../SqlServiceContract';
 
@@ -99,6 +100,7 @@ export function createSqlService({
 		)
 			invalid();
 		assertSQLAllowed(input.statement, readonly, adapter.dialect);
+		assertSqlParameterPrecision(input.params as unknown[] | undefined);
 	}
 	return {
 		type,
@@ -115,7 +117,8 @@ export function createSqlService({
 		},
 		async exec(input, options) {
 			check(options);
-			statement(input, readOnly);
+			if (readOnly) throw new Error('SQL service is read-only');
+			statement(input, false);
 			keys(input as unknown as Record<string, unknown>, ['statement', 'params']);
 			return run(options, (native) => adapter.exec({ statement: input.statement, params: input.params }, native));
 		},

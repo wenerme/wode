@@ -2,6 +2,8 @@ import { type CliCommand, CliUsageError, resolveCliOutputSelection } from '@wene
 import { changeCommandConfig, loadCommandContext, setConfigEntry, writeCommandOutput } from '../command-utils';
 import { APP_NAME } from '../const';
 import type { CliExecution } from '../createCli';
+import { matchesDefaultService } from './service-capability';
+import { configuredServiceWriteRisk } from './configured-service-operation';
 
 function quoteArgument(value: string): string {
 	return `'${value.replace(/'/g, "'\\''")}'`;
@@ -53,9 +55,7 @@ export function createServiceExtraCommands(): CliCommand<CliExecution>[] {
 					async run({ args, options }, context) {
 						const selected = await loadCommandContext(context, options);
 						if (!Object.hasOwn(selected.services, args[1])) throw new CliUsageError('Unknown service');
-						const canonical = (name: string) => context.resolveServiceProvider?.(name) ?? name;
-						const capabilities = context.getServiceCapabilities?.(selected.services[args[1]].provider) ?? [];
-						if (canonical(selected.services[args[1]].provider) !== canonical(args[0]) && !capabilities.includes(args[0]))
+						if (!matchesDefaultService(context, selected.services[args[1]], args[0]))
 							throw new CliUsageError('Service provider does not match');
 						await changeCommandConfig(context, options, (config, name) =>
 							setConfigEntry(config.contexts[name].defaults, args[0], args[1]),
@@ -109,14 +109,18 @@ export function createServiceExtraCommands(): CliCommand<CliExecution>[] {
 						return;
 					}
 					const tools = Object.entries(schema.tools)
-						.filter(([, tool]) => options.writable || tool.annotations?.readOnlyHint === true)
-						.map(([name, tool]) => ({
-							name,
-							description: tool.description,
-							readOnly: tool.annotations?.readOnlyHint === true,
-							required: Array.isArray(tool.inputSchema.required) ? tool.inputSchema.required.join(', ') : '',
-							example: `${APP_NAME} service call ${quoteArgument(args[0])} ${quoteArgument(name)} --context ${quoteArgument(selected.name)} --input ${quoteArgument(JSON.stringify(requiredInput(tool.inputSchema)))} --json`,
-						}));
+						.map(([name, tool]) => {
+							const declared = service && configuredServiceWriteRisk(context.getServiceOperation?.(service.provider, name), service);
+							const highRisk = declared === 'high-risk-write' || tool.annotations?.writeRisk === 'high-risk-write';
+							const readOnly = !declared && !tool.annotations?.writeRisk && tool.annotations?.readOnlyHint === true;
+							return {
+								name,
+								description: tool.description,
+								readOnly,
+								required: Array.isArray(tool.inputSchema.required) ? tool.inputSchema.required.join(', ') : '',
+								example: `${APP_NAME} service call ${quoteArgument(args[0])} ${quoteArgument(name)} --context ${quoteArgument(selected.name)} --input ${quoteArgument(JSON.stringify(requiredInput(tool.inputSchema)))}${readOnly ? '' : ' --yes'}${highRisk ? ' --confirm-high-risk' : ''} --json`,
+							};
+						}).filter((tool) => options.writable || tool.readOnly);
 					if (!selection.fields && ['table', 'wide'].includes(selection.format)) {
 						writeCommandOutput(
 							tools.map(({ example: _example, ...tool }) => tool),

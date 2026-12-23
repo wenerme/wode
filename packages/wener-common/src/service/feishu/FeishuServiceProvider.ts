@@ -35,6 +35,7 @@ import {
 	selectFeishuIdentity,
 } from './auth';
 import { feishuCall, feishuOutput, feishuTimeout } from './call';
+import { resolveConfigEnvString } from '../config';
 import { FeishuServiceOptionsSchema } from './config';
 import { FeishuServiceError, FeishuServiceErrorCodes, feishuInvalidInputMessage } from './errors';
 import {
@@ -64,11 +65,16 @@ function withoutDryRun<T>(input: T): T {
 
 function resolveCredential(
 	getEnv: ((name: string) => string | undefined) | undefined,
-	name: string | undefined,
+	input: string | undefined,
+	url = false,
 ): string | undefined {
-	if (name === undefined) return undefined;
-	const value = getEnv?.(name);
-	return value === undefined || value === '' ? undefined : value;
+	if (input === undefined) return undefined;
+	try {
+		return resolveConfigEnvString(input, getEnv, { url }) || undefined;
+	} catch {
+		// Keep lookup details out of the branch-specific credential error.
+		return undefined;
+	}
 }
 
 const invalidInput = (message = 'Invalid Feishu service input') =>
@@ -99,6 +105,7 @@ export const FeishuServiceProvider = {
 	description: 'Send Feishu/Lark messages via app credential or group webhook, and call the Feishu OpenAPI.',
 	provides: [FeishuServiceCapability],
 	optionsSchema: FeishuServiceOptionsSchema,
+	lazyConfigOptions: ['appId', 'appSecret', 'webhookUrl', 'webhookSecret'],
 	operations: FeishuOperations,
 	identities: FeishuServiceIdentities,
 	principalBinding: true,
@@ -112,7 +119,7 @@ export const FeishuServiceProvider = {
 		const appCredentialsError = () =>
 			new FeishuServiceError(
 				FeishuServiceErrorCodes.MissingAppCredential,
-				'Feishu operation requires appIdEnv and appSecretEnv',
+				'Feishu operation requires appId and appSecret',
 			);
 		const requestedOf = (callOptions?: FeishuServiceCallOptions): FeishuRequestedIdentity | undefined => {
 			const value = callOptions?.context?.identity;
@@ -129,8 +136,8 @@ export const FeishuServiceProvider = {
 		const catalogAuth = (requested: FeishuRequestedIdentity | undefined) => ({
 			requested,
 			domain: options.domain,
-			userAuth: Boolean(auth && options.appIdEnv && options.appSecretEnv),
-			tenantAuth: Boolean(options.appIdEnv && options.appSecretEnv),
+			userAuth: Boolean(auth && options.appId && options.appSecret),
+			tenantAuth: Boolean(options.appId && options.appSecret),
 		});
 
 		// Credentials are resolved on first use, so catalog lookups and dry runs never read them.
@@ -142,7 +149,7 @@ export const FeishuServiceProvider = {
 			if (identity === 'user') {
 				if (!auth) throw missingFeishuUserGrant();
 				if (userClient) return userClient;
-				const appId = resolveCredential(getEnv, options.appIdEnv);
+				const appId = resolveCredential(getEnv, options.appId);
 				if (!appId) throw appCredentialsError();
 				return (userClient = new FeishuOpenApiClient({
 					authKind: 'user',
@@ -165,7 +172,7 @@ export const FeishuServiceProvider = {
 							rejectedToken,
 							principal,
 							appSecret: () => {
-								const secret = resolveCredential(getEnv, options.appSecretEnv);
+								const secret = resolveCredential(getEnv, options.appSecret);
 								if (!secret) throw appCredentialsError();
 								return secret;
 							},
@@ -175,8 +182,8 @@ export const FeishuServiceProvider = {
 				}));
 			}
 			if (openApiClient === undefined) {
-				const appId = resolveCredential(getEnv, options.appIdEnv);
-				const appSecret = resolveCredential(getEnv, options.appSecretEnv);
+				const appId = resolveCredential(getEnv, options.appId);
+				const appSecret = resolveCredential(getEnv, options.appSecret);
 				openApiClient =
 					appId !== undefined && appSecret !== undefined
 						? new FeishuOpenApiClient({ appId, appSecret, domain: options.domain, fetch: context.fetch as FetchLike })
@@ -283,7 +290,7 @@ export const FeishuServiceProvider = {
 				if (fromCatalog.length) [scopes, scopeSource] = [fromCatalog, 'catalog'];
 			}
 			if (!scopes?.length) return error;
-			const appId = code === FEISHU_APP_SCOPE_MISSING ? resolveCredential(getEnv, options.appIdEnv) : undefined;
+			const appId = code === FEISHU_APP_SCOPE_MISSING ? resolveCredential(getEnv, options.appId) : undefined;
 			const consoleUrl = appId ? feishuScopeApplyUrl(options.domain, appId, scopes) : undefined;
 			return new FeishuServiceError(error.code, error.message, {
 				...error.detail,
@@ -387,12 +394,11 @@ export const FeishuServiceProvider = {
 						requests: [request],
 					});
 				}
-				const webhookUrl = resolveCredential(getEnv, options.webhookUrlEnv);
-				const webhookSecret = resolveCredential(getEnv, options.webhookSecretEnv);
+				const webhookUrl = resolveCredential(getEnv, options.webhookUrl, true);
 				if (webhookUrl === undefined) {
 					throw new FeishuServiceError(
 						FeishuServiceErrorCodes.MissingWebhookConfig,
-						'Feishu sendWebhook requires webhookUrlEnv',
+						'Feishu sendWebhook requires webhookUrl',
 					);
 				}
 				try {
@@ -410,6 +416,10 @@ export const FeishuServiceProvider = {
 					);
 				}
 				const signal = signalFor(callOptions);
+				const webhookSecret = resolveCredential(getEnv, options.webhookSecret);
+				if (options.webhookSecret !== undefined && !webhookSecret) {
+					throw new FeishuServiceError(FeishuServiceErrorCodes.MissingWebhookConfig, 'Feishu webhook secret is unavailable');
+				}
 				const timeoutMs = options.timeoutMs ?? FEISHU_WEBHOOK_DEFAULT_TIMEOUT_MS;
 				return feishuCall(
 					signal,

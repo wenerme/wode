@@ -36,12 +36,9 @@ describe('Linear service: migrated source regressions', () => {
 		await service.close();
 	});
 	test('canonical endpoint/options replace private endpoint/credential selection', () => {
-		const config = { baseUrl: 'https://example.test/graphql', readOnly: false, options: { apiKeyEnv: 'LINEAR_EXAMPLE_KEY' } };
-		const getEnv = vi.fn((name: string) => name === 'LINEAR_EXAMPLE_KEY' ? 'example-resolved-key' : undefined);
+		const config = { baseUrl: 'https://example.test/graphql', readOnly: false, options: { apiKey: 'example-resolved-key' } };
 		expect(LinearServiceConfigSchema.safeParse(config).success).toBe(true);
-		expect(getEnv).not.toHaveBeenCalled();
-		expect(resolveLinearConnectionOptions(config, getEnv)).toMatchObject({ baseUrl: 'https://example.test/graphql', apiKey: 'example-resolved-key', readOnly: false });
-		expect(getEnv).toHaveBeenCalledExactlyOnceWith('LINEAR_EXAMPLE_KEY');
+		expect(resolveLinearConnectionOptions(config)).toMatchObject({ baseUrl: 'https://example.test/graphql', apiKey: 'example-resolved-key', readOnly: false });
 	});
 	test('empty issue updates are rejected', async () => {
 		const service = await createLinearService(connection({ apiKey: 'example-key', readOnly: false }), { createAdapter: async () => adapter() });
@@ -64,16 +61,13 @@ describe('Linear service migration seams', () => {
 	});
 	test.each([
 		{ options: { apiKey: 'example-key' }, expected: { apiKey: 'example-key' } },
-		{ options: { apiKeyEnv: 'LINEAR_EXAMPLE_KEY' }, expected: { apiKey: 'example-resolved-key' } },
 		{ options: { accessToken: 'example-oauth' }, expected: { accessToken: 'example-oauth' } },
-		{ options: { accessTokenEnv: 'LINEAR_EXAMPLE_KEY' }, expected: { accessToken: 'example-resolved-key' } },
-		{ options: { apiKey: 'env://LINEAR_EXAMPLE_KEY' }, expected: { apiKey: 'example-resolved-key' } },
 	])('resolves auth source $options', ({ options, expected }) => {
-		expect(resolveLinearConnectionOptions({ options }, () => 'example-resolved-key')).toMatchObject(expected);
+		expect(resolveLinearConnectionOptions({ options })).toMatchObject(expected);
 	});
 	test.each([
-		{}, { apiKey: 'key', apiKeyEnv: 'KEY' }, { apiKey: 'key', accessTokenEnv: 'TOKEN' },
-		{ apiKeyEnv: 'MISSING' }, { apiKeyEnv: 'BAD-NAME' }, { accessToken: ' ' }, { apiKey: 'key', unknown: true },
+		{}, { apiKey: 'key', accessToken: 'token' }, { apiKeyEnv: 'KEY' }, { accessTokenEnv: 'TOKEN' },
+		{ accessToken: ' ' }, { apiKey: 'key', unknown: true },
 	])('invalid auth sources produce fixed errors: %j', (options) => {
 		expect(() => resolveLinearConnectionOptions({ options })).toThrow('Linear service configuration is invalid');
 	});

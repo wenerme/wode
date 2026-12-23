@@ -120,8 +120,8 @@ describe('root search capability', () => {
 		const fixture = rootFixture({ defaults: { search: 'second', alpha: 'first' } });
 		await fixture.cli.executeLine('search query --json', fixture.io);
 		await fixture.cli.executeLine('search query --service first --json', fixture.io);
-		await expect(fixture.cli.executeLine('search query --api alpha-alias', fixture.io)).rejects.toThrow('Default search service is unavailable');
-		expect(fixture.calls.map((call) => call.service)).toEqual(['second', 'first']);
+		await fixture.cli.executeLine('search query --api alpha-alias', fixture.io);
+		expect(fixture.calls.map((call) => call.service)).toEqual(['second', 'first', 'first']);
 		const filtered = rootFixture();
 		await filtered.cli.executeLine('search query --provider alpha-alias --output yaml', filtered.io);
 		expect(parseYaml(filtered.stdout.mock.lastCall![0]).service).toBe('first');

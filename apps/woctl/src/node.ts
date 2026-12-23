@@ -6,7 +6,6 @@ export {
 	type WoctlCommand,
 	type CliExecution,
 	type CliHost,
-	type CliMcpHost,
 } from './createCli';
 export { createNativeHost, getNativeCommandOptions } from './native';
 export { createMemoryCliConfigStore, parseCliConfig, CliConfigError } from 'common/context';

@@ -26,6 +26,7 @@ Prometheus 后续补齐 `query/range --query` 表达式、文件、stdin 输入�
 | SQL 应用集成 | 共享 registry 到 native driver 的调用链 | `apps/woctl/src/sql.integration.test.ts`；使用自行 mkdtemp 的 SQLite 文件并清理 | 通过 |
 | SQL 服务契约 | 五方法输入/输出 schema、明确 TypeScript 结果类型、无 I/O 发现 | `packages/wener-common/src/service/sql/contract.test.ts`、`apps/woctl/src/sql-contract.integration.test.ts` | 通过；真实 SQLite 五方法结果直接用 AJV2020 校验 outputSchema，包含可选 describeObject.durationMs |
 | SQL PostgreSQL | pg driver、只读事务、绑定参数、分页、取消/超时 | `apps/woctl/src/native/sql.test.ts` 的注入 pool 用例 | 通过；mock pool 不能证明真实 PostgreSQL 可用 |
+| SQL MySQL | `type: mysql`（或 `type: sql` 加 `options.dialect: mysql`）、mysql2 driver、绑定参数、分页、表和列发现 | `apps/woctl/src/native/sql-database.test.ts`、[SQL 使用指南](service/sql.md) | 临时 MySQL 8.4 实例历史验证通过；不包含 Vault 动态凭据 |
 | DuckDuckGo | typed search、generic tool、ddg CLI；IA/HTML 回退和 offset | `packages/wener-common/src/service/provider/duckduckgo/`（provider 与 search service 测试）；`apps/woctl/src/services/duckduckgo.test.ts`、`search.integration.test.ts` | 通过；fixture 不等于公网搜索 |
 | search | 根 search、DuckDuckGo/Exa、域名/日期/内容筛选、串联抓取与 raw | `apps/woctl/src/search.integration.test.ts`；`packages/wener-common/src/service/provider/exa/ExaServiceProvider.test.ts`、`provider/duckduckgo/DuckDuckGoSearchService.test.ts` | 通过；串联失败/取消先结束操作再关闭客户端，各输出保留抓取结果 |
 | fetch | 根 fetch、base/direct、jina、exa；HTML 转 Markdown、正文提取、generic call 与 IFetchService | `apps/woctl/src/fetch.integration.test.ts`；`packages/wener-common/src/service/provider/{base,jina,exa}/*.test.ts`、`fetch/content.test.ts` | 通过；Jina client 本轮未重跑；原始响应显式请求且脱敏 |
@@ -41,8 +42,8 @@ Prometheus 后续补齐 `query/range --query` 表达式、文件、stdin 输入�
 | Redis / Valkey | 七只读方法、prefix、SCAN 全量边界、hash/stream、TLS/超时/重试、native driver | `packages/wener-common/src/service/redis` 下测试、`apps/woctl/src/redis.integration.test.ts`、`native/redis.test.ts` | 通过；自建 Redis 验证 Lua 数据限制、自动重连与清理，独立安装 CLI 验证七方法及前缀隔离 |
 | 领域表格输出 | CliTable 交给普通 renderer 的 table 参数，JSON 保留原始数据 | `apps/woctl/src/service-table-output.test.ts` | 先失败复现 headers/rows 被当对象输出，修正后回归与领域集成通过 |
 | system | 本地 info/echo 和通用调用链 | `apps/woctl/src/core.ts`、`wocli.test.ts` | 应用测试通过 |
-| MCP | servers/tools/resources/read/info/call/grep、连接关闭 | `apps/woctl/src/commands/mcp.test.ts`；`packages/wener-client/src/mcp/connectMcpServer.test.ts` | CLI 测试通过；client 本轮未重跑；外部服务器未测 |
-| Vault / OpenBao | 健康、身份、可信 namespace、KV v1/v2、CAS、历史版本、Database 静态读取、动态签发和单租约撤销 | `packages/wener-client/src/vault/client.test.ts`、`packages/wener-common/src/service/vault/provider.test.ts`、`apps/woctl/src/{services,native}/vault.test.ts` | 协议与授权离线回归，独占 `0600` 秘密输出；通用工具仅提供元数据 |
+| MCP | `type: mcp`、servers/tools/resources/read/info/call/grep、连接关闭、写入确认 | `apps/woctl/src/commands/mcp.test.ts`、`built-cli.test.ts`；`packages/wener-client/src/mcp/connectMcpServer.test.ts` | 专用与通用 CLI、实际 Node stdio 进程、HTTP/SSE fixture、旧配置与临时参数拒绝；外部服务器未测 |
+| Vault / OpenBao | 健康、身份、KV v1/v2、CAS、历史版本、Database 静态用户名/密码、动态签发与单租约撤销；只读/双确认及保密输出 | `packages/wener-client/src/vault/client.test.ts`、`packages/wener-common/src/service/vault/provider.test.ts`、`apps/woctl/src/{services,native}/vault.test.ts` | 协议、角色、确认、回执及输出边界有离线回归；本机配置来源核验，通用工具仅 KV 与连接元数据 |
 | AI 目录与 prompt | provider/model/prompt 管理、生成、dump、模板、结构化、SSE | `apps/woctl/src/commands/ai.test.ts`；`packages/common/src/context/AiCatalog.test.ts`、`AiConfig.test.ts`；`packages/common/src/ai/prompt/execute.errors.test.ts` | CLI 测试通过；common AI 测试本轮未重跑；真实 provider 未测 |
 | 输出和 IO | 普通 renderer/字段投影、基础 WebStream adapter | `packages/wener-common/src/service/cli/createServiceCliCommand.test.ts`、`packages/wener-common/src/cli/CliIO.test.ts` | 通过；未证明完整背压/abort |
 | Native 发布入口 | CLI bundle、PDF/Excel 运行依赖、双语 README、第三方许可 | `apps/woctl/src/built-cli.test.ts`、`scripts/build.ts`；独立临时目录 tarball 验证 | 历史4文件安装样本的PDF/XLSX资源验证保留；当前加入NOTICES为5个包自身文件，解包后默认TTS无需额外ws模块，完整MIT通知验证通过；未发布新版 |
@@ -64,16 +65,16 @@ Prometheus 后续补齐 `query/range --query` 表达式、文件、stdin 输入�
 | base/direct | 根 fetch 对自有公开页面一次成功，maxCharacters=300 生效 | 不等同于各种 HTML 网站结构都可精确抽取正文 |
 | Jina / Exa | 未连接真实供应商 | 自有凭据、可用 reader 和额度；协议与错误映射已有离线测试 |
 | MCP stdio/HTTP | 未连接外部服务器 | 可控测试 server，验证握手、tools/resources/call、关闭和取消 |
-| Vault / OpenBao | 临时 OpenBao 2.7.2 HTTPS 验证 KV v1/v2、CAS、历史版本、嵌套 namespace 与限权 token | HashiCorp Vault 尚未实机验证；真实 HA 和钥匙串未验证 |
-| Vault Database | 临时 OpenBao 2.7.2 和真实 MySQL 8.4.13 验证静态读取、动态签发、SELECT 限权和撤销后不能重新登录；PostgreSQL 18.1 另验嵌套 namespace 的静态读取 | PostgreSQL 动态租约未实测；续期与自动 SQL 凭据交接暂不支持 |
+| Vault / OpenBao | 构建后的原生 CLI 通过临时 OpenBao 2.7.2 HTTPS 实例验证限权 token、KV v1/v2、CAS 冲突、PATCH `null`、版本删除/恢复/销毁、`0600` 输出及防覆盖。另在临时嵌套 namespace 验证了原生 `whoami` 和 KV v2 读取，根及父 namespace 均拒绝该限权令牌 | HashiCorp Vault 仍无实机结果；完整 HA 集群切换和实际系统钥匙串未验 |
+| Vault Database | 临时 OpenBao 2.7.2 + MySQL 8.4.13 通过静态读取、动态签发、`0600` 输出和单租约同步撤销；两类账号均可 SELECT、不可 INSERT，撤销后临时账号不能重新登录。另在嵌套 namespace 用原生 CLI 读取 PostgreSQL 18.1 静态凭据并登录执行 SELECT | HashiCorp Vault 未实测，PostgreSQL 的动态租约链路未实测；不含续租、自动注入或部署验证 |
 | AI 各协议 | 未连接 | 用户授权 provider/模型与调用额度；分别验证非流式、SSE、JSON/schema |
 | 浏览器 | 未操作真实浏览器 | CORS、宿主注入、文件/存储权限、取消及持续输出 |
 | 远程 service runtime | 未连接 | 兼容 schema/call 服务端及服务端授权、错误和断连验证 |
 
 ## 已知缺口与核验方法
 
-- SQL native 仅提供 SQLite/PostgreSQL driver，不将 readonly parser 中出现的 MySQL 方言视为 MySQL driver 支持。
-- SQL/OpenObserve 专用写命令及 generic `service call` 都检查 writable 与 `--yes`；MCP 和直接 SDK/runtime 调用仍由各自宿主授权。
+- SQL native 有 SQLite、PostgreSQL、MySQL driver，另有 ClickHouse provider。MySQL 直连不会自动取得 Vault/OpenBao 凭据；静态读取、动态签发和撤销使用独立的 `vault database` 命令。暂不支持续租。
+- SQL/OpenObserve 专用写命令及通用 `service call` 都检查 writable 与 `--yes`。MCP 的专用和通用 CLI 任意工具调用都要求 writable 且双确认；绕开 CLI 直接调用 SDK 或 runtime 时由应用负责授权。
 - fetch 的 `maxCharacters` 是读取后截取，不是网络响应字节上限。
 - AI 模型 registry 可描述更多能力；当前 woctl prompt 提供文本消息生成，不代表 embedding、image、audio 等都有 CLI。
 - WebStream adapter 不代表全面实现终端背压、drain 或 abort 保障；端到端流行为仍需专项验证。

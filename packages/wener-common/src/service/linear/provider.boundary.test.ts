@@ -63,7 +63,7 @@ describe('Linear provider browser-safety and module boundaries', () => {
 			provider: 'linear',
 			readOnly: true,
 			baseUrl: 'https://example.test/graphql',
-			options: { apiKeyEnv: 'LINEAR_BOUNDARY_KEY' },
+			options: { apiKey: '${env.LINEAR_BOUNDARY_KEY}' },
 		};
 		const runtime = await createServiceProviderAdapter(LinearServiceProvider).create({
 			name: 'linear-ro',

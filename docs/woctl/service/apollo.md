@@ -13,21 +13,21 @@ services:
       cluster: default
       namespace: application
       config:
-        baseUrl: env://APOLLO_CONFIG_URL
+        baseUrl: '${env.APOLLO_CONFIG_URL}'
       admin:
-        baseUrl: env://APOLLO_ADMIN_URL
+        baseUrl: '${env.APOLLO_ADMIN_URL}'
         auth:
           type: token
-          token: env://APOLLO_ADMIN_TOKEN
+          token: '${env.APOLLO_ADMIN_TOKEN}'
       portal:
-        baseUrl: env://APOLLO_PORTAL_URL
+        baseUrl: '${env.APOLLO_PORTAL_URL}'
         auth:
           type: basic
-          username: env://APOLLO_USERNAME
-          password: env://APOLLO_PASSWORD
+          username: '${env.APOLLO_USERNAME}'
+          password: '${env.APOLLO_PASSWORD}'
 ```
 
-三个端点显式配置。ConfigService 可以设置 `auth: {type: app-secret, appSecret: env://APOLLO_APP_SECRET}`。外层 `readOnly` 控制业务写权限，不能用 `options.readOnly` 覆盖。`operator` 是 Admin OpenAPI 的操作人，与 Portal 登录身份分开。
+三个端点显式配置。ConfigService 可以设置 `auth: {type: app-secret, appSecret: '${env.APOLLO_APP_SECRET}'}`。外层 `readOnly` 控制业务写权限，不能用 `options.readOnly` 覆盖。`operator` 是 Admin OpenAPI 的操作人，与 Portal 登录身份分开。
 
 ```sh
 woctl svc type info apollo --json

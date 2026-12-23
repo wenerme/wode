@@ -48,7 +48,7 @@ function server(initial: Rec[] = []) {
 	return { fetch, records, batches };
 }
 
-function setup(readOnly: boolean, initial: Rec[] = [], options: Rec = { apiTokenEnv: 'CF_FIXTURE_TOKEN' }) {
+function setup(readOnly: boolean, initial: Rec[] = [], options: Rec = { apiToken: '${env.CF_FIXTURE_TOKEN}' }) {
 	const s = server(initial);
 	const getEnv = vi.fn((name: string) => (name === 'CF_FIXTURE_TOKEN' ? TOKEN : undefined));
 	const services = normalizeCliServices([{ name: 'dns', type: 'cf', readOnly, options }]);
@@ -181,8 +181,8 @@ describe('Cloudflare DNS provider', () => {
 		await test.rt.close();
 	});
 
-	it('previews createZone without credentials or HTTP', async () => {
-		const test = setup(true, [], { apiTokenEnv: 'CF_FIXTURE_TOKEN', accountId: 'acc1' });
+	it('previews createZone without HTTP', async () => {
+		const test = setup(true, [], { apiToken: '${env.CF_FIXTURE_TOKEN}', accountId: 'acc1' });
 		await expect(test.call('createZone', { zone: 'example.net', dryRun: true })).resolves.toMatchObject({
 			ok: true, dryRun: true, zone: { name: 'example.net.' }, request: { method: 'POST', path: '/zones', body: { name: 'example.net', account: { id: 'acc1' } } },
 		});
@@ -217,10 +217,11 @@ describe('Cloudflare DNS provider', () => {
 	it('never exposes the token in errors and reads it lazily', async () => {
 		const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ success: false, errors: [{ code: 10000, message: 'Authentication error' }] }, { status: 403 }));
 		const getEnv = vi.fn(() => TOKEN);
-		const registry = new ServiceRegistry({ context: { services: normalizeCliServices([{ name: 'dns', type: 'cloudflare', options: { apiTokenEnv: 'CF_FIXTURE_TOKEN' } }]) }, fetch, getEnv });
+		const registry = new ServiceRegistry({ context: { services: normalizeCliServices([{ name: 'dns', type: 'cloudflare', options: { apiToken: '${env.CF_FIXTURE_TOKEN}' } }]) }, fetch, getEnv });
 		registry.register(CloudflareDnsServiceProvider);
 		const dns = await registry.load(DnsServiceCapability, 'dns');
 		expect(getEnv).not.toHaveBeenCalled();
+		expect(fetch).not.toHaveBeenCalled();
 		const error = (await dns.listZone().catch((e: unknown) => e)) as Error;
 		expect(error).toMatchObject({ code: 'AUTH_FAILED' });
 		expect(`${error.message} ${error.stack} ${JSON.stringify(error)}`).not.toContain(TOKEN);

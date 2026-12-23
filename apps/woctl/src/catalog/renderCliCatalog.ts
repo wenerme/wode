@@ -1,5 +1,6 @@
 import { type CliOption, CliUsageError } from '@wener/common/cli';
-import { formatServiceProviderTypeScript } from './formatServiceProviderTypeScript';
+import type { ServiceMethodContract } from '@wener/common/service';
+import { formatServiceOptionsTypeScript, formatServiceProviderTypeScript, serviceMethodTypes } from './formatServiceProviderTypeScript';
 import { CliCatalogJsonSchema } from './schema';
 import type { RenderWocliCatalogOptions, CliCatalog, CliCatalogCommand, CliCatalogExample, CliCatalogProvider } from './types';
 
@@ -50,6 +51,15 @@ function exampleMarkdown(example: CliCatalogExample): string {
 	return [example.description, fence(example.command, 'sh')].filter(Boolean).join('\n\n');
 }
 
+function operationTypesMarkdown(operation: ServiceMethodContract): string {
+	const { input, output } = serviceMethodTypes(operation);
+	const declarations = [
+		...(input === undefined ? [] : [`type Input = ${input};`]),
+		...(output === undefined ? [] : [`type Output = ${output};`]),
+	];
+	return declarations.length ? fence(declarations.join('\n\n'), 'typescript') : '';
+}
+
 function markdown(catalog: CliCatalog): string {
 	const sections = [`# ${cell(catalog.name)} catalog`, `Version: ${cell(catalog.version)}. Catalog schema: ${catalog.schemaVersion}.`];
 	if (catalog.globalOptions.length) sections.push('## Global options', optionTable(catalog.globalOptions));
@@ -82,7 +92,10 @@ function markdown(catalog: CliCatalog): string {
 		}
 	}
 	commands(catalog.commands);
-	sections.push('## Service providers');
+	sections.push(
+		'## Service providers',
+		'TypeScript shows the shape of each schema. For defaults and validation constraints, see the original schemas in `woctl catalog --output json`.',
+	);
 	for (const provider of catalog.providers) {
 		sections.push(`### ${inline(provider.name)}${provider.title ? ` — ${cell(provider.title)}` : ''}`);
 		if (provider.description) sections.push(provider.description);
@@ -90,16 +103,14 @@ function markdown(catalog: CliCatalog): string {
 		if (provider.capabilities?.length) sections.push(`Capabilities: ${provider.capabilities.map(inline).join(', ')}`);
 		if (provider.documentationUrl) sections.push(`Documentation: ${provider.documentationUrl}`);
 		if (provider.examples?.length) sections.push('Examples:', ...provider.examples.map(exampleMarkdown));
-		if (provider.optionsSchema) sections.push('Provider options schema:', fence(JSON.stringify(provider.optionsSchema, null, 2), 'json'));
+		const options = formatServiceOptionsTypeScript(provider);
+		if (options) sections.push('Provider options:', fence(options, 'typescript'));
 		if (provider.contract) {
 			sections.push('#### Contract');
 			for (const [name, method] of Object.entries(provider.contract.methods)) {
 				sections.push(`##### ${inline(name)}`);
 				if (method.description) sections.push(method.description);
-				for (const key of ['inputType', 'outputType', 'inputSchema', 'outputSchema'] as const) {
-					const value = method[key];
-					if (value !== undefined) sections.push(`${key}:`, fence(typeof value === 'string' ? value : JSON.stringify(value, null, 2), typeof value === 'string' ? 'typescript' : 'json'));
-				}
+				sections.push(operationTypesMarkdown(method));
 			}
 		}
 		if (provider.tools) {
@@ -107,9 +118,9 @@ function markdown(catalog: CliCatalog): string {
 			for (const [name, tool] of Object.entries(provider.tools)) {
 				sections.push(`##### ${inline(name)}${tool.title ? ` — ${cell(tool.title)}` : ''}`);
 				if (tool.description) sections.push(tool.description);
-				for (const key of ['inputSchema', 'outputSchema', 'annotations'] as const) {
-					if (tool[key] !== undefined) sections.push(`${key}:`, fence(JSON.stringify(tool[key], null, 2), 'json'));
-				}
+				sections.push(operationTypesMarkdown(tool));
+				const annotations = Object.entries(tool.annotations ?? {}).filter(([, value]) => value !== undefined);
+				if (annotations.length) sections.push(`Annotations: ${annotations.map(([key, value]) => inline(`${key}: ${value}`)).join(', ')}`);
 			}
 		}
 	}

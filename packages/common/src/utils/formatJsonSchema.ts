@@ -29,6 +29,7 @@ interface JsonSchema {
 	oneOf?: JsonSchema[];
 	anyOf?: JsonSchema[];
 	allOf?: JsonSchema[];
+	nullable?: boolean;
 	$ref?: string;
 	description?: string;
 	title?: string;
@@ -91,6 +92,10 @@ export function formatJsonSchemaTypeScriptExpression(schema: JsonSchema | null |
 		}
 		if (Object.hasOwn(input, 'const')) return JSON.stringify(input.const) ?? 'unknown';
 		if (input.enum) return input.enum.map((value) => JSON.stringify(value)).join(' | ') || 'never';
+		if (input.nullable === true && input.type !== 'null') {
+			const inner = type({ ...input, nullable: false }, depth, refs);
+			return inner === 'unknown' ? inner : `(${inner} | null)`;
+		}
 		for (const [key, separator] of [['anyOf', ' | '], ['oneOf', ' | '], ['allOf', ' & ']] as const) {
 			if (input[key]) return `(${input[key]!.map((item) => type(item, depth + 1, refs)).join(separator)})`;
 		}
@@ -106,9 +111,10 @@ export function formatJsonSchemaTypeScriptExpression(schema: JsonSchema | null |
 				const comment = property.description ? `/** ${property.description.replace(/\*\//gu, '* /').replace(/[\r\n]/gu, ' ')} */\n` : '';
 				return `${comment}${name}${required.has(key) ? '' : '?'}: ${type(property, depth + 1, refs)};`;
 			});
+			if (!lines.length) return `Record<string, ${type(input.additionalProperties, depth + 1, refs)}>`;
 			if (input.additionalProperties !== false) {
 				// Unknown permits optional named properties to coexist with an open index signature.
-				lines.push(`[key: string]: ${lines.length ? 'unknown' : type(input.additionalProperties, depth + 1, refs)};`);
+				lines.push('[key: string]: unknown;');
 			}
 			return `{\n${lines.map((line) => line.split('\n').map((part) => `  ${part}`).join('\n')).join('\n')}\n}`;
 		}

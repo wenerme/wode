@@ -47,7 +47,7 @@ function urlShape(value: string, tokens: readonly Token[]) {
 	const portAt = portStart >= 0 && site[portStart] === ':' ? siteStart + portStart : authorityEnd;
 	const kinds = tokens.map((token) => {
 		if (token.from < siteStart || token.from >= authorityEnd) return 'component';
-		if (token.escaped || site.startsWith('[')) throw new CliConfigError('Unsupported URL authority reference');
+		if (token.escaped || (site.startsWith('[') && token.from <= portAt)) throw new CliConfigError('Unsupported URL authority reference');
 		return token.from <= portAt ? 'hostname' : 'port';
 	});
 	return { prefix, kinds } as const;
@@ -112,7 +112,7 @@ export function resolveConfigEnvString(value: string, getEnv?: ConfigEnvLookup, 
 			return resolved;
 		}
 		if (kind === 'port') {
-			if (!/^\d{1,5}$/u.test(resolved) || resolved.trim() !== resolved || Number(resolved) > 65535)
+			if (!/^[1-9]\d{0,4}$/u.test(resolved) || Number(resolved) > 65535)
 				throw new CliConfigError('Invalid URL port reference');
 			return resolved;
 		}

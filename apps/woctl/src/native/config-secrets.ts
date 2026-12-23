@@ -1,5 +1,7 @@
 import type { ISecretService } from '@wener/common/secret';
-import { type ConfigSecretLookup, ConfigSecretNamePattern } from '@wener/common/service/config';
+import { type ConfigSecretLookup, ConfigSecretNamePattern, type ServiceSecretHostPort } from '@wener/common/service/config';
+import { type CliConfig, CliConfigError } from 'common/context';
+import type { FileCliConfigStore } from './config';
 
 declare const __WOCTL_COMPILED__: boolean;
 declare const __WOCTL_COMPILED_NO_DOTENV__: boolean;
@@ -51,5 +53,19 @@ export function createNativeConfigSecretLookup(store?: ISecretService, bun?: Sec
 		} finally {
 			signal?.throwIfAborted();
 		}
+	};
+}
+
+/** Bind the credential reader to the original snapshot, never project-supplied destination settings. */
+export function createNativeServiceSecretPort(
+	store: FileCliConfigStore, snapshot: CliConfig, providers: readonly string[], getSecret?: ConfigSecretLookup,
+	env: NodeJS.ProcessEnv = process.env,
+): ServiceSecretHostPort {
+	return {
+		async authorizeSecrets({ name, config }) {
+			if (!hasTrustedNativeCredentialRuntime()) throw new CliConfigError('Local secrets require a trusted credential runtime');
+			await store.assertTrustedSecretService(snapshot, name, config, providers);
+			return { getSecret, getEnv: (key) => Object.hasOwn(env, key) ? env[key] : undefined };
+		},
 	};
 }

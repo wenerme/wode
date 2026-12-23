@@ -7,12 +7,10 @@ import { z } from 'zod';
 import type { ServiceProviderContext } from '../runtime/types';
 import type { IPowerDnsService } from './IPowerDnsService';
 
-const envName = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/u);
 /** Provider options shared by the `dns` and `powerdns` capabilities of the PowerDNS provider. */
 export const PowerDnsServiceOptionsSchema = Object.assign(
 	z.strictObject({
 		apiKey: z.string().min(1).optional(),
-		apiKeyEnv: envName.optional(),
 		server: z.string().trim().min(1).max(512).optional(),
 		timeoutMs: z.number().int().min(1).max(3_600_000).optional(),
 		maxResponseBytes: z.number().int().min(1).max(64 * 1024 * 1024).optional(),
@@ -21,8 +19,7 @@ export const PowerDnsServiceOptionsSchema = Object.assign(
 		jsonSchema: {
 			type: 'object',
 			properties: {
-				apiKey: { type: 'string', description: 'PowerDNS API key; prefer apiKeyEnv.' },
-				apiKeyEnv: { type: 'string', description: 'Environment variable holding the API key.' },
+				apiKey: { type: 'string', description: 'PowerDNS API key.' },
 				server: { type: 'string', description: 'Default server id (localhost).' },
 				timeoutMs: { type: 'integer', minimum: 1 },
 				maxResponseBytes: { type: 'integer', minimum: 1 },
@@ -38,18 +35,13 @@ export function powerDnsRequestOptions(options?: { signal?: AbortSignal; context
 }
 
 /** Credentials are resolved only when a service instance is created, never during discovery. */
-export function createPowerDnsClientFromContext({ config, getEnv, fetch }: ServiceProviderContext): PowerDnsClient {
+export function createPowerDnsClientFromContext({ config, fetch }: ServiceProviderContext): PowerDnsClient {
 	if (!config.baseUrl) throw new Error('PowerDNS service requires baseUrl');
 	const parsed = PowerDnsServiceOptionsSchema.safeParse(config.options ?? {});
 	if (!parsed.success) throw new Error('Invalid PowerDNS service configuration');
 	const value = parsed.data;
-	if (value.apiKey !== undefined && value.apiKeyEnv !== undefined) throw new Error('Conflicting PowerDNS credential configuration');
-	let apiKey = value.apiKey;
-	if (value.apiKeyEnv !== undefined) {
-		apiKey = getEnv?.(value.apiKeyEnv);
-		if (!apiKey) throw new Error('PowerDNS credential environment variable is unavailable');
-	}
-	if (!apiKey) throw new Error('PowerDNS service requires apiKey or apiKeyEnv');
+	const { apiKey } = value;
+	if (!apiKey) throw new Error('PowerDNS service requires apiKey');
 	return new PowerDnsClient({
 		baseUrl: config.baseUrl,
 		apiKey,

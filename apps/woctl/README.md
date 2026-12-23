@@ -147,7 +147,7 @@ PDF tools cover metadata, inspection, text extraction, template parsing, and PNG
 
 ## SQL
 
-SQL is a registered service with SQLite and PostgreSQL native drivers:
+`woctl sql` works with SQLite, PostgreSQL, MySQL, and ClickHouse. `postgresql` / `pg` and `mysql` are aliases of the `sql` provider; `clickhouse` is a separate provider using the same commands.
 
 ```sh
 woctl service add scratch --type sqlite --option filename=:memory:
@@ -157,7 +157,9 @@ woctl sql --list-services --json
 woctl service type sql --typescript
 ```
 
-The CLI also provides `ping`, `explain`, `table list`, `table info`, and `exec`. Queries bind parameters and enforce read-only execution. Writes require both a writable service and `--yes`; they are rejected before reading input files or creating a connection when those conditions are missing. `service inspect` and TypeScript discovery expose the service methods and result types. See the [SQL guide](https://github.com/wenerme/wode/blob/develop/docs/woctl/service/sql.md).
+The CLI also provides `ping`, `explain`, `table list`, `table info`, and `exec`. Queries bind parameters and enforce read-only execution. Writes require a writable service and `--yes`; MySQL and ClickHouse `exec` also requires `--confirm-high-risk`. See the [SQL guide](https://github.com/wenerme/wode/blob/develop/docs/woctl/service/sql.md) for connection and parameter syntax.
+
+Use `woctl svc type list` to discover service types, including [`webdav`](https://github.com/wenerme/wode/blob/develop/docs/woctl/service/fs.md) (via `woctl fs`) and [`mcp`](https://github.com/wenerme/wode/blob/develop/docs/woctl/service/mcp.md).
 
 ## Redis and Valkey
 
@@ -189,7 +191,7 @@ The default voice is `zh-CN-XiaoxiaoNeural`. Edge uses an internal online protoc
 
 ## Linear
 
-Configure a `linear` service with `options.apiKeyEnv` or `options.accessTokenEnv`, then use the complete issue and comment command set:
+Configure a `linear` service with `options.apiKey` or `options.accessToken` set to an environment reference such as `'${env.LINEAR_API_KEY}'`, then use the issue and comment commands:
 
 ```sh
 woctl linear status
@@ -208,7 +210,7 @@ Open Feishu help before configuring a connection, then add an enabled `feishu` s
 
 ```sh
 woctl feishu --help
-woctl service add feishu --type feishu --option appIdEnv=FEISHU_APP_ID --option appSecretEnv=FEISHU_APP_SECRET
+woctl service add feishu --type feishu --option 'appId=${env.FEISHU_APP_ID}' --option 'appSecret=${env.FEISHU_APP_SECRET}'
 woctl feishu api list --api-service im --risk read --json
 ```
 
@@ -232,7 +234,7 @@ The temporary service is named `telegram-bot` and selected automatically. `--ser
 For a saved connection, set `TELEGRAM_BOT_TOKEN` to your bot token, then add it:
 
 ```sh
-woctl service add bot --type telegram-bot --writable --option botTokenEnv=TELEGRAM_BOT_TOKEN
+woctl service add bot --type telegram-bot --writable --option 'botToken=${env.TELEGRAM_BOT_TOKEN}'
 woctl tgbot whoami --json
 woctl tgbot send --chat 123456789 --text 'Hello' --yes
 woctl tgbot chat get @example_channel --json
@@ -258,27 +260,29 @@ woctl prometheus labels --json
 woctl prometheus label-values job --json
 ```
 
-Replace the example URL with your endpoint. The service also supports series discovery, metric metadata, repeatable `--match` filters, Bearer/Basic/header authentication, and a configurable API prefix. Configure `--option accessTokenEnv=PROMETHEUS_TOKEN` to resolve a Bearer token from the environment only when making a request. Root help includes Prometheus after an enabled service is configured; direct `woctl prom --help` remains available beforehand. Use `--service metrics` to select a connection explicitly. See the [Prometheus guide](https://github.com/wenerme/wode/blob/develop/docs/woctl/service/prometheus.md).
+Replace the example URL with your endpoint. The service also supports series discovery, metric metadata, repeatable `--match` filters, Bearer/Basic/header authentication, and a configurable API prefix. Use `--option 'accessToken=${env.PROMETHEUS_TOKEN}'` to reference a Bearer token. Root help includes Prometheus after an enabled service is configured; direct `woctl prom --help` remains available beforehand. Use `--service metrics` to select a connection explicitly. See the [Prometheus guide](https://github.com/wenerme/wode/blob/develop/docs/woctl/service/prometheus.md).
 
 ## MCP
 
-Add MCP servers under `mcpServers` in your shared or context configuration:
+Add MCP servers as `type: mcp` entries in `services`:
 
 ```yaml
-mcpServers:
-  local-tools:
-    transport: stdio
-    command: node
-    args: [ /path/to/mcp-server.mjs ]
-  remote-tools:
-    transport: http
-    url: https://example.com/mcp
-    headers:
-      Authorization: Bearer <your-token>
-    timeout: 30000
+services:
+  - name: local-tools
+    type: mcp
+    options:
+      transport: stdio
+      command: node
+      args: [/path/to/mcp-server.mjs]
+  - name: remote-tools
+    type: mcp
+    baseUrl: https://example.test/mcp
+    options:
+      transport: http
+      timeout: 30000
 ```
 
-Replace the example paths, URLs, and token before use. Headers are explicit values; `${VARIABLE}` interpolation is not supported. Stdio connections also accept `env` and `cwd`. Set `enabled: false` to disable a server.
+Replace the example paths and URLs before use. HTTP supports headers and `env://NAME` references. Stdio also accepts `env` and `cwd`; even read operations start the configured process, so only configure trusted commands. Set `enabled: false` to disable a server.
 
 ```sh
 woctl mcp servers --json
@@ -287,7 +291,6 @@ woctl mcp tools local-tools --json
 woctl mcp tools local-tools tool-name
 woctl mcp info local-tools tool-name --json
 woctl mcp info local-tools tool-name --typescript
-woctl mcp call local-tools tool-name '{"query":"example"}' --json
 woctl mcp resources local-tools --json
 woctl mcp read local-tools 'resource://example' --json
 woctl mcp grep '*search*' --json
@@ -297,14 +300,11 @@ woctl mcp grep '*search*' --json
 
 `mcp tools` prints one tool name per line. Select a tool to inspect its description and schema, or use `--json` for the complete metadata. `mcp info <server> [tool] --typescript` displays tool contracts as a TypeScript interface named after the server. Omit the tool name to inspect all tools on that server.
 
-Connect to an HTTP MCP server without saving configuration:
+`mcp call` requires `readOnly: false`, `--yes`, and `--confirm-high-risk` for every tool. See the [MCP guide](https://github.com/wenerme/wode/blob/develop/docs/woctl/service/mcp.md) for invocation and configuration migration.
 
-```sh
-woctl mcp --url https://wener.me/api/mcp --name wener-site tools wener-site
-woctl mcp --url https://wener.me/api/mcp --name wener-site info wener-site search --typescript
-```
+## Vault and OpenBao
 
-The second command displays a `WenerSiteTools` interface.
+Configure either product as `type: vault` in the trusted user configuration. `woctl vault status` checks health without a token, and `woctl vault kv metadata <mount> <path>` inspects KV v2 history without reading values. `vault kv get` requires an explicit private file destination or locally authorized terminal output. See the [Vault service guide](https://github.com/wenerme/wode/blob/develop/docs/woctl/service/vault.md) for configuration, KV v1/v2, and write confirmation.
 
 ## AI models and prompts
 
@@ -312,7 +312,7 @@ Configure a provider and a model, then select it as the default:
 
 ```sh
 export OPENAI_API_KEY='your-api-key'
-woctl provider add openai --api openai --url https://api.openai.com/v1 --api-key-env OPENAI_API_KEY
+woctl provider add openai --input '{"api":"openai","baseUrl":"https://api.openai.com/v1","apiKey":"${env.OPENAI_API_KEY}"}'
 woctl model add chat --provider openai --id gpt-4.1
 woctl model use openai/chat
 woctl prompt 'Explain this error' --stream

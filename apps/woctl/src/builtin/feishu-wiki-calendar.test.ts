@@ -8,7 +8,7 @@ import { createCli } from '../createCli';
  * Wiki and calendar reads through the real woctl registration: links reduced offline, `--page-all` and JSONL from the
  * binding snapshot, `primary` as the calling identity's own calendar, and refusals that come before any request.
  */
-const options = { appIdEnv: 'APP_ID', appSecretEnv: 'APP_SECRET' };
+const options = { appId: '${env.APP_ID}', appSecret: '${env.APP_SECRET}' };
 const SPACE = '7034502641455497244';
 const NODE = 'wikcnAbCdEfGhIjKlMn';
 const DOC = 'doxcnAbCdEfGhIjKlMn';

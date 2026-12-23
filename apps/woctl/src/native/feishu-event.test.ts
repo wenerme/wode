@@ -131,7 +131,7 @@ describe('createNativeFeishuEventSourceFactory wired into woctl feishu event lis
 					name: 'work',
 					type: 'feishu',
 					readOnly: true,
-					options: { domain: 'feishu', appIdEnv: 'APP_ID', appSecretEnv: 'APP_SECRET' },
+					options: { domain: 'feishu', appId: '${env.APP_ID}', appSecret: '${env.APP_SECRET}', webhookUrl: '${env.UNUSED}' },
 				},
 			],
 		});
@@ -204,7 +204,7 @@ describe('createNativeFeishuEventSourceFactory wired into woctl feishu event lis
 					name: 'work',
 					type: 'feishu',
 					readOnly: true,
-					options: { domain: 'feishu', appIdEnv: 'APP_ID', appSecretEnv: 'APP_SECRET' },
+					options: { domain: 'feishu', appId: '${env.APP_ID}', appSecret: '${env.APP_SECRET}' },
 				},
 			],
 		});

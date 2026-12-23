@@ -15,7 +15,7 @@ import { createNativePaths } from '../native/file-output';
  */
 const DOC = 'doxcnAbCdEfGhIjKlMnOp';
 const IMG = 'boxcnImageImageImage';
-const options = { appIdEnv: 'APP_ID', appSecretEnv: 'APP_SECRET' };
+const options = { appId: '${env.APP_ID}', appSecret: '${env.APP_SECRET}' };
 const file = (body: string, extra = '') => `---\nfeishu_doc_id: ${DOC}\n${extra}---\n\n${body}`;
 
 function fixture(files: Record<string, string>, host: Partial<CliHost> = {}, withImage = false) {

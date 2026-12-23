@@ -8,7 +8,7 @@ import { ServiceRegistry } from '../registry';
 import { TencentClsServiceCapability, TencentClsServiceOptionsSchema, TencentClsServiceProvider } from './index';
 
 function runtime(
-	options: Record<string, unknown> = { clientIdEnv: 'CLS_FIXTURE_ID', clientSecretEnv: 'CLS_FIXTURE_SECRET' },
+	options: Record<string, unknown> = { clientId: '${env.CLS_FIXTURE_ID}', clientSecret: '${env.CLS_FIXTURE_SECRET}' },
 	readOnly = true,
 ) {
 	const getEnv = vi.fn((name: string) => {
@@ -37,7 +37,7 @@ function runtime(
 
 async function directService(fetch: typeof globalThis.fetch) {
 	const services = normalizeCliServices([
-		{ name: 'logs', type: 'cls', readOnly: true, options: { clientIdEnv: 'ID', clientSecretEnv: 'SECRET' } },
+		{ name: 'logs', type: 'cls', readOnly: true, options: { clientId: '${env.ID}', clientSecret: '${env.SECRET}' } },
 	]);
 	const registry = new ServiceRegistry({
 		context: { services },
@@ -49,15 +49,15 @@ async function directService(fetch: typeof globalThis.fetch) {
 }
 
 describe('Tencent CLS service options schema', () => {
-	it('requires clientIdEnv and clientSecretEnv', () => {
+	it('requires clientId and clientSecret', () => {
 		expect(TencentClsServiceOptionsSchema.safeParse({}).success).toBe(false);
-		expect(TencentClsServiceOptionsSchema.safeParse({ clientIdEnv: 'A' }).success).toBe(false);
-		expect(TencentClsServiceOptionsSchema.safeParse({ clientIdEnv: 'A', clientSecretEnv: 'B' }).success).toBe(true);
+		expect(TencentClsServiceOptionsSchema.safeParse({ clientId: '${env.A}' }).success).toBe(false);
+		expect(TencentClsServiceOptionsSchema.safeParse({ clientId: '${env.A}', clientSecret: '${env.B}' }).success).toBe(true);
 	});
 
 	it('rejects unknown properties', () => {
 		expect(
-			TencentClsServiceOptionsSchema.safeParse({ clientIdEnv: 'A', clientSecretEnv: 'B', extra: true }).success,
+			TencentClsServiceOptionsSchema.safeParse({ clientId: '${env.A}', clientSecret: '${env.B}', extra: true }).success,
 		).toBe(false);
 	});
 });
@@ -84,6 +84,22 @@ describe('Tencent CLS service provider', () => {
 		await test.runtime.close();
 	});
 
+	it('rejects an empty interpolated credential before signing or fetching', async () => {
+		const fetch = vi.fn<typeof globalThis.fetch>();
+		const runtime = createServiceRuntime({
+			context: { services: normalizeCliServices([{ name: 'logs', type: 'cls', options: {
+				clientId: 'fixture-id', clientSecret: '${env.EMPTY_SECRET}',
+			} }]) },
+			providers: new ServiceProviderRegistry([createServiceProviderAdapter(TencentClsServiceProvider)]),
+			getEnv: () => '', fetch,
+		});
+		try {
+			await expect(runtime.call({ params: { service: 'logs' }, body: { toolName: 'listTopic', input: {} } }))
+				.rejects.toThrow('Failed to create service');
+			expect(fetch).not.toHaveBeenCalled();
+		} finally { await runtime.close(); }
+	});
+
 	it('resolves env only on dispatch and routes listTopic', async () => {
 		const test = runtime();
 		const result = await test.runtime.call({ params: { service: 'logs' }, body: { toolName: 'listTopic', input: {} } });
@@ -99,7 +115,7 @@ describe('Tencent CLS service provider', () => {
 			return Response.json({ Response: { RequestId: 'req-1', TotalCount: 0, Topics: [] } });
 		});
 		const services = normalizeCliServices([
-			{ name: 'logs', type: 'cls', readOnly: true, options: { clientIdEnv: 'ID', clientSecretEnv: 'SECRET' } },
+			{ name: 'logs', type: 'cls', readOnly: true, options: { clientId: '${env.ID}', clientSecret: '${env.SECRET}' } },
 		]);
 		const registry = new ServiceRegistry({
 			context: { services },
@@ -171,11 +187,12 @@ describe('Tencent CLS service provider', () => {
 	});
 
 
-	it('fails to create when clientIdEnv is unavailable', async () => {
-		const test = runtime({ clientIdEnv: 'MISSING', clientSecretEnv: 'CLS_FIXTURE_SECRET' });
-		await expect(
-			test.runtime.call({ params: { service: 'logs' }, body: { toolName: 'listTopic', input: {} } }),
-		).rejects.toThrow('Failed to create service');
+	it('fails to create when the clientId environment reference is unavailable', async () => {
+		const test = runtime({ clientId: '${env.MISSING}', clientSecret: '${env.CLS_FIXTURE_SECRET}' });
+		const error = await test.runtime.call({ params: { service: 'logs' }, body: { toolName: 'listTopic', input: {} } }).catch((e: unknown) => e);
+		expect(error).toBeInstanceOf(Error);
+		expect(String((error as Error).message)).not.toContain('fixture-secret');
+		expect(test.fetch).not.toHaveBeenCalled();
 		await test.runtime.close();
 	});
 });
@@ -229,7 +246,7 @@ describe('Tencent CLS query topic resolution', () => {
 			});
 		});
 		const service = normalizeCliServices([
-			{ name: 'logs', type: 'cls', readOnly: true, options: { clientIdEnv: 'ID', clientSecretEnv: 'SECRET' } },
+			{ name: 'logs', type: 'cls', readOnly: true, options: { clientId: '${env.ID}', clientSecret: '${env.SECRET}' } },
 		]);
 		const runtime = createServiceRuntime({
 			context: { services: service },

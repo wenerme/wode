@@ -200,6 +200,7 @@ it('snapshots every metadata field of an operation and nothing else', () => {
 	// `Required<…>` makes a new operation field fail here until the sample, and so the snapshot, covers it.
 	const sample = {
 		name: 'run',
+		tool: 'apply',
 		description: 'Run',
 		output: 'fixed',
 		group: 'group',

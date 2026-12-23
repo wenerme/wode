@@ -13,7 +13,7 @@ import { createNativePaths } from '../native/file-output';
  * its bytes into the image block the batch created before setting it there.
  */
 const DOC = 'doxcnImageWriteImageWr';
-const options = { appIdEnv: 'APP_ID', appSecretEnv: 'APP_SECRET' };
+const options = { appId: '${env.APP_ID}', appSecret: '${env.APP_SECRET}' };
 
 it('uploads a local image next to the Markdown file into its block, and previews it without reading it', async () => {
 	const root = await realpath(await mkdtemp(join(tmpdir(), 'woctl-docs-image-')));

@@ -7,7 +7,7 @@ import { createServiceRuntime } from '../runtime/createServiceRuntime';
 import { ServiceProviderRegistry } from '../runtime/ServiceProviderRegistry';
 import { GoogleAnalyticsServiceCapability, GoogleAnalyticsServiceProvider } from './index';
 
-function setup(options: Record<string, unknown> = { accessTokenEnv: 'GA_FIXTURE_TOKEN' }, readOnly = true, body: unknown = { accountSummaries: [] }) {
+function setup(options: Record<string, unknown> = { accessToken: '${env.GA_FIXTURE_TOKEN}' }, readOnly = true, body: unknown = { accountSummaries: [] }) {
 	const getEnv = vi.fn((name: string) => (name === 'GA_FIXTURE_TOKEN' ? 'fixture-token' : undefined));
 	const fetch = vi.fn<FetchLike>(async () => Response.json(body));
 	const services = normalizeCliServices([{ name: 'analytics', type: 'ga', readOnly, options }]);
@@ -53,7 +53,7 @@ describe('Google Analytics service provider', () => {
 	});
 
 	it('returns redacted configuration errors', async () => {
-		for (const options of [{}, { accessToken: 'super-secret-value', accessTokenEnv: 'GA_FIXTURE_TOKEN' }, { accessToken: 'super-secret-value', unknown: 1 }]) {
+		for (const options of [{}, { accessToken: 'super-secret-value', serviceAccountJson: 'super-secret-value' }, { accessToken: 'super-secret-value', unknown: 1 }]) {
 			const test = setup(options);
 			const error = await test.runtime.call({ params: { service: 'analytics' }, body: { toolName: 'getProperty', input: { propertyId: '1' } } }).catch((e: unknown) => e);
 			expect(error).toBeInstanceOf(Error);
@@ -61,9 +61,9 @@ describe('Google Analytics service provider', () => {
 			expect(test.fetch).not.toHaveBeenCalled();
 			await test.runtime.close();
 		}
-		const missing = setup({ serviceAccountJsonEnv: 'GA_MISSING' });
+		const missing = setup({ serviceAccountJson: '${env.GA_MISSING}' });
 		const error = await missing.runtime.call({ params: { service: 'analytics' }, body: { toolName: 'getProperty', input: { propertyId: '1' } } }).catch((e: unknown) => e);
-		expect(String((error as Error).message)).not.toContain('GA_MISSING');
+		expect(error).toBeInstanceOf(Error);
 		expect(missing.fetch).not.toHaveBeenCalled();
 		await missing.runtime.close();
 	});

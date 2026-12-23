@@ -11,7 +11,7 @@ import {
 } from 'common/tui';
 import type { WordDocumentResult } from 'common/word';
 import { openCommandBytes, readCommandBytes } from './command-utils';
-import type { CliExecution } from './createCli';
+import type { RenderExecution } from './commands/render';
 
 export const MaxWordBytes = 16 * 1024 * 1024;
 export type WordInput = 'doc' | 'docx';
@@ -42,7 +42,7 @@ export async function wordInputForStdin(bytes: Uint8Array, signal: AbortSignal):
 	throw new CliUsageError('Unsupported ZIP document on stdin (expected .docx)');
 }
 
-async function readWordBytes(source: string, context: CliExecution): Promise<Uint8Array> {
+async function readWordBytes(source: string, context: RenderExecution): Promise<Uint8Array> {
 	const value = source === '-' || source.startsWith('@') ? source : `@${source}`;
 	if (source === '-' || !context.host.openBytes) return readCommandBytes(value, context, { maxBytes: MaxWordBytes });
 	const file = await openCommandBytes(value, context);
@@ -72,7 +72,7 @@ export interface RenderWordOptions extends RenderTuiTextOptions {
 async function embeddedImages(
 	result: WordDocumentResult,
 	options: RenderWordOptions,
-	context: CliExecution,
+	context: RenderExecution,
 ): Promise<ReadonlyMap<string, TerminalMarkdownImage>> {
 	const images = new Map<string, TerminalMarkdownImage>();
 	const protocol = selectTerminalImageProtocol(options);
@@ -117,7 +117,7 @@ async function embeddedImages(
 export async function renderWordDocument(
 	source: string,
 	options: RenderWordOptions,
-	context: CliExecution,
+	context: RenderExecution,
 	bytes?: Uint8Array,
 ): Promise<void> {
 	const format = options.format ?? 'terminal';

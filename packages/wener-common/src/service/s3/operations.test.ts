@@ -55,9 +55,9 @@ describe('S3 registered operations', () => {
 	it('applies the contract list default through local operation dispatch', async () => {
 		const listObject = vi.fn(async () => []);
 		const { s3 } = await S3ServiceProvider.create({
-			name: 'store', context: { services: {} }, fetch: vi.fn<typeof globalThis.fetch>(), getEnv: () => 'fixture',
+			name: 'store', context: { services: {} }, fetch: vi.fn<typeof globalThis.fetch>(),
 			config: { provider: 's3', readOnly: true, options: {
-				url: 'https://s3.example.test/bucket', accessKeyIdEnv: 'S3_KEY', secretAccessKeyEnv: 'S3_SECRET',
+				url: 'https://s3.example.test/bucket', accessKeyId: 'fixture', secretAccessKey: 'fixture',
 			} },
 		});
 		const service = { ...s3, listObject };
@@ -75,8 +75,8 @@ describe('S3 registered operations', () => {
 			options: {
 				url: 'https://s3.example.test',
 				bucket: 'bucket',
-				accessKeyIdEnv: 'S3_TEST_KEY_ID',
-				secretAccessKeyEnv: 'S3_TEST_SECRET',
+				accessKeyId: '${env.S3_TEST_KEY_ID}',
+				secretAccessKey: '${env.S3_TEST_SECRET}',
 			},
 		};
 		const getEnv = vi.fn(() => 'fixture-value');
@@ -109,8 +109,8 @@ describe('S3 registered operations', () => {
 			options: {
 				url: 'https://s3.example.test',
 				bucket: 'bucket',
-				accessKeyIdEnv: 'S3_TEST_KEY_ID',
-				secretAccessKeyEnv: 'S3_TEST_SECRET',
+				accessKeyId: '${env.S3_TEST_KEY_ID}',
+				secretAccessKey: '${env.S3_TEST_SECRET}',
 			},
 		};
 		const getEnv = vi.fn(() => 'fixture-value');

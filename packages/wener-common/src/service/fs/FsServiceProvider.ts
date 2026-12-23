@@ -1,12 +1,13 @@
 import { createWebDavClient, type WebDavAuth } from '@wener/client/webdav';
 import { S3mini } from 's3mini';
-import { z } from 'zod';
 import { createWebDavFileSystem } from '../../fs/createWebDavFileSystem';
 import { FileSystemError } from '../../fs/FileSystemError';
 import type { IFileStat, IFileSystem } from '../../fs/IFileSystem';
 import { createS3MiniFileSystem } from '../../fs/s3/createS3MiniFileSystem';
+import { CliConfigError, resolveConfigEnvString } from '../config';
 import type { ServiceProviderDefinition } from '../registry';
 import type { LocalFileSystemFactory, ServiceProviderContext } from '../runtime/types';
+import { FsServiceOptionsSchema, parseConfiguredFsOptions, selectFsProviderAlias } from './config';
 import { decodeFsBase64, encodeFsBase64, FsInputError } from './encoding';
 import {
 	FS_MAX_CONTENT_BYTES,
@@ -20,50 +21,14 @@ import { FsOperations } from './operations';
 import { type FsUrlCredentials, FsUrlError, type ParsedFsUrl, parseFsUrl } from './parseFsUrl';
 import { createFsRequestScope } from './request';
 
+export { FsServiceOptionsSchema, type FsServiceOptions } from './config';
+
 /** Host hook for local paths; wener-common stays browser safe and never imports node:fs. */
 export type CreateLocalFileSystem = LocalFileSystemFactory;
 
 export interface CreateFsServiceProviderOptions {
 	createLocalFileSystem?: CreateLocalFileSystem;
 }
-
-const envName = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/u);
-
-export const FsServiceOptionsSchema = Object.assign(
-	z.strictObject({
-		/** `file:///abs`, bare path, `s3://host/bucket/prefix`, `webdav(s)://host/path` or `http(s)://host/path`. */
-		url: z.string().min(1).refine((value) => {
-			try {
-				parseFsUrl(value);
-				return true;
-			} catch { return false; }
-		}, 'Unsupported or invalid filesystem URL'),
-		/** WebDAV Basic username, or S3 access key id. */
-		usernameEnv: envName.optional(),
-		/** WebDAV Basic password, or S3 secret access key. */
-		passwordEnv: envName.optional(),
-		/** WebDAV Bearer token. */
-		tokenEnv: envName.optional(),
-		/** S3 region (overrides `?region=`). */
-		region: z.string().min(1).optional(),
-	}).refine((value) => !(value.tokenEnv && (value.usernameEnv || value.passwordEnv)), 'Use either tokenEnv or usernameEnv/passwordEnv')
-		.refine((value) => Boolean(value.usernameEnv) === Boolean(value.passwordEnv), 'usernameEnv and passwordEnv must be set together'),
-	{
-		jsonSchema: {
-			type: 'object',
-			properties: {
-				url: { type: 'string' },
-				usernameEnv: { type: 'string' },
-				passwordEnv: { type: 'string' },
-				tokenEnv: { type: 'string' },
-				region: { type: 'string' },
-			},
-			required: ['url'],
-			additionalProperties: false,
-		},
-	},
-);
-export type FsServiceOptions = z.infer<typeof FsServiceOptionsSchema>;
 
 function toEntry(stat: IFileStat) {
 	const etag = typeof stat.meta?.etag === 'string' ? stat.meta.etag : undefined;
@@ -81,7 +46,7 @@ function toEntry(stat: IFileStat) {
 
 function failure(error: unknown, operation: string, signal: AbortSignal): never {
 	signal.throwIfAborted();
-	if (error instanceof FsInputError || error instanceof FsUrlError) throw error;
+	if (error instanceof CliConfigError || error instanceof FsInputError || error instanceof FsUrlError) throw error;
 	// Backend messages may include SDK/transport details; only the stable code crosses this boundary.
 	const code = error instanceof FileSystemError ? error.code : 'EIO';
 	throw Object.assign(new Error(`Filesystem ${operation} failed: ${code}`), { code });
@@ -137,25 +102,25 @@ export function createFsServiceProvider(providerOptions: CreateFsServiceProvider
 		examples: [
 			{ command: 'woctl fs list /docs', description: 'List a directory.' },
 			{ command: 'woctl fs read /docs/readme.txt', description: 'Read a file as text.' },
+			{ command: 'woctl fs list / --provider webdav', description: 'Select a WebDAV filesystem.' },
 		],
 		aliases: ['file', 'webdav', 'dav'],
+		selectAlias: selectFsProviderAlias,
 		provides: [FsServiceCapability],
 		optionsSchema: FsServiceOptionsSchema,
+		lazyConfigOptions: ['username', 'password', 'token'],
 		operations: FsOperations,
 		create(context: ServiceProviderContext) {
-			const parsedOptions = FsServiceOptionsSchema.safeParse(context.config.options ?? {});
-			if (!parsedOptions.success) throw new Error('Invalid filesystem service configuration');
-			const options = parsedOptions.data;
+			const options = parseConfiguredFsOptions(context.config);
 			const target: ParsedFsUrl = parseFsUrl(options.url);
 
-			function secret(name: string): string {
-				const value = context.getEnv?.(name);
-				if (value === undefined || !value.length) throw new FsInputError('Filesystem credential environment variable is unavailable');
-				return value;
+			function credential(value: string) {
+				const resolved = resolveConfigEnvString(value, context.getEnv);
+				if (!resolved) throw new FsInputError('Filesystem credential is empty');
+				return resolved;
 			}
 			function basic(inline?: FsUrlCredentials): FsUrlCredentials | undefined {
-				if (options.usernameEnv && options.passwordEnv)
-					return { username: secret(options.usernameEnv), password: secret(options.passwordEnv) };
+				if (options.username && options.password) return { username: credential(options.username), password: credential(options.password) };
 				return inline;
 			}
 
@@ -169,12 +134,17 @@ export function createFsServiceProvider(providerOptions: CreateFsServiceProvider
 					}
 					case 'webdav': {
 						let auth: WebDavAuth | undefined;
-						if (options.tokenEnv) auth = { type: 'bearer', token: secret(options.tokenEnv) };
+						if (options.token) auth = { type: 'bearer', token: credential(options.token) };
 						else {
 							const credentials = basic(target.credentials);
 							if (credentials) auth = { type: 'basic', ...credentials };
 						}
-						const client = createWebDavClient({ url: target.url, auth, fetch: context.fetch });
+						const client = createWebDavClient({
+							url: target.url,
+							auth,
+							// Only explicit WebDAV credentials are allowed, regardless of the configured type spelling.
+							fetch: (input, init) => context.fetch(input as RequestInfo | URL, { ...init, credentials: 'omit' }),
+						});
 						return createWebDavFileSystem({ client });
 					}
 					case 's3': {
@@ -205,7 +175,7 @@ export function createFsServiceProvider(providerOptions: CreateFsServiceProvider
 				}
 			}
 
-			// Credentials and backends are resolved on first call so schema discovery needs no secrets.
+			// Backend setup stays lazy; schema discovery does not load this provider instance.
 			let backend: Promise<IFileSystem> | undefined;
 			const scope = createFsRequestScope();
 			function request<T>(operation: string, invoke: (fs: IFileSystem, signal: AbortSignal) => Promise<T>, callOptions?: FsServiceCallOptions) {

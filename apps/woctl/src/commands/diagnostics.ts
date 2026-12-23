@@ -2,7 +2,6 @@ import {
 	type CliCommand,
 	type CliCommandResult,
 	type CliOptions,
-	CliUsageError,
 	renderCliOutput,
 	resolveCliOutputSelection,
 } from '@wener/common/cli';
@@ -12,6 +11,7 @@ import { isCliServiceEnabled, type ResolvedCliContext } from 'common/context';
 import { writeCommandOutput } from '../command-utils';
 import { VERSION } from '../core';
 import type { CliExecution } from '../createCli';
+import { matchesDefaultService } from './service-capability';
 
 export interface DiagnosticsOptions {
 	supportsProvider(provider: string): boolean;
@@ -84,11 +84,7 @@ function checkContext(
 				service: name,
 			});
 		}
-		const canonical = (name: string) => execution.resolveServiceProvider?.(name) ?? name;
-		if (
-			canonical(service.provider) !== canonical(provider) &&
-			!execution.getServiceCapabilities?.(service.provider).includes(provider)
-		) {
+		if (!matchesDefaultService(execution, service, provider)) {
 			issues.push({
 				severity: 'error',
 				code: 'default-provider-mismatch',
@@ -117,11 +113,10 @@ function checkCommand(name: string, description: string, options: DiagnosticsOpt
 		},
 	};
 }
-
 export function createDiagnosticsCommands(options: DiagnosticsOptions) {
 	const info: CliCommand<CliExecution> = {
 		name: 'info',
-		description: 'Show runtime and configuration summaries',
+		description: 'Show runtime, agent and configuration summaries',
 		async run({ options: inputOptions }, context) {
 			const resolved = context.configError ? undefined : context.getConfigContext(inputOptions);
 			const configured = resolved?.configuredServices ?? resolved?.services ?? {};
@@ -137,6 +132,9 @@ export function createDiagnosticsCommands(options: DiagnosticsOptions) {
 				node: context.host.info?.node ?? null,
 				platform: context.host.info?.platform ?? null,
 				arch: context.host.info?.arch ?? null,
+				isAgent: context.agentInfo !== undefined,
+				agent: context.agentInfo?.name ?? null,
+				agentInfo: context.agentInfo ?? null,
 				cwd: context.host.info?.cwd ?? null,
 				context: resolved?.name ?? context.selectedContext ?? null,
 				configPath: context.host.info?.configPath ?? null,
@@ -200,7 +198,6 @@ export function createDiagnosticsCommands(options: DiagnosticsOptions) {
 					{
 						Catalog: `${services.length} configured, ${enabled.length} enabled, ${services.length - enabled.length} disabled, ${unsupported.length} unsupported`,
 						AI: `${providers.length} providers, ${modelCount} models, ${value.ai.prompts} prompts`,
-						MCP: `${Object.keys(resolved?.mcpServers ?? {}).length} servers`,
 					},
 				],
 				[
@@ -220,6 +217,18 @@ export function createDiagnosticsCommands(options: DiagnosticsOptions) {
 					},
 				],
 			];
+			if (value.agentInfo) {
+				const { name, sessionId, threadId, provider, model, reasoningLevel, version } = value.agentInfo;
+				sections.splice(1, 0, ['Agent', {
+					Name: name,
+					...(version ? { Version: version } : {}),
+					...(sessionId ? { 'Session ID': sessionId } : {}),
+					...(threadId ? { 'Thread ID': threadId } : {}),
+					...(provider ? { Provider: provider } : {}),
+					...(model ? { Model: model } : {}),
+					...(reasoningLevel ? { Reasoning: reasoningLevel } : {}),
+				}]);
+			}
 			const layout = { ...getCliOutputOptions(context, inputOptions), fields: undefined, footer: false };
 			context.stdout(
 				sections.map(([title, fields]) => `${title}:\n${renderCliOutput(fields, layout).trimEnd()}`).join('\n\n'),
@@ -234,18 +243,4 @@ export function createDiagnosticsCommands(options: DiagnosticsOptions) {
 			aliases: ['check'],
 		},
 	};
-}
-
-export function parseLogLevel(value: string | undefined): LogLevel {
-	if (value === undefined || value === '') return 'error';
-	if (!LOG_LEVELS.includes(value as LogLevel)) throw new CliUsageError(`Invalid --log-level: ${value}`);
-	return value as LogLevel;
-}
-
-export const LOG_LEVELS = ['trace', 'verbose', 'debug', 'info', 'warning', 'error'] as const;
-export type LogLevel = (typeof LOG_LEVELS)[number];
-const LOG_RANK: Record<LogLevel, number> = { trace: 0, verbose: 1, debug: 2, info: 3, warning: 4, error: 5 };
-
-export function shouldLog(configured: LogLevel, level: LogLevel): boolean {
-	return LOG_RANK[level] >= LOG_RANK[configured];
 }

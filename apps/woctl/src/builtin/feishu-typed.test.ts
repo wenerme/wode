@@ -6,7 +6,7 @@ import { expect, it, vi } from 'vitest';
 import { createCli } from '../createCli';
 import { createFeishuHostExtension } from '../commands/feishu-host';
 
-const options = { appIdEnv: 'APP_ID', appSecretEnv: 'APP_SECRET' };
+const options = { appId: '${env.APP_ID}', appSecret: '${env.APP_SECRET}' };
 const hit = { meta_data: { chat_id: 'oc_source', name: 'Release team', app_secret: 'business value' }, future_hit: 1 };
 const reader = { user_id: 'u_fixture', user_id_type: 'user_id', timestamp: '1609484183000', future: true };
 const reaction = { reaction_id: 'reaction1', reaction_type: { emoji_type: 'LAUGH' }, operator: { operator_id: 'ou_fixture' } };

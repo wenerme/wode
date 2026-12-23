@@ -16,7 +16,7 @@ it('describes built-in bindings without connecting services', () => {
 		['sql'], ['redis'], ['prometheus'], ['grafana'], ['s3'], ['linear'], ['feishu'], ['cls'], ['telegram-bot'], ['google-analytics'],
 		['dns', 'powerdns'], ['fs'],
 	]);
-	expect(metadata.map(({ capability }) => capability)).toEqual([...Array(10).fill(undefined), 'dns', undefined]);
+	expect(metadata.map(({ capability }) => capability)).toEqual(['sql', ...Array(9).fill(undefined), 'dns', 'fs']);
 	expect(metadata[0]?.provider.aliases).toContain('postgresql');
 	expect(metadata[1]?.definition.aliases).toContain('valkey');
 	expect(metadata[2]?.definition.aliases).toContain('prom');

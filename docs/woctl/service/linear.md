@@ -13,7 +13,7 @@ services:
     type: linear
     readOnly: true
     options:
-      apiKeyEnv: LINEAR_API_KEY
+      apiKey: ${env.LINEAR_API_KEY}
       defaultTeam: ENG
 defaults:
   services:
@@ -21,7 +21,7 @@ defaults:
 ```
 
 - **Endpoint**: defaults to `https://api.linear.app/graphql`; override `baseUrl` on the service when targeting a custom endpoint.
-- **Credentials**: configure `apiKey`/`apiKeyEnv` (sent raw in `Authorization`) or `accessToken`/`accessTokenEnv` (sent as `Bearer <token>`). Credentials are resolved lazily through the host environment port only when a remote call executes.
+- **Credentials**: configure exactly one of `apiKey` (sent raw in `Authorization`) or `accessToken` (sent as `Bearer <token>`). Use `${env.NAME}` for environment variables or a whole-value `${secrets.NAME}` for a [local credential](../configuration.md#本机秘密引用). Local credentials require a trusted user configuration and an HTTPS endpoint. Help and catalog discovery do not resolve credentials.
 - **`defaultTeam`**: non-sensitive exposed configuration (`exposedConfig: ['defaultTeam']`). Creation commands such as `issue create` and `state create` fall back to `defaultTeam` when `--team` is omitted; read commands (`issue list`, `issue search`, `state list`) span all teams unless `--team` is passed (or `state list` falls back to `defaultTeam`).
 - **Static discovery**: help and catalog commands never touch environment variables or the network:
 
@@ -277,7 +277,7 @@ woctl linear schema --type Issue
 
 | `schpet/linear-cli` | `woctl linear` | Notes |
 | --- | --- | --- |
-| `linear auth whoami` | `woctl linear whoami` (or `status`) | Uses explicit `apiKeyEnv`/`accessTokenEnv`; never reads Keychain silently |
+| `linear auth whoami` | `woctl linear whoami` (or `status`) | Uses the configured `apiKey`/`accessToken`; never reads Keychain silently |
 | `linear issue view ENG-123 --no-pager --no-comments --json` | `woctl linear issue get ENG-123 --json` | Non-interactive, no pager, opt-in `--with-comments`/`--with-relations`/`--with-attachments`/`--with-children` |
 | `linear issue query --all-teams --all-states --search "foo"` | `woctl linear issue search "foo"` | Full-text `searchIssues` across all teams by default |
 | `linear issue mine` | `woctl linear issue mine` | Open assigned issues; add `--all-states` to include completed/canceled |

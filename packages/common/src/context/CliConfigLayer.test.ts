@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseCliConfig, resolveCliContext } from './CliConfig';
 import { parseCliConfigLayer, serializeCliConfigLayer } from './CliConfigLayer';
+import { CliConfigError } from './configObject';
 
 describe('native configuration layers', () => {
 	it('merges own indexes without flattening inherited services or AI catalogs', () => {
@@ -52,6 +53,15 @@ describe('native configuration layers', () => {
 	});
 	it.each(['version', 'currentContext', 'contexts'])('rejects root control field %s in overlays', (field) => {
 		expect(() => parseCliConfigLayer({ [field]: field === 'version' ? 1 : 'local' }, { kind: 'context' })).toThrow();
+	});
+	it.each(['base', 'context'] as const)('rejects the former MCP map before loading or serializing a %s layer', (kind) => {
+		const message = 'mcpServers is no longer supported; move entries to services with type: mcp';
+		const section = { 'fixture-secret': { env: { TOKEN: 'fixture-secret' } } };
+		for (const value of [section, {}, null, undefined]) {
+			expect(() => parseCliConfigLayer({ mcpServers: value }, { kind })).toThrow(new CliConfigError(message));
+		}
+		const layer = parseCliConfigLayer({}, { kind });
+		expect(() => serializeCliConfigLayer({ ...layer, mcpServers: section }, kind)).toThrow(new CliConfigError(message));
 	});
 	it('keeps empty layers empty and does not synthesize services', () => {
 		const base = parseCliConfigLayer({}, { kind: 'base' });

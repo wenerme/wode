@@ -100,7 +100,7 @@ export function providerService(routes: Record<string, (request: ProviderRequest
 		scopes: [],
 		openId: 'ou_flow',
 	};
-	const config = { provider: 'feishu', readOnly: false, options: { appIdEnv: 'APP', appSecretEnv: 'SECRET' } };
+	const config = { provider: 'feishu', readOnly: false, options: { appId: '${env.APP}', appSecret: '${env.SECRET}' } };
 	const env: Record<string, string> = { APP: 'cli_flow', SECRET: 'flow-app-secret-value' };
 	const { feishu } = FeishuServiceProvider.create({
 		name: 'flow',

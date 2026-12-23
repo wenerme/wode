@@ -8,7 +8,6 @@ import { TtsServiceCapability, type ITtsService } from '../../tts/ITtsService';
 
 export const EdgeTtsServiceProvider: ServiceProviderDefinition<ITtsService> = {
 	name: 'edge-tts',
-	aliases: ['edge'],
 	provides: [TtsServiceCapability],
 	title: 'Edge speech',
 	description: 'Synthesize MP3 speech without an API key, using a Chinese voice by default.',

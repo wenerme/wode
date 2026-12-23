@@ -1,6 +1,6 @@
 import { applyCliOutputDefaults, type CliOption, type CliOptions, CliUsageError, renderCliOutput, resolveCliOutputSelection } from '@wener/common/cli';
 import type { CliOutputMode } from '@wener/common/cli/format/types';
-import type { ResolvedCliContext } from 'common/context';
+import type { CliServiceConfig, ResolvedCliContext } from 'common/context';
 import { optionString, writeCommandOutput } from '../command-utils';
 import type { CliExecution } from '../createCli';
 
@@ -14,24 +14,38 @@ export const capabilityOptions: readonly CliOption[] = [
 	{ name: 'raw', type: 'boolean', description: 'Emit the raw provider response in JSON or YAML' },
 ];
 
+type ServiceSelectors = Pick<CliExecution, 'resolveServiceProvider' | 'matchesServiceType' | 'getServiceCapabilities'>;
+
+function canonical(context: ServiceSelectors, type: string): string {
+	return context.resolveServiceProvider?.(type) ?? type;
+}
+
+function matchesType(context: ServiceSelectors, service: Readonly<CliServiceConfig>, type: string): boolean {
+	return context.matchesServiceType?.(service, type) ?? canonical(context, service.provider) === canonical(context, type);
+}
+
+/** Context defaults can name an exact provider/alias or a portable capability. */
+export function matchesDefaultService(context: ServiceSelectors, service: Readonly<CliServiceConfig>, key: string): boolean {
+	return (context.getServiceCapabilities?.(service.provider) ?? []).includes(key) || matchesType(context, service, key);
+}
+
 export function capabilityCandidates(
 	context: CliExecution,
 	resolved: ResolvedCliContext,
 	capability: string,
 	type?: string,
 ) {
-	const canonical = (name: string) => context.resolveServiceProvider?.(name) ?? name;
 	return Object.entries(resolved.services)
 		.filter(([, config]) => (context.getServiceCapabilities?.(config.provider) ?? []).includes(capability))
-		.filter(([, config]) => !type || canonical(config.provider) === canonical(type))
-		.map(([name, config]) => ({ name, provider: canonical(config.provider), readOnly: config.readOnly !== false }));
+		.filter(([, config]) => !type || matchesType(context, config, type))
+		.map(([name, config]) => ({ name, provider: canonical(context, config.provider), readOnly: config.readOnly !== false }));
 }
 
 export function capabilityType(options: CliOptions, context: CliExecution): string | undefined {
 	const provider = optionString(options, 'provider');
 	const api = optionString(options, 'api');
-	const canonical = (name: string) => context.resolveServiceProvider?.(name) ?? name;
-	if (provider && api && canonical(provider) !== canonical(api))
+	const key = (type: string) => context.getServiceSelectionKey?.(type) ?? canonical(context, type);
+	if (provider && api && key(provider) !== key(api))
 		throw new CliUsageError('Conflicting --provider and --api');
 	return provider ?? api;
 }
@@ -42,7 +56,8 @@ export function selectCapabilityService(
 	capability: string,
 	options: CliOptions,
 ): string {
-	const candidates = capabilityCandidates(context, resolved, capability, capabilityType(options, context));
+	const type = capabilityType(options, context);
+	const candidates = capabilityCandidates(context, resolved, capability, type);
 	const explicit = optionString(options, 'service');
 	if (explicit) {
 		if (!candidates.some((item) => item.name === explicit))
@@ -51,16 +66,16 @@ export function selectCapabilityService(
 	}
 	const configuredDefault = Object.hasOwn(resolved.defaults, capability) ? resolved.defaults[capability] : undefined;
 	if (configuredDefault) {
-		if (!candidates.some((item) => item.name === configuredDefault))
+		if (candidates.some((item) => item.name === configuredDefault)) return configuredDefault;
+		// A valid default outside an explicit provider filter must never override that filter.
+		if (!type || !capabilityCandidates(context, resolved, capability).some((item) => item.name === configuredDefault))
 			throw new CliUsageError(`Default ${capability} service is unavailable or does not match the provider filter`);
-		return configuredDefault;
 	}
 	// Provider defaults remain useful for existing single-provider contexts.
-	const canonical = (name: string) => context.resolveServiceProvider?.(name) ?? name;
 	const providerDefaults = [
 		...new Set(
 			Object.entries(resolved.defaults)
-				.filter(([key, value]) => candidates.some((item) => item.provider === canonical(key) && item.name === value))
+				.filter(([key, value]) => candidates.some((item) => item.name === value && matchesType(context, resolved.services[value], key)))
 				.map(([, value]) => value),
 		),
 	];
@@ -73,8 +88,8 @@ export function selectCapabilityService(
 	);
 }
 
-export function listCapabilityServices(context: CliExecution, options: CliOptions, capability: string,
-	resolved = context.getConfigContext(options)): void {
+export function getCapabilityServiceRows(context: CliExecution, options: CliOptions, capability: string,
+	resolved = context.getConfigContext(options)) {
 	const candidates = capabilityCandidates(context, resolved, capability, capabilityType(options, context));
 	let selected: string | undefined;
 	try {
@@ -82,8 +97,13 @@ export function listCapabilityServices(context: CliExecution, options: CliOption
 	} catch {
 		/* Listing also works for ambiguous contexts. */
 	}
+	return candidates.map((item) => ({ ...item, default: item.name === selected }));
+}
+
+export function listCapabilityServices(context: CliExecution, options: CliOptions, capability: string,
+	resolved?: ResolvedCliContext): void {
 	writeCommandOutput(
-		candidates.map((item) => ({ ...item, default: item.name === selected })),
+		getCapabilityServiceRows(context, options, capability, resolved),
 		applyCliOutputDefaults(options, context.outputDefaults),
 		context,
 	);

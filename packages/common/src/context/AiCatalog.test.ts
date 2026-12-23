@@ -91,4 +91,50 @@ describe('AI endpoint protocol resolution', () => {
 			'Model endpoint is not configured',
 		);
 	});
+	it('expands ${env.NAME} only for the selected endpoint and keeps canonical key priority', () => {
+		const selected = resolveCliContext(
+			parseCliConfig({
+				providers: {
+					example: {
+						api: 'openai',
+						baseUrl: 'https://${env.UNSELECTED_HOST}/v1',
+						apiKey: '${env.PROVIDER_KEY}',
+						apiKeyEnv: 'LEGACY_PROVIDER_KEY',
+						headers: { 'x-team': '${env.TEAM}', 'x-lit': '$${env.TEAM}' },
+						endpoints: {
+							claude: { api: 'anthropic', baseUrl: 'https://example.com/${env.ACCOUNT}', apiKeyEnv: 'LEGACY_EP_KEY' },
+							other: { api: 'gemini', baseUrl: 'https://${env.OTHER_HOST}', apiKey: '${env.OTHER_KEY}' },
+						},
+						models: { fast: { endpointKey: 'claude' } },
+					},
+				},
+				defaultModel: 'fast',
+			}),
+		);
+		const env: Record<string, string> = { PROVIDER_KEY: 'pk', TEAM: 't', ACCOUNT: 'a b', LEGACY_EP_KEY: 'legacy' };
+		const getEnv = vi.fn((name: string) => env[name]);
+		const resolved = resolveAiModel(selected, { getEnv });
+		expect(resolved.target).toMatchObject({
+			baseUrl: 'https://example.com/a%20b',
+			apiKey: 'pk',
+			headers: { 'x-team': 't', 'x-lit': '${env.TEAM}' },
+		});
+		expect(getEnv.mock.calls.map(([name]) => name).sort()).toEqual(['ACCOUNT', 'PROVIDER_KEY', 'TEAM']);
+		// config 原值不被改写
+		expect(selected.providers?.example.apiKey).toBe('${env.PROVIDER_KEY}');
+		delete env.PROVIDER_KEY;
+		expect(() => resolveAiModel(selected, { getEnv })).toThrow('PROVIDER_KEY is unavailable');
+		const offline = vi.fn();
+		expect(resolveAiModel(selected, { getEnv: offline, requireKey: false }).target).toMatchObject({
+			baseUrl: 'https://example.com/1',
+			apiKey: undefined,
+			headers: { 'x-team': '${env.TEAM}' },
+		});
+		expect(offline).not.toHaveBeenCalled();
+	});
+	it('falls back to legacy apiKeyEnv endpoint before provider only without canonical apiKey', () => {
+		const selected = context();
+		expect(resolveAiModel(selected, { env: { ANTHROPIC_TEST_KEY: 'k' } }).target.apiKey).toBe('k');
+		expect(() => resolveAiModel(selected, { env: {} })).toThrow('environment variable is not set');
+	});
 });

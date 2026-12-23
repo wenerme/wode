@@ -4,9 +4,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import type { McpHostPorts } from '@wener/common/service/mcp';
 import { createMemoryCliConfigStore } from 'common/context';
 import { expect, it } from 'vitest';
 import { createCli } from './createCli';
+
+function mcpFixture(name: string, connect: McpHostPorts['connect']) {
+	return createCli({
+		config: createMemoryCliConfigStore({ services: [{ name, type: 'mcp', options: { transport: 'stdio', command: 'fixture' } }] }),
+		hostExtensions: [{ name: 'mcp', providerPorts: () => ({ mcp: { connect } }) }],
+	});
+}
 
 it('generates a standalone Apollo service declaration that typechecks', async () => {
 	const cli = createCli({ config: createMemoryCliConfigStore({}) });
@@ -30,13 +38,10 @@ it('generates readable, standalone MCP tool declarations for one tool or an enti
 		outputSchema: { type: 'object', additionalProperties: false, properties: { count: { type: 'integer' } } },
 	}, { name: 'ping', inputSchema: { type: 'object' } }];
 	let closed = 0;
-	const cli = createCli({
-		config: createMemoryCliConfigStore({ mcpServers: { demo: { transport: 'stdio', command: 'fixture' } } }),
-		mcp: { connect: async () => ({
+	const cli = mcpFixture('demo', async () => ({
 			listTools: async () => tools, listResources: async () => [], readResource: async () => ({}),
 			callTool: async () => ({}), close: async () => { closed++; },
-		}) },
-	});
+	}));
 	for (const command of [
 		'mcp info demo --typescript',
 		'mcp info demo search-docs --typescript',
@@ -62,19 +67,16 @@ it('generates readable, standalone MCP tool declarations for one tool or an enti
 it.each([
 	['wener-site', 'WenerSiteTools'],
 	['123-site', 'Mcp123SiteTools'],
-	['...', 'McpTools'],
+	['9', 'Mcp9Tools'],
 ])('names the MCP interface after server %s', async (server, name) => {
-	const cli = createCli({
-		config: createMemoryCliConfigStore({}),
-		mcp: { connect: async () => ({
-			listTools: async () => [{ name: 'search', inputSchema: { type: 'object' } }],
-			listResources: async () => [], readResource: async () => ({}), callTool: async () => ({}),
-			close: async () => undefined,
-		}) },
-	});
+	const cli = mcpFixture(server, async () => ({
+		listTools: async () => [{ name: 'search', inputSchema: { type: 'object' } }],
+		listResources: async () => [], readResource: async () => ({}), callTool: async () => ({}),
+		close: async () => undefined,
+	}));
 	for (const command of [`info ${server} search`, `info ${server}`, `tools ${server}`]) {
 		const lines: string[] = [];
-		await cli.executeLine(`mcp --url https://example.test/mcp --name=${server} ${command} --typescript`, {
+		await cli.executeLine(`mcp ${command} --typescript`, {
 			signal: new AbortController().signal, stdout: (text) => lines.push(text),
 		});
 		const source = lines.join('\n');

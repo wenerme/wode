@@ -1,6 +1,7 @@
 import type { CliCommand, CliOptions } from '../../cli/CliCommand';
 import { CliUsageError, resolveCliOutputSelection } from '../../cli/CliCommand';
 import { redact } from '../../redact';
+import type { ServiceWriteRisk } from '../runtime/types';
 import type {
 	ServiceCliByteSource,
 	ServiceCliDefinition,
@@ -27,6 +28,7 @@ export const ServiceCliRedactOption = Object.freeze({
 /** Selected-service facts the host resolves before any input is read. */
 export interface ServiceCliPrepareScope {
 	readOnly?: boolean;
+	writeRisk?: ServiceWriteRisk;
 	identity?: string;
 	/** The declared `exposedConfig` of the selected service's configuration. */
 	config?: Readonly<Record<string, unknown>>;
@@ -157,6 +159,7 @@ export function createServiceCliCommand<S, C>(
 						args: operation.variadic && !operation.arguments ? [args.join(' ')] : args,
 						options,
 						...(scope.readOnly !== undefined ? { readOnly: scope.readOnly } : {}),
+						...(scope.writeRisk !== undefined ? { writeRisk: scope.writeRisk } : {}),
 						...(scope.identity !== undefined ? { identity: scope.identity } : {}),
 						...(scope.config !== undefined ? { serviceConfig: scope.config } : {}),
 						readText: (value, limits) => host.readText(value, context, limits),

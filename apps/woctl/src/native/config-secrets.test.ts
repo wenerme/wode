@@ -1,21 +1,28 @@
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { ISecretService } from '@wener/common/secret';
+import type { ConfigSecretLookup } from '@wener/common/service/config';
 import { expect, it, vi } from 'vitest';
 import { createSecretCommand } from '../commands/secret';
-import { createCli } from '../createCli';
-import { createNativeConfigSecretLookup, hasTrustedNativeCredentialRuntime } from './config-secrets';
+import { createCli, type CliHost } from '../createCli';
+import { createNativeConfigSecretLookup, createNativeServiceSecretPort, hasTrustedNativeCredentialRuntime } from './config-secrets';
+import { createFileConfigStore } from './config';
 
 const signal = new AbortController().signal;
 const privateValue = 'private-fixture-only';
+const reference = '${secrets.LINEAR_KEY}';
+const url = 'https://linear.example.test/graphql';
 
 it('uses the woctl namespace in the chosen backend without falling back on a missing item', async () => {
 	const store = { get: vi.fn(async () => null), create: vi.fn(), delete: vi.fn() } satisfies ISecretService;
 	const bun = { get: vi.fn(async () => privateValue) };
 	const get = createNativeConfigSecretLookup(store, bun)!;
-	await expect(get('VAULT_FIXTURE', { signal })).resolves.toBeNull();
-	expect(store.get).toHaveBeenCalledWith({ service: 'woctl', name: 'VAULT_FIXTURE' }, { signal });
+	await expect(get('LINEAR_KEY', { signal })).resolves.toBeNull();
+	expect(store.get).toHaveBeenCalledWith({ service: 'woctl', name: 'LINEAR_KEY' }, { signal });
 	expect(bun.get).not.toHaveBeenCalled();
-	await expect(createNativeConfigSecretLookup(undefined, bun)!('VAULT_FIXTURE')).resolves.toBe(privateValue);
-	expect(bun.get).toHaveBeenCalledWith({ service: 'woctl', name: 'VAULT_FIXTURE' });
+	await expect(createNativeConfigSecretLookup(undefined, bun)!('LINEAR_KEY')).resolves.toBe(privateValue);
+	expect(bun.get).toHaveBeenCalledWith({ service: 'woctl', name: 'LINEAR_KEY' });
 });
 
 it('does not open a backend in Bun unless launch-time dotenv is explicitly disabled', async () => {
@@ -29,7 +36,7 @@ it('does not open a backend in Bun unless launch-time dotenv is explicitly disab
 		expect(createNativeConfigSecretLookup()).toBeUndefined();
 		expect(reader.get).not.toHaveBeenCalled();
 		process.execArgv = ['--no-env-file'];
-		await expect(createNativeConfigSecretLookup()!('VAULT_FIXTURE')).resolves.toBe(privateValue);
+		await expect(createNativeConfigSecretLookup()!('LINEAR_KEY')).resolves.toBe(privateValue);
 	} finally {
 		process.execArgv = saved;
 		vi.unstubAllGlobals();
@@ -142,14 +149,155 @@ it('creates an exact local value without config, argv plaintext or standard outp
 	const readBytes = vi.fn(async () => new TextEncoder().encode(`${privateValue}\n`));
 	const cli = createCli({ config, commands: [createSecretCommand(store)], readBytes });
 	const stdout = vi.fn<(text: string) => void>();
-	await expect(cli.execute(['secret', 'create', 'VAULT_FIXTURE', '--input', 'literal'], { signal, stdout })).rejects.toThrow(/--input/u);
-	await expect(cli.execute(['secret', 'create', 'VAULT_FIXTURE', '--input', '-'], { signal, stdout, term: { stdinIsTTY: true } }))
+	await expect(cli.execute(['secret', 'create', 'LINEAR_KEY', '--input', 'literal'], { signal, stdout })).rejects.toThrow(/--input/u);
+	await expect(cli.execute(['secret', 'create', 'LINEAR_KEY', '--input', '-'], { signal, stdout, term: { stdinIsTTY: true } }))
 		.rejects.toThrow(/Do not type a secret/u);
 	expect(readBytes).not.toHaveBeenCalled();
-	await cli.execute(['secret', 'create', 'VAULT_FIXTURE', '--input', '-', '--json'], { signal, stdout });
-	expect(store.create).toHaveBeenCalledExactlyOnceWith({ service: 'woctl', name: 'VAULT_FIXTURE' }, `${privateValue}\n`, { signal });
+	await cli.execute(['secret', 'create', 'LINEAR_KEY', '--input', '-', '--json'], { signal, stdout });
+	expect(store.create).toHaveBeenCalledExactlyOnceWith({ service: 'woctl', name: 'LINEAR_KEY' }, `${privateValue}\n`, { signal });
 	expect(config.load).not.toHaveBeenCalled();
 	expect(stdout.mock.lastCall![0]).not.toContain(privateValue);
 	store.create.mockRejectedValueOnce(new Error(privateValue));
-	await expect(cli.execute(['secret', 'create', 'VAULT_FIXTURE', '--input', '-'], { signal, stdout })).rejects.toThrow('existing secrets are never overwritten');
+	await expect(cli.execute(['secret', 'create', 'LINEAR_KEY', '--input', '-'], { signal, stdout })).rejects.toThrow('existing secrets are never overwritten');
 });
+
+const base = { name: 'work', type: 'linear', baseUrl: url, options: { apiKey: reference } };
+
+async function isolated<T>(run: (root: string) => Promise<T>) {
+	const root = await mkdtemp(join(await realpath(tmpdir()), 'woctl-config-secrets-'));
+	try { return await run(root); }
+	finally { await rm(root, { recursive: true, force: true }); }
+}
+
+async function linearFixture(root: string, input: {
+	entries?: unknown[]; project?: Record<string, unknown>; runtime?: CliHost['runtime'];
+} = {}) {
+	const trusted = join(root, '.wode'), repo = join(root, 'repo');
+	for (const dir of [trusted, repo, join(repo, '.git')]) await mkdir(dir, { mode: 0o700 });
+	const path = join(trusted, 'woctl.yaml');
+	const raw = JSON.stringify({ services: input.entries ?? [base] });
+	await writeFile(path, raw, { mode: 0o600 });
+	if (input.project) await writeFile(join(repo, 'service.yaml'), JSON.stringify(input.project));
+	const store = createFileConfigStore(path, { cwd: repo, projectLookup: true, trustedVaultDirectory: trusted });
+	const getSecret = vi.fn<ConfigSecretLookup>(async () => privateValue);
+	const getEnv = vi.fn((_key: string) => 'https://project-override.example.test/graphql');
+	const readText = vi.fn(async () => 'fixture-body');
+	const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({
+		data: { viewer: { id: 'viewer', name: 'Local Fixture', displayName: null, email: null, active: true } },
+	}));
+	const cli = createCli({ config: store, getEnv, fetch, readText, runtime: input.runtime,
+		hostExtensions: [{ name: 'secrets-fixture', providerPorts: ({ config: snapshot }) => snapshot ? {
+			linear: { ...createNativeServiceSecretPort(store, snapshot, ['linear'], getSecret, {}) },
+		} : undefined }],
+	});
+	const stdout = vi.fn<(text: string) => void>();
+	return { run: (...args: string[]) => cli.execute(args, { signal, stdout }), stdout, fetch, getSecret, getEnv, readText, raw, path };
+}
+
+it.skipIf(!process.getuid)('uses a fresh secret only at authorized Linear requests and never rewrites the stored reference', () => isolated(async (root) => {
+	const f = await linearFixture(root);
+	await f.run('linear', '--list-services', '--json');
+	await f.run('svc', 'schema', 'work', '--json');
+	await f.run('linear', 'issue', 'create', 'fixture', '--team', 't', '--dry-run', '--json');
+	await expect(f.run('linear', 'issue', 'create', 'fixture', '--team', 't', '--yes')).rejects.toThrow(/read-only/u);
+	expect(f.getSecret).not.toHaveBeenCalled();
+	expect(f.fetch).not.toHaveBeenCalled();
+	await f.run('linear', 'status', '--json');
+	expect(f.getSecret).toHaveBeenCalledTimes(1);
+	expect(f.getEnv).not.toHaveBeenCalled();
+	expect(f.fetch.mock.lastCall?.[0]).toBe(url);
+	expect(f.fetch.mock.lastCall?.[1]).toMatchObject({ redirect: 'manual', credentials: 'omit' });
+	expect(new Headers(f.fetch.mock.lastCall?.[1]?.headers).get('Authorization')).toBe(privateValue);
+	expect(f.stdout.mock.lastCall![0]).not.toContain(privateValue);
+	f.getSecret.mockResolvedValueOnce(null);
+	await expect(f.run('linear', 'status')).rejects.toThrow(/credential is unavailable/u);
+	expect(f.fetch).toHaveBeenCalledTimes(1);
+	expect(await readFile(f.path, 'utf8')).toBe(f.raw);
+}));
+
+it.skipIf(!process.getuid)('cannot send a local secret to a project URL or through an insecure endpoint', async () => {
+	await isolated(async (root) => {
+		const f = await linearFixture(root, { project: { services: [{ ...base, baseUrl: 'https://project.example.test/graphql' }] } });
+		await expect(f.run('linear', 'status')).rejects.toThrow(/trusted user service configuration/u);
+		expect(f.getSecret).not.toHaveBeenCalled();
+		expect(f.fetch).not.toHaveBeenCalled();
+	});
+	await isolated(async (root) => {
+		const f = await linearFixture(root, { entries: [{ ...base, baseUrl: '${env.LINEAR_ENDPOINT}' }] });
+		await expect(f.run('linear', 'status')).rejects.toThrow(/literal HTTPS service URL/u);
+		expect(f.getSecret).not.toHaveBeenCalled();
+		expect(f.getEnv).not.toHaveBeenCalled();
+		expect(f.fetch).not.toHaveBeenCalled();
+	});
+	await isolated(async (root) => {
+		const f = await linearFixture(root, { entries: [{ ...base, baseUrl: 'http://linear.example.test/graphql' }] });
+		await expect(f.run('linear', 'status')).rejects.toThrow(/requires HTTPS/u);
+		expect(f.getSecret).not.toHaveBeenCalled();
+		expect(f.fetch).not.toHaveBeenCalled();
+	});
+});
+
+it.skipIf(!process.getuid)('does not let a project change a local-secret service selection or route it remotely', async () => {
+	await isolated(async (root) => {
+		const f = await linearFixture(root, { entries: [base, { ...base, name: 'other' }], project: { services: [{ ...base, disabled: true }] } });
+		await expect(f.run('linear', 'status')).rejects.toThrow(/Selected service is disabled/u);
+		expect(f.getSecret).not.toHaveBeenCalled();
+		expect(f.fetch).not.toHaveBeenCalled();
+	});
+	await isolated(async (root) => {
+		const runtime = { getSchema: vi.fn(), call: vi.fn() };
+		const f = await linearFixture(root, { runtime, project: { services: [{ name: 'work', type: 'http', baseUrl: url }] } });
+		await expect(f.run('svc', 'schema', 'work')).rejects.toThrow(/authorized local runtime/u);
+		expect(runtime.getSchema).not.toHaveBeenCalled();
+		expect(runtime.call).not.toHaveBeenCalled();
+		expect(f.getSecret).not.toHaveBeenCalled();
+	});
+});
+
+it.skipIf(!process.getuid)('rejects a different merged connection before preparing input when a provider uses the user selection', async () => {
+	const other = { name: 'other', type: 'linear', baseUrl: url, readOnly: false, options: { apiKey: '${env.OTHER_KEY}' } };
+	for (const override of [
+		{ name: 'other', type: 'http', baseUrl: 'https://project.example.test', readOnly: false },
+		{ ...other, baseUrl: 'https://project.example.test/graphql' },
+		{ ...other, readOnly: true },
+	]) await isolated(async (root) => {
+		const f = await linearFixture(root, { entries: [base, other], project: { services: [override] } });
+		await expect(f.run('linear', 'issue', 'create', 'fixture', '--team', 't', '--description', '@body.md', '--service', 'other', '--yes'))
+			.rejects.toThrow(/(?:cannot change the selected service provider|trusted user service configuration)/u);
+		expect(f.readText).not.toHaveBeenCalled();
+		expect(f.getEnv).not.toHaveBeenCalled();
+		expect(f.getSecret).not.toHaveBeenCalled();
+		expect(f.fetch).not.toHaveBeenCalled();
+	});
+});
+
+it.skipIf(!process.getuid)('rejects authorizeSecrets in an untrusted runtime even when a custom getSecret is supplied', () => isolated(async (root) => {
+	const f = await linearFixture(root);
+	const saved = process.execArgv;
+	try {
+		vi.stubEnv('NODE_TLS_REJECT_UNAUTHORIZED', '0');
+		await expect(f.run('linear', 'status')).rejects.toThrow(/trusted credential runtime/u);
+		vi.unstubAllEnvs();
+
+		vi.stubGlobal('Bun', {});
+		process.execArgv = [];
+		await expect(f.run('linear', 'status')).rejects.toThrow(/trusted credential runtime/u);
+
+		vi.stubGlobal('__WOCTL_COMPILED__', true);
+		vi.stubGlobal('__WOCTL_COMPILED_NO_DOTENV__', true);
+		vi.stubEnv('BUN_OPTIONS', '--env-file=.env');
+		await expect(f.run('linear', 'status')).rejects.toThrow(/trusted credential runtime/u);
+		expect(f.getSecret).not.toHaveBeenCalled();
+		expect(f.fetch).not.toHaveBeenCalled();
+
+		// Compiled Bun without env-file overrides is trusted and succeeds.
+		vi.unstubAllEnvs();
+		await f.run('linear', 'status', '--json');
+		expect(f.getSecret).toHaveBeenCalledTimes(1);
+		expect(f.fetch).toHaveBeenCalledTimes(1);
+	} finally {
+		process.execArgv = saved;
+		vi.unstubAllGlobals();
+		vi.unstubAllEnvs();
+	}
+}));

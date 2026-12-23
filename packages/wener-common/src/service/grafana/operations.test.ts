@@ -46,7 +46,7 @@ describe('Grafana registered operations', () => {
 	});
 
 	it.each(['unknown', 'input', 'cancelled'])('rejects %s before credentials or HTTP', async (kind) => {
-		const config = { provider: 'grafana', readOnly: true, baseUrl: 'https://grafana.example.test', options: { accessTokenEnv: 'GRAFANA_TEST_TOKEN' } };
+		const config = { provider: 'grafana', readOnly: true, baseUrl: 'https://grafana.example.test', options: { accessToken: 'fixture-token' } };
 		const getEnv = vi.fn(() => 'fixture-token');
 		const fetch = vi.fn<typeof globalThis.fetch>();
 		const client = await createServiceProviderAdapter(GrafanaServiceProvider).create({

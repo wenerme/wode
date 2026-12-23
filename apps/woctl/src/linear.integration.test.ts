@@ -191,7 +191,7 @@ function fixture(readOnly = true, writeText?: CliHost['writeText']) {
 	const getEnv = vi.fn(() => { throw new Error('Credentials must stay lazy'); });
 	const readText = vi.fn(async (value: string) => value.includes('filter.json') ? '{"priority":{"eq":1}}' : 'Example body');
 	const cli = createCli({
-		config: createMemoryCliConfigStore({ services: [{ name: 'work', type: 'linear', readOnly, options: { apiKeyEnv: 'EXAMPLE_LINEAR_KEY' } }] }),
+		config: createMemoryCliConfigStore({ services: [{ name: 'work', type: 'linear', readOnly, options: { apiKey: '${env.EXAMPLE_LINEAR_KEY}' } }] }),
 		runtime: { getSchema, call }, getEnv, readText, writeText,
 	});
 	const lines: string[] = [];
@@ -206,7 +206,7 @@ describe('Linear registered service commands', () => {
 		const provider = cli.catalog().providers.find((provider) => provider.name === 'linear');
 		expect(Object.keys(provider?.contract?.methods ?? {}).sort()).toEqual([...methods].sort());
 		expect(Object.keys(provider?.tools ?? {}).sort()).toEqual([...methods].sort());
-		expect(provider?.optionsSchema).toHaveProperty('properties.apiKeyEnv');
+		expect(provider?.optionsSchema).toHaveProperty('properties.apiKey');
 		expect((await cli.describe()).some((command) => command.name === 'linear')).toBe(true);
 		for (const line of ['linear --help', 'linear issue create --help', 'linear --list-services --json', 'service type linear --typescript'])
 			await cli.executeLine(line, io);

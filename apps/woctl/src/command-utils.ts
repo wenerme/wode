@@ -1,7 +1,7 @@
 import { type CliContext, type CliOptions, CliUsageError, renderCliOutput } from '@wener/common/cli';
 import { getCliOutputOptions } from '@wener/common/cli/getCliOutputOptions';
 import type { CliConfig } from 'common/context';
-import type { CliExecution } from './createCli';
+import type { CliExecution, CliHost } from './createCli';
 import type { CliTable } from '@wener/common/cli';
 import type { ServiceCliByteSource } from '@wener/common/service/cli';
 
@@ -61,7 +61,7 @@ export async function writeCommandOutputToFile(value: unknown, options: CliOptio
 }
 export async function readCommandText(
 	value: string,
-	context: CliExecution,
+	context: { host: Pick<CliHost, 'readText'>; signal: AbortSignal },
 	limits?: { maxBytes?: number },
 ): Promise<string> {
 	context.signal.throwIfAborted();
@@ -78,7 +78,7 @@ export async function readCommandText(
 /** Binary input only from `@file` or `-`; plain argument text is not treated as bytes. */
 export async function readCommandBytes(
 	value: string,
-	context: CliExecution,
+	context: { host: Pick<CliHost, 'readBytes'>; signal: AbortSignal },
 	limits?: { maxBytes?: number },
 ): Promise<Uint8Array> {
 	context.signal.throwIfAborted();
@@ -96,7 +96,7 @@ export async function readCommandBytes(
  */
 export async function openCommandBytes(
 	value: string,
-	context: CliExecution,
+	context: { host: Pick<CliHost, 'openBytes'>; signal: AbortSignal },
 	options: { noFollow?: boolean } = {},
 ): Promise<ServiceCliByteSource> {
 	context.signal.throwIfAborted();

@@ -1,2 +1,9 @@
-export type { McpClientOptions, McpConnection, McpResource, McpServerConfig, McpTool } from './connectMcpServer';
-export { connectMcpServer } from './connectMcpServer';
+export type {
+	ConnectMcpServerOptions,
+	McpClientOptions,
+	McpConnection,
+	McpResource,
+	McpServerConfig,
+	McpTool,
+} from './connectMcpServer';
+export { connectHttpMcp, connectMcpServer, parseHttpResponse } from './connectMcpServer';

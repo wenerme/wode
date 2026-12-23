@@ -1,4 +1,4 @@
-import { type CliCommand, CliUsageError } from '@wener/common/cli';
+import { type CliCommand, type CliContext, CliUsageError } from '@wener/common/cli';
 import {
 	describeTerminalImage,
 	detectImageMimeType,
@@ -12,8 +12,9 @@ import {
 	type TerminalMarkdownImageMode,
 	TuiTextRenderError,
 } from 'common/tui';
+import { MarkdownCommand, RenderCommand } from '../cli/options';
 import { openCommandBytes, optionNumber, optionString, readCommandBytes, readCommandText } from '../command-utils';
-import type { CliExecution } from '../createCli';
+import type { CliHost } from '../createCli';
 import { DefaultMarkdownImageMaxBytes, getTerminalRenderOptions, prepareMarkdownImages } from '../terminal-render';
 import { MaxWordBytes, renderWordDocument, wordInputForSource, wordInputForStdin } from '../word-render';
 
@@ -37,9 +38,32 @@ export interface DocumentRenderOptions {
 	signal: AbortSignal;
 }
 
+export type RenderHost = Pick<
+	CliHost,
+	| 'env'
+	| 'term'
+	| 'getEnv'
+	| 'readText'
+	| 'readBytes'
+	| 'openBytes'
+	| 'writeText'
+	| 'writeBytes'
+	| 'writePolicies'
+	| 'paths'
+	| 'removeFile'
+	| 'renderDocument'
+	| 'convertLegacyWordToDocx'
+	| 'loadMarkdownImage'
+	| 'convertTerminalImageToPng'
+>;
+
+export interface RenderExecution extends CliContext {
+	host: RenderHost;
+}
+
 const ImageExtension = /\.(?:png|jpe?g|gif|webp)$/iu;
 
-async function readImageBytes(source: string, maxBytes: number, context: CliExecution): Promise<Uint8Array> {
+async function readImageBytes(source: string, maxBytes: number, context: RenderExecution): Promise<Uint8Array> {
 	const value = source === '-' || source.startsWith('@') ? source : `@${source}`;
 	if (source === '-' || !context.host.openBytes) return readCommandBytes(value, context, { maxBytes });
 	const file = await openCommandBytes(value, context);
@@ -60,7 +84,7 @@ async function renderImageSource(
 	source: string,
 	options: RenderTuiTextOptions,
 	maxBytes: number,
-	context: CliExecution,
+	context: RenderExecution,
 	bytes?: Uint8Array,
 ): Promise<string> {
 	const data = bytes ?? (await readImageBytes(source, maxBytes, context));
@@ -104,10 +128,10 @@ async function renderImageSource(
 	return fallback ? `${fallback}\n` : '';
 }
 
-function command(markdown: boolean): CliCommand<CliExecution> {
+function command(markdown: boolean): CliCommand<RenderExecution> & { offline: true } {
 	return {
-		name: markdown ? 'markdown' : 'render',
-		aliases: markdown ? ['md'] : undefined,
+		...(markdown ? MarkdownCommand : RenderCommand),
+		offline: true,
 		description: markdown
 			? 'Render Markdown with Mermaid diagrams and LaTeX math as terminal text'
 			: 'Render Markdown, Word, PDF, spreadsheets, LaTeX math, images, JSON, YAML or text',
@@ -351,6 +375,6 @@ function command(markdown: boolean): CliCommand<CliExecution> {
 		},
 	};
 }
-export function createRenderCommands(): CliCommand<CliExecution>[] {
+export function createRenderCommands() {
 	return [command(false), command(true)];
 }

@@ -97,7 +97,7 @@ describe('TTS service contract and transport', () => {
 		for (const provider of [EdgeTtsServiceProvider, OpenAiTtsServiceProvider]) {
 			const create = vi.fn(provider.create);
 			const definition = { ...provider, create };
-			const config: CliServiceConfig = { provider: provider.name, readOnly: true, options: provider.name === 'openai-tts' ? { apiKey: 'env://TEST_TTS_KEY' } : {} };
+			const config: CliServiceConfig = { provider: provider.name, readOnly: true, options: provider.name === 'openai-tts' ? { apiKey: '${env.TEST_TTS_KEY}' } : {} };
 			const runtime = createServiceRuntime({ context: { services: { speech: config } },
 				providers: new ServiceProviderRegistry([createServiceProviderAdapter(definition)]), fetch, getEnv, edgeTtsSocketFactory: socketFactory });
 			const schema = await runtime.getSchema({ params: { service: 'speech' } });
@@ -119,15 +119,16 @@ describe('TTS service contract and transport', () => {
 		expect(getEnv).not.toHaveBeenCalled();
 		expect(fetch).not.toHaveBeenCalled();
 		expect(socketFactory).not.toHaveBeenCalled();
-		expect(EdgeTtsServiceProvider).toMatchObject({ name: 'edge-tts', aliases: ['edge'], provides: ['tts'] });
+		expect(EdgeTtsServiceProvider).toMatchObject({ name: 'edge-tts', provides: ['tts'] });
+		expect(EdgeTtsServiceProvider.aliases ?? []).not.toContain('edge');
 		expect(OpenAiTtsServiceProvider).toMatchObject({ name: 'openai-tts', aliases: ['openai-speech'], provides: ['tts'] });
 	});
 
-	it.each(['apiKeyEnv', 'reference', 'none'])('resolves %s lazily and keeps config defaults overridable on readonly POST synthesis', async (kind) => {
+	it.each(['template', 'inline', 'none'])('resolves %s lazily and keeps config defaults overridable on readonly POST synthesis', async (kind) => {
 		const getEnv = vi.fn(() => 'fixture-key');
 		const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(new Uint8Array([73, 68, 51, 1]), { headers: { 'content-type': 'audio/mpeg' } }));
 		const options = { model: 'configured-model', voice: 'configured-voice',
-			...(kind === 'apiKeyEnv' ? { apiKeyEnv: 'TEST_TTS_KEY' } : kind === 'reference' ? { apiKey: 'env://TEST_TTS_KEY' } : {}) };
+			...(kind === 'template' ? { apiKey: '${env.TEST_TTS_KEY}' } : kind === 'inline' ? { apiKey: 'fixture-key' } : {}) };
 		const config = { provider: 'openai-speech', readOnly: true, baseUrl: 'https://speech.example.test/v1/', options };
 		const runtime = createServiceRuntime({ context: { services: { speech: config } },
 			providers: new ServiceProviderRegistry([createServiceProviderAdapter(OpenAiTtsServiceProvider)]), getEnv, fetch });
@@ -137,7 +138,7 @@ describe('TTS service contract and transport', () => {
 		const result = await client.synthesize({ text: 'test', model: 'override-model', voice: 'override-voice' });
 		expect(result.audio).toEqual(new Uint8Array([73, 68, 51, 1]));
 		expect(result).toMatchObject({ model: 'override-model', voice: 'override-voice' });
-		expect(getEnv).toHaveBeenCalledTimes(kind === 'none' ? 0 : 1);
+		expect(getEnv).toHaveBeenCalledTimes(kind === 'template' ? 1 : 0);
 		const request = fetch.mock.calls[0][1];
 		expect(request?.method).toBe('POST');
 		expect(new Headers(request?.headers).get('authorization')).toBe(kind === 'none' ? null : 'Bearer fixture-key');
@@ -150,7 +151,7 @@ describe('TTS service contract and transport', () => {
 	it.each(['unknown', 'invalid', 'cancelled'])('rejects %s before credentials or factory', async (kind) => {
 		const getEnv = vi.fn(() => 'fixture-key');
 		const create = vi.fn(OpenAiTtsServiceProvider.create);
-		const config = { provider: 'openai-tts', readOnly: true, options: { apiKeyEnv: 'TEST_TTS_KEY' } };
+		const config = { provider: 'openai-tts', readOnly: true, options: { apiKey: '${env.TEST_TTS_KEY}' } };
 		const client = await createServiceProviderAdapter({ ...OpenAiTtsServiceProvider, create }).create({
 			name: 'speech', config, context: { services: { speech: config } }, fetch: globalThis.fetch, getEnv,
 		});
@@ -188,14 +189,14 @@ describe('TTS service contract and transport', () => {
 		await runtime.close();
 	});
 
-	it('validates static configuration and resolves only the injected environment', () => {
+	it('validates static configuration and passes expanded credentials through', () => {
 		expect(OpenAiTtsServiceOptionsSchema.safeParse({}).success).toBe(true);
 		expect(OpenAiTtsServiceOptionsSchema.safeParse({ apiKey: 'one', apiKeyEnv: 'TWO' }).success).toBe(false);
 		expect(OpenAiTtsServiceOptionsSchema.safeParse({ maxAudioBytes: TTS_MAX_AUDIO_BYTES + 1 }).success).toBe(false);
 		expect(EdgeTtsServiceOptionsSchema.safeParse({ voice: 'zh-CN-XiaoxiaoNeural', timeoutMs: 10, maxAudioBytes: 10 }).success).toBe(true);
 		expect(EdgeTtsServiceOptionsSchema.safeParse({ apiKey: 'not-supported' }).success).toBe(false);
+		expect(resolveOpenAiTtsConnectionOptions({ options: { apiKey: 'fixture-key' } })).toMatchObject({ apiKey: 'fixture-key' });
 		expect(() => resolveOpenAiTtsConnectionOptions({ options: { apiKeyEnv: 'TEST_TTS_KEY' } })).toThrow(/^Invalid OpenAI TTS configuration$/u);
-		expect(() => resolveOpenAiTtsConnectionOptions({ options: { apiKey: 'env://bad-name' } })).toThrow(/^Invalid OpenAI TTS configuration$/u);
 		expect(TtsRequestSchema.safeParse({ text: 'test', model: 'future-local-model' }).success).toBe(true);
 		expect(TtsRequestSchema.safeParse({ text: '你'.repeat(33_334) }).success).toBe(false);
 	});
@@ -207,7 +208,7 @@ describe('TTS service contract and transport', () => {
 			const fetch = vi.fn<typeof globalThis.fetch>();
 			const edgeTtsSocketFactory = vi.fn((): never => { throw new Error('must not connect'); });
 			const options = { voice: 'zh-CN-XiaoxiaoNeural', timeoutMs: 1234, maxAudioBytes: 4096 };
-			const { tts } = await EdgeTtsServiceProvider.create({ name: 'speech', config: { provider: 'edge', readOnly: true, options },
+			const { tts } = await EdgeTtsServiceProvider.create({ name: 'speech', config: { provider: 'edge-tts', readOnly: true, options },
 				context: { services: {} }, fetch, edgeTtsSocketFactory });
 			expect(create).toHaveBeenCalledExactlyOnceWith({ ...options, fetch, socketFactory: edgeTtsSocketFactory });
 			await tts.synthesize({ text: 'test', voice: 'request-voice' });

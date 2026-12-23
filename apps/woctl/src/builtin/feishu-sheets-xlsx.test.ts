@@ -15,7 +15,7 @@ import { createWebCli } from '../web';
  * preview, and hosts without the codec refused before any request.
  */
 const TOKEN = 'shtcnAbCdEfGhIjKlMn';
-const options = { appIdEnv: 'APP_ID', appSecretEnv: 'APP_SECRET' };
+const options = { appId: '${env.APP_ID}', appSecret: '${env.APP_SECRET}' };
 const native = createNativeHost({ config: join(tmpdir(), 'woctl-sheets-unused.yaml') });
 const remote: Record<string, unknown[][]> = {
 	S1: [

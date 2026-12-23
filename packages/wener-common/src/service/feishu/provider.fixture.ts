@@ -29,7 +29,7 @@ export function router(routes: Record<string, Route>) {
 export function local(
 	routes: Record<string, Route>,
 	readOnly = false,
-	options: Record<string, string> = { appIdEnv: 'APP', appSecretEnv: 'SECRET' },
+	options: Record<string, string> = { appId: '${env.APP}', appSecret: '${env.SECRET}' },
 ) {
 	const fetch = router(routes);
 	const config = { provider: 'feishu', readOnly, options };
@@ -48,7 +48,7 @@ export function local(
 export function remote(routes: Record<string, Route>, readOnly = true) {
 	const fetch = router(routes);
 	const services = normalizeCliServices([
-		{ name: 'im', type: 'feishu', readOnly, options: { appIdEnv: 'APP', appSecretEnv: 'SECRET' } },
+		{ name: 'im', type: 'feishu', readOnly, options: { appId: '${env.APP}', appSecret: '${env.SECRET}' } },
 	]);
 	const runtime = createServiceRuntime({
 		context: { services },

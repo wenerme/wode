@@ -1198,6 +1198,9 @@ importers:
         specifier: 1.236.0
         version: 1.236.0
     devDependencies:
+      '@clickhouse/client':
+        specifier: ^1.25.0
+        version: 1.25.0
       '@types/node':
         specifier: ^24.13.5
         version: 24.13.5
@@ -1228,6 +1231,9 @@ importers:
       just-bash:
         specifier: ^3.6.2
         version: 3.6.2(supports-color@10.2.2)
+      mysql2:
+        specifier: ^3.26.1
+        version: 3.26.1(@types/node@24.13.5)
       pg:
         specifier: ^8.23.1
         version: 8.23.1

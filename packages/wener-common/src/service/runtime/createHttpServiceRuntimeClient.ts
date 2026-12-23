@@ -31,6 +31,7 @@ const schema = z.object({
 					readOnlyHint: z.boolean().optional(),
 					destructiveHint: z.boolean().optional(),
 					supportsDryRun: z.boolean().optional(),
+					writeRisk: z.enum(['write', 'high-risk-write']).optional(),
 				})
 				.optional(),
 		}),

@@ -8,6 +8,7 @@ import {
 	type AlidnsRequestOptions,
 } from '@wener/client/alicloud';
 import { z } from 'zod';
+import { resolveConfigEnvString } from '../../config';
 import type { DnsRRSet, DnsZone } from '../../dns/DnsServiceContract';
 import { DnsServiceCapability, type IDnsService } from '../../dns/IDnsService';
 import { normalizeDnsName, normalizeDnsRecordName, sameDnsName } from '../../dns/name';
@@ -29,13 +30,10 @@ import { DnsOperationScope, type DnsOperationState, formatPageCursor, pageLocall
 import type { ServiceProviderDefinition } from '../../registry';
 import type { ServiceProviderContext } from '../../runtime/types';
 
-const envName = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/u);
 export const AlidnsServiceOptionsSchema = Object.assign(
 	z.strictObject({
 		accessKeyId: z.string().min(1).optional(),
-		accessKeyIdEnv: envName.optional(),
 		accessKeySecret: z.string().min(1).optional(),
-		accessKeySecretEnv: envName.optional(),
 		endpoint: z.string().regex(/^[A-Za-z0-9.-]{1,253}$/u).optional(),
 		timeoutMs: z.number().int().min(1).max(3_600_000).optional(),
 	}),
@@ -43,10 +41,8 @@ export const AlidnsServiceOptionsSchema = Object.assign(
 		jsonSchema: {
 			type: 'object',
 			properties: {
-				accessKeyId: { type: 'string', description: 'AccessKey id; prefer accessKeyIdEnv.' },
-				accessKeyIdEnv: { type: 'string', description: 'Environment variable holding the AccessKey id.' },
-				accessKeySecret: { type: 'string', description: 'AccessKey secret; prefer accessKeySecretEnv.' },
-				accessKeySecretEnv: { type: 'string', description: 'Environment variable holding the AccessKey secret.' },
+				accessKeyId: { type: 'string', description: 'AccessKey id.' },
+				accessKeySecret: { type: 'string', description: 'AccessKey secret.' },
 				endpoint: { type: 'string', description: 'API host (default alidns.aliyuncs.com).' },
 				timeoutMs: { type: 'integer', minimum: 1, description: 'Deadline of one whole DNS operation (default 30000).' },
 			},
@@ -211,7 +207,7 @@ export class AlidnsPartialChangeError extends Error {
 export interface AlidnsDnsServiceInit {
 	readOnly: boolean;
 	options: AlidnsServiceOptions;
-	/** Called lazily on the first operation that needs the network; resolves credentials. */
+	/** Called lazily on the first operation that needs the network. */
 	createClient(): AlidnsClient;
 }
 
@@ -423,32 +419,19 @@ export function createAlidnsDnsService(init: AlidnsDnsServiceInit): IDnsService 
 	return service;
 }
 
-function credential(value: string | undefined, env: string | undefined, getEnv: ((name: string) => string | undefined) | undefined, label: string): string {
-	if (env === undefined) return value!;
-	const resolved = getEnv?.(env);
-	if (!resolved) throw new Error(`Alidns ${label} environment variable is unavailable`);
-	return resolved;
-}
-
-/** Parses options at instance creation; the AccessKey is read on the first network operation. */
-export function createAlidnsDnsServiceFromContext({ config, getEnv, fetch }: ServiceProviderContext): IDnsService {
+export function createAlidnsDnsServiceFromContext({ config, fetch, getEnv }: ServiceProviderContext): IDnsService {
 	const parsed = AlidnsServiceOptionsSchema.safeParse(config.options ?? {});
 	if (!parsed.success) throw new Error('Invalid Alidns service configuration');
 	const options = parsed.data;
-	for (const [value, env] of [
-		[options.accessKeyId, options.accessKeyIdEnv],
-		[options.accessKeySecret, options.accessKeySecretEnv],
-	] as const) {
-		if (value !== undefined && env !== undefined) throw new Error('Conflicting Alidns credential configuration');
-		if (value === undefined && env === undefined) throw new Error('Alidns service requires accessKeyId(Env) and accessKeySecret(Env)');
-	}
+	const { accessKeyId, accessKeySecret } = options;
+	if (!accessKeyId || !accessKeySecret) throw new Error('Alidns service requires accessKeyId and accessKeySecret');
 	return createAlidnsDnsService({
 		readOnly: config.readOnly !== false,
 		options,
 		createClient() {
 			return new AlidnsClient({
-				accessKeyId: credential(options.accessKeyId, options.accessKeyIdEnv, getEnv, 'AccessKey id'),
-				accessKeySecret: credential(options.accessKeySecret, options.accessKeySecretEnv, getEnv, 'AccessKey secret'),
+				accessKeyId: resolveConfigEnvString(accessKeyId, getEnv),
+				accessKeySecret: resolveConfigEnvString(accessKeySecret, getEnv),
 				endpoint: options.endpoint,
 				fetch,
 				// The service deadline (DnsOperationScope) is the single timeout owner.
@@ -469,6 +452,7 @@ export const AlidnsServiceProvider: ServiceProviderDefinition<IDnsService> = {
 	aliases: ['aliyun-dns'],
 	provides: [DnsServiceCapability],
 	optionsSchema: AlidnsServiceOptionsSchema,
+	lazyConfigOptions: ['accessKeyId', 'accessKeySecret'],
 	operations: DnsOperations,
 	create(context) {
 		return { dns: createAlidnsDnsServiceFromContext(context) };

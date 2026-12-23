@@ -4,40 +4,43 @@ Service definitions, CLI bindings and the application catalog have separate resp
 
 ## Register typed operations
 
-Declare the service interface and a capability token next to it. The token is a plain string at runtime and carries the interface at the type level, so there is no central capability table to edit:
+Declare an oRPC contract, derive the service methods from `ContractRouterClient`, and put a capability token next to the service interface. The token is a plain string at runtime; its type carries the interface:
 
 ```ts
 // sql/ISqlService.ts
 import { defineServiceCapability } from '@wener/common/service/registry';
 
-export interface ISqlService extends AsyncDisposable { /* ... */ }
+export interface ISqlService extends AsyncDisposable, ISqlServiceContract { /* instance properties and lifecycle */ }
 export const SqlServiceCapability = defineServiceCapability<ISqlService>('sql');
 ```
 
-Define each exposed operation with `defineServiceOperation` from `@wener/common/service/runtime`. The token types the `invoke` service argument:
+Use `defineContractOperation` for contract-based services. It projects input/output schemas and tool metadata from the procedure. The token types the `invoke` service argument:
 
 ```ts
-import { defineServiceOperation } from '@wener/common/service/runtime';
-import { z } from 'zod';
+import { defineContractOperation } from '@wener/common/service/runtime';
 import { SqlServiceCapability } from './ISqlService';
+import { SqlServiceContract } from './SqlServiceContract';
 
-const ping = defineServiceOperation({
+const ping = defineContractOperation({
   capability: SqlServiceCapability,
-  input: z.strictObject({}),
-  tool: {
-    description: 'Check SQL connectivity',
-    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
-    annotations: { readOnlyHint: true },
-  },
-  invoke: (sql, _input, options) => sql.ping(options),
+  contract: SqlServiceContract.ping,
+  invoke: (sql, input, options) => sql.ping(input, options),
 });
 ```
 
 Type the provider with the service interface itself, `ServiceProviderDefinition<ISqlService>`, and list the token in `provides`. A provider exposing several capabilities uses a union, e.g. `ServiceProviderDefinition<ISearchService | IFetchService>`. `registry.load(SqlServiceCapability, name)` resolves to `ISqlService`; a bare string key loads the same service typed as `unknown`.
 
-The helper checks capability, parsed input and return types. Add the operation map to the provider's `operations` field. Explicit operations form the provider's complete transport tool set; the runtime does not fall back to legacy dispatch for missing names. An empty map exposes no tools. Unknown input, cancellation and read-only policy are checked before loading a service.
+The helper checks capability, parsed input and return types. Add the operation map to the provider's `operations` field. Explicit operations form the provider's complete transport tool set; the runtime does not fall back to legacy dispatch for missing names. An empty map exposes no tools. Invalid input, cancellation and read-only violations are checked before loading a service. Non-contract adapters may use `defineServiceOperation` directly.
 
 Keep options schema, aliases, descriptions, examples and contracts on the provider definition. Factory functions create services only when invoked. Native dependencies enter through host driver factories.
+
+For a portable capability such as SQL or filesystem, register each distinct provider against the same contract and bind one command to the capability. A plain alias is another spelling of the provider; an alias selecting a backend (for example `mysql` within `sql`) declares `selectAlias` with a stable variant key, an offline configuration matcher and, when needed, a narrower options schema. Keep inference, validation and driver selection in the domain. Provider aliases must never silently select another backend. A provider filter narrows the candidates before applying a valid default; a missing or disabled default still fails closed.
+
+### Write admission and preflight
+
+For new contract operations, declare `writeRisk: 'write' | 'high-risk-write'` for writes. `destructiveHint` is a descriptive annotation, not a substitute for the confirmation rule. The host reads local operation metadata before using a remote schema, and a remote read-only hint cannot downgrade a known local write. The runtime/provider still enforces `readOnly`; confirmation flags are CLI policy, not SDK credentials.
+
+Use a pure `policy.preflight` for semantic checks that must run on generic dispatch as well as in-process operations, such as SQL parameter precision. A pure `requiresHighRiskConfirmation(config)` hook may only raise a declared write's risk (for example MySQL `exec`). Neither hook may resolve credentials, open files or make requests. Functions stay out of the catalog and wire schema; only the static risk is serialized. Do not add provider-name or operation-name tables to the CLI assembler.
 
 See [SQL operations](../../packages/wener-common/src/service/sql/operations.ts), [Redis operations](../../packages/wener-common/src/service/redis/operations.ts) and [Prometheus operations](../../packages/wener-common/src/service/prometheus/operations.ts).
 
@@ -47,12 +50,13 @@ Use `ServiceCliDefinition<S>` for argument preparation and output projection, th
 
 ```ts
 import { defineServiceCliBinding } from '@wener/common/service/cli';
-import { SqlServiceProvider } from '@wener/common/service/sql';
+import { SqlServiceCapability, SqlServiceProvider } from '@wener/common/service/sql';
 import { SQLCliDefinition } from '@wener/common/service/sql/cli';
 import { createSqlServiceToolClient } from '@wener/common/service/sql/client';
 
 const binding = defineServiceCliBinding({
   provider: SqlServiceProvider,
+  capability: SqlServiceCapability,
   definition: SQLCliDefinition,
   createClient: (runtime, service, options) =>
     createSqlServiceToolClient(runtime, service, options),
@@ -63,11 +67,11 @@ The factory receives `{ readOnly, signal }`. Omit it to use the application's ge
 
 For a new provider, adapt it with `createServiceProviderAdapter`, add it to `WocliHost.providers`, and pass its binding through `WocliHost.serviceCliBindings`. Built-in bindings live in the `apps/woctl/src/builtin` application assembler; provider-only consumers import individual providers from `@wener/common/service/provider/*`. Avoid importing CLI definitions through a provider entry point. The application assembler does not need a separate command block for each injected binding. Do not inject another copy of an existing built-in command.
 
-`prepare` validates CLI input before creating clients. Mutation commands must require both `readOnly: false` and `--yes` before reading files or stdin. Command names, descriptions and errors use English.
+`prepare` validates CLI input before creating clients. On a direct command, `tool` links to the contract operation for pre-input admission. An embedding host that selects a service before preparation should pass its effective `writeRisk` in the prepare scope. Without a known configuration, the SQL invocation checks the client's dialect before calling `exec`; a host should supply the risk up front to reject before deferred input. Mutation commands require `readOnly: false` and `--yes`; high-risk writes also require `--confirm-high-risk`. Custom command shapes (such as MCP's positional server selection and multi-server discovery) can use a thin CLI adapter over the same typed client and must apply the same contract's confirmation before deferred input. Host-specific connections use `hostExtensions[].providerPorts`, not a separate command-to-host path. Command names, descriptions and errors use English.
 
 ## Output defaults by host
 
-The native host uses `@wener/common/cli/getAgentCliOutputDefaults` (backed by `std-env`) to set `CliHost.outputDefaults` to `{ format: 'json', compact: true }` when running in a recognized agent. Embedded hosts may supply their own preference; otherwise standard commands keep the human default. `Cli.execute` applies that preference once to the standard output options, so pagination, table projections and serialization all use the same effective renderer. Parsing, registration metadata and service contracts remain environment-independent. Explicit renderer flags take precedence.
+`@wener/common/runtime/agent` detects an agent from an explicit environment record. The native host passes only the relevant launcher variables; an embedded host can pass its own `env`. `createCli` uses the same result for `info` and the compact JSON default. Per-execution and host `outputDefaults`, as well as explicit renderer flags, still take precedence. Standard commands otherwise keep the human default. `Cli.execute` applies the preference once, so pagination, projections and serialization use the same effective renderer. Parsing, registration metadata and service contracts remain environment-independent.
 
 Use the default standard output mode for data commands. Set `output: 'fixed'` on a command or typed service operation when the original fallback is semantically important (for example a download that requires an explicit Base64 selection or a fixed JSONL event stream). Set `output: 'custom'` for a command that owns a separate output grammar, such as a file destination or generated text. A custom command with a data-list branch can call `applyCliOutputDefaults` on the display options in that branch; do not let an implicit presentation choice authorize an input or change a file/stream contract.
 
@@ -136,7 +140,7 @@ woctl catalog --output jsonschema --output-file catalog.schema.json
 
 Catalog generation does not load configuration, resolve credentials or environment context, invoke provider factories, or access remote services. A provider filter accepts canonical names and aliases; capability commands appear for providers that supply the required capability. Host capabilities, such as MCP connectivity, are described separately.
 
-The `jsonschema` format describes the versioned catalog document. It is not the native YAML configuration schema. TypeScript includes registered options and contracts or static tools. Providers with only runtime discovery contribute no invented method declarations.
+Markdown (including `reference.md`) shows provider options, contract inputs/outputs, and static tool inputs/outputs as TypeScript. For exact defaults and validation constraints, use the original schemas in `--output json`. The `jsonschema` format describes the versioned catalog document, not the native YAML configuration. The standalone TypeScript export includes registered options and contracts or static tools; providers with only runtime discovery contribute no invented method declarations.
 
 ## Discover configured services
 
@@ -145,6 +149,14 @@ The `jsonschema` format describes the versioned catalog document. It is not the 
 `await cli.serviceCatalog({ context })` projects the selected config into a memory catalog, the same path `woctl svc list` and `woctl svc get <name>` use. The local instance ID is the config key within that catalog, not the upstream routing `id`. CLI diagnostics such as disabled/default/ambiguous stay in the `svc list` presentation. `svc add` edits the config; the next snapshot reads the change. An ad hoc connection uses the same projection over a command-only overlay and is not persisted.
 
 Hosts building their own catalog can seed it or use `registerService` and `registerServiceSchema` on the memory store. Give readers only its `catalog` interface, and apply visibility policy before adding metadata. Registration only affects discovery: configuration validation, connection settings, credentials, tool schemas, and execution permissions remain in the config/provider/runtime layers. `woctl catalog` is still the separate, static command and provider reference export.
+
+## Native CLI startup
+
+The executable rejects unknown root commands without loading the full CLI. The build derives its root names and aliases from the complete native command registrations; the same argument parser and usage errors still apply. `render`, `markdown`, and `md` use the small render registry without loading service configuration. Web, Shell, and embedded hosts keep their own command registration and use the same offline render definitions.
+
+The npm executable is still `dist/cli.js` (ESM, with a Node shebang). For a POSIX PATH installation, you can instead link `dist/woctl`. This small shell launcher uses Bun when it is on PATH (tested with Bun 1.4.5), otherwise Node. It disables Bun's project dotenv, config/preloads and auto-install. It doesn't retry a failed command on the other runtime. To run Node explicitly, use `node /path/to/dist/cli.js`.
+
+Keep `dist/cli.js` and `dist/chunks/cli/` together when copying the executable; `dist/woctl` is optional and belongs next to `dist/cli.js`.
 
 ## Link a private Node host
 

@@ -28,8 +28,8 @@ function fixture({
 		return api ? api(url, init) : Response.json({ code: 0, data: {} });
 	});
 	const options = credentials
-		? { appIdEnv: 'FEISHU_APP_ID', appSecretEnv: 'FEISHU_APP_SECRET' }
-		: { webhookUrlEnv: 'FEISHU_WEBHOOK_URL' };
+		? { appId: '${env.FEISHU_APP_ID}', appSecret: '${env.FEISHU_APP_SECRET}' }
+		: { webhookUrl: '${env.FEISHU_WEBHOOK_URL}' };
 	const runtime = createServiceRuntime({
 		context: { services: normalizeCliServices([{ name: 'default', type: 'feishu', readOnly, options }]) },
 		providers: new ServiceProviderRegistry([createServiceProviderAdapter(FeishuServiceProvider)]),
@@ -311,7 +311,7 @@ describe('Feishu generic API layer', () => {
 	it('reports a missing app credential only after validation', async () => {
 		const test = fixture({ credentials: false });
 		await expect(test.call('callReadApi', { id: 'im.chats.get', path: { chat_id: 'oc_1' } })).rejects.toThrow(
-			'requires appIdEnv and appSecretEnv',
+			'requires appId and appSecret',
 		);
 		expect(test.fetch).not.toHaveBeenCalled();
 		await test.runtime.close();

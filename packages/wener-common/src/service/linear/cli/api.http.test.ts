@@ -41,7 +41,7 @@ function createEndToEndFixture(
 		provider: 'linear',
 		readOnly,
 		baseUrl: 'https://example.test/graphql',
-		options: { apiKeyEnv: 'LINEAR_TEST_KEY' },
+		options: { apiKey: '${env.LINEAR_TEST_KEY}' },
 	};
 	const providerPromise = createServiceProviderAdapter(LinearServiceProvider).create({
 		name: 'work',

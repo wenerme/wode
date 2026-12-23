@@ -83,6 +83,29 @@ it('requires write authorization before reading deferred input on a preview-capa
 	expect(call).not.toHaveBeenCalled();
 });
 
+it('preserves high-risk confirmation from an HTTP runtime before reading deferred input', async () => {
+	const readText = vi.fn(async () => '{}');
+	const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
+		const url = new URL(String(input));
+		if (url.pathname.endsWith('/schema')) return Response.json({
+			tools: { apply: { inputSchema: { type: 'object' }, annotations: { writeRisk: 'high-risk-write' } } },
+		});
+		if (url.pathname.endsWith('/call')) return Response.json({ applied: true });
+		throw new Error('Unexpected fixture request');
+	});
+	const cli = createCli({
+		config: createMemoryCliConfigStore({ services: [{ name: 'remote', type: 'http', baseUrl: 'https://fixture.test', readOnly: false }] }),
+		fetch, readText,
+	});
+	const io = { signal: new AbortController().signal, stdout: () => {} };
+	await expect(cli.executeLine('svc call remote apply --input @change.json --yes', io)).rejects.toThrow('--confirm-high-risk');
+	expect(readText).not.toHaveBeenCalled();
+	expect(fetch.mock.calls.every(([input]) => new URL(String(input)).pathname.endsWith('/schema'))).toBe(true);
+	await cli.executeLine('svc call remote apply --input @change.json --yes --confirm-high-risk', io);
+	expect(readText).toHaveBeenCalledTimes(1);
+	expect(fetch.mock.calls.filter(([input]) => new URL(String(input)).pathname.endsWith('/call'))).toHaveLength(1);
+});
+
 it('inspects deferred input for declared previews only and requires a boolean dryRun', async () => {
 	const { cli, call, readText } = setup();
 	const io = { signal: new AbortController().signal, stdout: () => {} };

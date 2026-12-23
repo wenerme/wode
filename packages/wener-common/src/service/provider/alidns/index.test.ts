@@ -68,7 +68,7 @@ function server(initial: Rec[] = [], fail?: (action: string) => boolean | 'hang'
 function setup(readOnly: boolean, initial: Rec[] = [], fail?: (action: string) => boolean | 'hang' | 'network', extra: Rec = {}) {
 	const s = server(initial, fail);
 	const getEnv = vi.fn((name: string) => ({ ALI_ID: ID, ALI_SECRET: SECRET })[name]);
-	const services = normalizeCliServices([{ name: 'dns', type: 'aliyun-dns', readOnly, options: { accessKeyIdEnv: 'ALI_ID', accessKeySecretEnv: 'ALI_SECRET', ...extra } }]);
+	const services = normalizeCliServices([{ name: 'dns', type: 'aliyun-dns', readOnly, options: { accessKeyId: '${env.ALI_ID}', accessKeySecret: '${env.ALI_SECRET}', ...extra } }]);
 	const rt = createServiceRuntime({
 		context: { services },
 		providers: new ServiceProviderRegistry([createServiceProviderAdapter(AlidnsServiceProvider)]),
@@ -203,7 +203,7 @@ describe('Alidns provider', () => {
 		await test.rt.close();
 	});
 
-	it('previews zone writes without credentials or HTTP', async () => {
+	it('previews zone writes without HTTP', async () => {
 		const test = setup(true);
 		await expect(test.call('createZone', { zone: 'example.net', dryRun: true })).resolves.toMatchObject({ dryRun: true, request: { action: 'AddDomain', params: { DomainName: 'example.net' } } });
 		await expect(test.call('deleteZone', { zone: 'example.com.', dryRun: true })).resolves.toMatchObject({ dryRun: true, request: { action: 'DeleteDomain', params: { DomainName: 'example.com' } } });

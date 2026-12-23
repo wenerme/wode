@@ -17,7 +17,7 @@ function setup(tools: Record<string, ReturnType<typeof tool>>, call = vi.fn(asyn
 	const readText = vi.fn(async (value: string) => value);
 	const cli = createCli({
 		config: createMemoryCliConfigStore({
-			services: [{ name: 'work', type: 'feishu', readOnly: false, options: { appIdEnv: 'APP', appSecretEnv: 'SECRET' } }],
+			services: [{ name: 'work', type: 'feishu', readOnly: false, options: { appId: '${env.APP}', appSecret: '${env.SECRET}' } }],
 		}),
 		runtime,
 		readText,
@@ -61,7 +61,7 @@ it('passes only the declared domain to commands, so a link of the other brand is
 	const runtime = { getSchema: vi.fn(async () => ({ identities: ['tenant', 'user'], tools: { getDocxDocument: tool(true) } })), call };
 	const cli = createCli({
 		config: createMemoryCliConfigStore({
-			services: [{ name: 'intl', type: 'feishu', readOnly: true, options: { domain: 'lark', appIdEnv: 'APP', appSecretEnv: 'SECRET' } }],
+			services: [{ name: 'intl', type: 'feishu', readOnly: true, options: { domain: 'lark', appId: '${env.APP}', appSecret: '${env.SECRET}' } }],
 		}),
 		runtime,
 		readText: vi.fn(),
@@ -86,7 +86,7 @@ it('checks the host output a command declares before any runtime, schema or cred
 	const cliWith = (host: Record<string, unknown>) =>
 		createCli({
 			config: createMemoryCliConfigStore({
-				services: [{ name: 'work', type: 'feishu', readOnly: true, options: { appIdEnv: 'APP', appSecretEnv: 'SECRET' } }],
+				services: [{ name: 'work', type: 'feishu', readOnly: true, options: { appId: '${env.APP}', appSecret: '${env.SECRET}' } }],
 			}),
 			runtime,
 			readText: vi.fn(),

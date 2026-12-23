@@ -2,7 +2,7 @@ import type { z } from 'zod';
 import { toJsonSchema } from '../../schema';
 import type { ServiceCapability } from '../registry';
 import { defineServiceOperation } from './defineServiceOperation';
-import type { ServiceCallOptions, ServiceOperation, ServiceWriteRisk } from './types';
+import type { ServiceCallOptions, ServiceOperation, ServiceOperationPolicy, ServiceWriteRisk } from './types';
 
 /** MCP-style tool annotations, attached to an oRPC contract procedure via `.meta()`. */
 export interface ServiceToolMeta {
@@ -10,7 +10,7 @@ export interface ServiceToolMeta {
 	description?: string;
 	readOnlyHint?: boolean;
 	destructiveHint?: boolean;
-	/** Optional enforced CLI risk, independent of descriptive hints. */
+	/** Optional enforced CLI risk; MCP-style descriptive hints alone do not choose confirmation strength. */
 	writeRisk?: ServiceWriteRisk;
 	/** Tool accepts an opt-in `dryRun: true` input flag that previews a write without performing it. */
 	supportsDryRun?: boolean;
@@ -46,11 +46,15 @@ export function defineContractOperation<
 >(definition: {
 	capability: ServiceCapability<S>;
 	contract: ContractProcedureShape<TInput, TOutput>;
+	policy?: ServiceOperationPolicy;
 	invoke(service: S, input: z.infer<TInput>, options: ServiceCallOptions): O | Promise<O>;
 }): ServiceOperation<S, O> {
 	const { capability, contract, invoke } = definition;
 	const { inputSchema, outputSchema, meta = {}, route } = contract['~orpc'];
 	if (!inputSchema) throw new Error('Contract procedure is missing an input schema');
+	if (meta.writeRisk && meta.readOnlyHint === true) throw new Error('A declared write cannot be read-only');
+	if (definition.policy?.requiresHighRiskConfirmation && !meta.writeRisk)
+		throw new Error('Risk escalation requires a declared write');
 	return defineServiceOperation({
 		capability,
 		tool: {
@@ -59,12 +63,14 @@ export function defineContractOperation<
 			inputSchema: toJsonSchema(inputSchema) as Record<string, unknown>,
 			outputSchema: outputSchema ? (toJsonSchema(outputSchema) as Record<string, unknown>) : undefined,
 			annotations: {
-				readOnlyHint: meta.readOnlyHint,
+				readOnlyHint: meta.writeRisk ? false : meta.readOnlyHint,
 				destructiveHint: meta.destructiveHint,
 				supportsDryRun: meta.supportsDryRun,
+				...(meta.writeRisk ? { writeRisk: meta.writeRisk } : {}),
 			},
 		},
 		input: { safeParse: (value) => inputSchema.safeParse(value) },
+		policy: definition.policy,
 		invoke,
 	});
 }

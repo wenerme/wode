@@ -4,6 +4,7 @@ import { FsServiceProvider } from '@wener/common/service/fs';
 import { GoogleAnalyticsServiceProvider } from '@wener/common/service/google-analytics';
 import { GrafanaServiceProvider } from '@wener/common/service/grafana';
 import { FeishuServiceProvider } from '@wener/common/service/feishu';
+import { McpServiceProvider } from '@wener/common/service/mcp';
 import { VaultServiceProvider } from '@wener/common/service/vault';
 import { OpenObserveServiceProvider } from '@wener/common/service/openobserve';
 import { PrometheusServiceProvider } from '@wener/common/service/prometheus';
@@ -11,7 +12,7 @@ import { BaseFetchServiceProvider } from '@wener/common/service/provider/base';
 import { DuckDuckGoSearchServiceProvider } from '@wener/common/service/provider/duckduckgo';
 import { ExaServiceProvider } from '@wener/common/service/provider/exa';
 import { JinaFetchServiceProvider } from '@wener/common/service/provider/jina';
-import { SqlServiceProvider } from '@wener/common/service/sql';
+import { ClickHouseServiceProvider, SqlServiceProvider } from '@wener/common/service/sql';
 import { RedisServiceProvider } from '@wener/common/service/redis';
 import { LinearServiceProvider } from '@wener/common/service/linear';
 import { S3ServiceProvider } from '@wener/common/service/s3';
@@ -30,6 +31,7 @@ export const BuiltinServiceProviders = Object.freeze([
 	JinaFetchServiceProvider,
 	BaseFetchServiceProvider,
 	SqlServiceProvider,
+	ClickHouseServiceProvider,
 	RedisServiceProvider,
 	OpenObserveServiceProvider,
 	ApolloServiceProvider,
@@ -47,6 +49,7 @@ export const BuiltinServiceProviders = Object.freeze([
 	CloudflareDnsServiceProvider,
 	AlidnsServiceProvider,
 	FsServiceProvider,
+	McpServiceProvider,
 	VaultServiceProvider,
 ]);
 

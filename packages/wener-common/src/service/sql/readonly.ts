@@ -35,23 +35,25 @@ for (const name of [
 ])
 	safeFunctions.add(name);
 type Token = { value: string; kind: 'word' | 'identifier' | 'literal' | 'punct' };
+const asciiWhitespace = /[ \t\r\n\f\v]/u;
 
-function scan(statement: string, dialect?: string): Token[] | undefined {
+function scan(statement: string, dialect?: string, onEnd?: (index: number) => void): Token[] | undefined {
 	if (typeof statement !== 'string' || !statement.trim() || statement.includes('\0')) return;
 	const pg = ['pg', 'postgres', 'postgresql'].includes(dialect ?? '');
 	const mysql = ['mysql', 'mariadb'].includes(dialect ?? '');
+	const clickhouse = dialect === 'clickhouse';
 	const tokens: Token[] = [];
 	let ended = false;
 	let depth = 0;
 	for (let i = 0; i < statement.length; ) {
 		const c = statement[i]!;
-		if (/\s/u.test(c)) {
+		if (asciiWhitespace.test(c)) {
 			i++;
 			continue;
 		}
 		if (statement.startsWith('--', i)) {
 			// MySQL requires whitespace after --; reject ambiguous forms in every dialect.
-			if (!pg && !['sqlite', 'sqlite3'].includes(dialect ?? '') && statement[i + 2] && !/\s/u.test(statement[i + 2]!))
+			if (!pg && !['sqlite', 'sqlite3'].includes(dialect ?? '') && statement[i + 2] && !asciiWhitespace.test(statement[i + 2]!))
 				return;
 			i += 2;
 			while (i < statement.length && !/[\r\n]/u.test(statement[i]!)) i++;
@@ -63,7 +65,7 @@ function scan(statement: string, dialect?: string): Token[] | undefined {
 			continue;
 		}
 		if (statement.startsWith('/*', i)) {
-			if (/^\/\*(?:!|M!)/iu.test(statement.slice(i))) return;
+			if (/^\/\*(?:!|M!|\+)/iu.test(statement.slice(i))) return;
 			i += 2;
 			let nesting = 1;
 			while (i < statement.length && nesting) {
@@ -81,14 +83,23 @@ function scan(statement: string, dialect?: string): Token[] | undefined {
 		}
 		if (c === ';') {
 			if (ended || !tokens.length || depth) return;
+			onEnd?.(i);
 			ended = true;
 			i++;
 			continue;
 		}
 		if (ended) return;
+		if (clickhouse && c === '{') {
+			// Value parameters only. Identifier and arbitrary type expressions are not data.
+			const parameter = statement.slice(i).match(/^\{p(?:0|[1-9]\d*):(?:(Array|Nullable)\()?(?:U?Int(?:8|16|32|64|128|256)|Float(?:32|64)|Bool|String|Date(?:32|Time)?|UUID|IPv[46])(\))?\}/u);
+			if (!parameter || Boolean(parameter[1]) !== Boolean(parameter[2])) return;
+			tokens.push({ kind: 'literal', value: '' });
+			i += parameter[0].length;
+			continue;
+		}
 		if (c === "'" || c === '"' || c === '`' || c === '[') {
 			if (
-				(c === '`' && !mysql && dialect !== 'sqlite') ||
+				(c === '`' && !mysql && !clickhouse && dialect !== 'sqlite') ||
 				(c === '[' && !['sqlite', 'sqlite3', 'mssql', 'sqlserver'].includes(dialect ?? ''))
 			)
 				return;
@@ -115,6 +126,7 @@ function scan(statement: string, dialect?: string): Token[] | undefined {
 			continue;
 		}
 		if (c === '$') {
+			if (clickhouse) return;
 			const tag = statement.slice(i).match(/^\$(?:[A-Za-z_][A-Za-z_0-9]*)?\$/u)?.[0];
 			if (tag) {
 				if (!pg) return;
@@ -150,6 +162,19 @@ export function hasMultipleSQLStatements(statement: string, dialect?: string): b
 	return !scan(statement, dialect);
 }
 
+/** Strip only a scanner-confirmed terminator; preserve literals, comments and parameter order. */
+export function sqlQueryBody(statement: string, dialect: 'mysql' | 'clickhouse') {
+	let end = statement.length;
+	const tokens = scan(statement, dialect, (index) => { end = index; });
+	if (!tokens || !isReadOnlySQL(statement, dialect)) throw new Error('SQL requires one read-only statement');
+	return { text: statement.slice(0, end), selectable: ['select', 'with'].includes(tokens[0]!.value) };
+}
+
+export function getLeadingSqlKeyword(statement: string, dialect?: string): string | undefined {
+	const tokens = scan(statement, dialect);
+	return tokens?.[0]?.kind === 'word' ? tokens[0].value : undefined;
+}
+
 export function isReadOnlySQL(statement: string, dialect?: string): boolean {
 	const tokens = scan(statement, dialect);
 	if (!tokens || tokens[0]?.kind !== 'word') return false;
@@ -161,10 +186,11 @@ export function isReadOnlySQL(statement: string, dialect?: string): boolean {
 	for (let start = 0; start < tokens.length; start++) {
 		if (tokens[start]?.kind !== 'word' || tokens[start]?.value !== 'with') continue;
 		let cursor = start + 1;
-		if (tokens[cursor]?.value === 'recursive') cursor++;
+		if (tokens[cursor]?.kind === 'word' && tokens[cursor]?.value === 'recursive') cursor++;
 		while (cursor < tokens.length) {
 			const name = cursor++;
 			if (!['word', 'identifier'].includes(tokens[name]?.kind ?? '')) break;
+			let hasColumnList = false;
 			if (tokens[cursor]?.value === '(') {
 				let end = cursor + 1;
 				while (
@@ -173,13 +199,20 @@ export function isReadOnlySQL(statement: string, dialect?: string): boolean {
 					(['word', 'identifier'].includes(tokens[end]?.kind ?? '') || tokens[end]?.value === ',')
 				)
 					end++;
-				if (tokens[end]?.value !== ')' || tokens[end + 1]?.value !== 'as') break;
-				cteColumns.add(name);
+				if (
+					tokens[end]?.value !== ')' ||
+					end === cursor + 1 ||
+					tokens[end + 1]?.kind !== 'word' ||
+					tokens[end + 1]?.value !== 'as'
+				)
+					break;
+				hasColumnList = true;
 				cursor = end + 1;
 			}
-			if (tokens[cursor++]?.value !== 'as') break;
-			if (tokens[cursor]?.value === 'not') cursor++;
-			if (tokens[cursor]?.value === 'materialized') cursor++;
+			const asToken = tokens[cursor++];
+			if (asToken?.kind !== 'word' || asToken.value !== 'as') break;
+			if (tokens[cursor]?.kind === 'word' && tokens[cursor]?.value === 'not') cursor++;
+			if (tokens[cursor]?.kind === 'word' && tokens[cursor]?.value === 'materialized') cursor++;
 			if (tokens[cursor]?.value !== '(') break;
 			let depth = 0;
 			do {
@@ -187,12 +220,17 @@ export function isReadOnlySQL(statement: string, dialect?: string): boolean {
 				if (token === '(') depth++;
 				else if (token === ')') depth--;
 			} while (cursor < tokens.length && depth > 0);
+			if (depth !== 0) break;
+			if (hasColumnList) cteColumns.add(name);
 			if (tokens[cursor]?.value !== ',') break;
 			cursor++;
 		}
 	}
 	for (let i = 0; i < tokens.length; i++) {
 		const token = tokens[i]!;
+		if ((dialect === 'mysql' || dialect === 'mariadb') && token.kind === 'punct' && token.value === '@') return false;
+		if (dialect === 'clickhouse' && token.kind === 'word' && ['settings', 'format', 'infile', 'values'].includes(token.value))
+			return false;
 		if (
 			token.kind === 'word' &&
 			((writes.has(token.value) && !(token.value === 'replace' && tokens[i + 1]?.value === '(')) ||

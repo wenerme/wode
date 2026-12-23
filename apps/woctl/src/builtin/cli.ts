@@ -9,7 +9,7 @@ import { PrometheusServiceProvider } from '@wener/common/service/prometheus';
 import { PrometheusCliDefinition } from '@wener/common/service/prometheus/cli';
 import { createPrometheusServiceToolClient } from '@wener/common/service/prometheus/client';
 import { RedisServiceProvider } from '@wener/common/service/redis';
-import { SqlServiceProvider } from '@wener/common/service/sql';
+import { SqlServiceCapability, SqlServiceProvider } from '@wener/common/service/sql';
 import { RedisCliDefinition } from '@wener/common/service/redis/cli';
 import { createRedisServiceToolClient } from '@wener/common/service/redis/client';
 import { S3ServiceProvider } from '@wener/common/service/s3';
@@ -22,7 +22,7 @@ import { FeishuServiceCliBinding } from '@wener/common/service/feishu/cli';
 import type { CliHostExtension } from '../createCli';
 import { createFeishuHostExtension } from '../commands/feishu-host';
 import { DnsCliDefinition } from '@wener/common/service/dns/cli';
-import { FsServiceProvider } from '@wener/common/service/fs';
+import { FsServiceCapability, FsServiceProvider } from '@wener/common/service/fs';
 import { FsCliDefinition } from '@wener/common/service/fs/cli';
 import { createFsServiceToolClient } from '@wener/common/service/fs/client';
 import { DnsServiceCapability } from '@wener/common/service/dns';
@@ -48,6 +48,7 @@ function withCommandExample<S>(definition: ServiceCliDefinition<S>, command: str
 export const BuiltinServiceCliBindings: readonly ServiceCliBinding[] = Object.freeze([
 	defineServiceCliBinding({
 		provider: SqlServiceProvider,
+		capability: SqlServiceCapability,
 		definition: {
 			...SQLCliDefinition,
 			examples: [
@@ -215,6 +216,7 @@ export const BuiltinServiceCliBindings: readonly ServiceCliBinding[] = Object.fr
 	}),
 	defineServiceCliBinding({
 		provider: FsServiceProvider,
+		capability: FsServiceCapability,
 		definition: {
 			...withCommandExample(FsCliDefinition, 'list', undefined, 'woctl fs list /docs'),
 			examples: [

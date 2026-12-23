@@ -8,26 +8,24 @@ import { TelegramBotOperations } from './operations';
 import { TelegramBotServiceCapability } from './ITelegramBotService';
 import { TelegramBotServiceContract, type TelegramBotServiceCallOptions, type TelegramBotServiceInputs } from './TelegramBotServiceContract';
 
-const envName = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/u);
+const credential = z.string().min(1).meta({ 'x-sensitive': true });
 /**
- * Only an environment variable reference is accepted for the bot token. A bot token is a
- * complete account-control credential (unlike Grafana's accessToken, there is no scoped or
- * revocable-without-reissue variant), so inline plaintext configuration is intentionally not
- * supported.
+ * The bot token is a complete account-control credential; reference it with `${env.NAME}`
+ * so the config layer expands it at load time.
  */
 export const TelegramBotServiceOptionsSchema = Object.assign(z.strictObject({
-	botTokenEnv: envName,
+	botToken: credential,
 	timeoutMs: z.number().int().min(1).max(3_600_000).optional(),
 	maxResponseBytes: z.number().int().min(1).max(64 * 1024 * 1024).optional(),
 }), {
 	jsonSchema: {
 		type: 'object',
 		properties: {
-			botTokenEnv: { type: 'string' },
+			botToken: { type: 'string', 'x-sensitive': true },
 			timeoutMs: { type: 'integer', minimum: 1 },
 			maxResponseBytes: { type: 'integer', minimum: 1 },
 		},
-		required: ['botTokenEnv'],
+		required: ['botToken'],
 		additionalProperties: false,
 	},
 });
@@ -41,13 +39,12 @@ function successEnvelope(result: unknown): { ok: true; result: unknown } {
 	return { ok: true, result };
 }
 
-function clientOptions({ config, getEnv }: ServiceProviderContext): TelegramBotClientOptions {
+function clientOptions({ config }: Pick<ServiceProviderContext, 'config'>): TelegramBotClientOptions {
 	const parsed = configOptions.safeParse(config.options ?? {});
 	if (!parsed.success) throw new Error('Invalid Telegram Bot service configuration');
 	const value = parsed.data;
-	const botToken = getEnv?.(value.botTokenEnv);
-	if (botToken === undefined || !botToken.length) throw new Error('Telegram Bot token environment variable is unavailable');
-	if (!isValidTelegramBotToken(botToken)) throw new Error('Telegram Bot token environment variable has an invalid format');
+	const { botToken } = value;
+	if (!isValidTelegramBotToken(botToken)) throw new Error('Telegram Bot token has an invalid format');
 	return {
 		botToken,
 		timeoutMs: value.timeoutMs,

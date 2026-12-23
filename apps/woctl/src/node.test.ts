@@ -195,7 +195,7 @@ import fsp from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import type {
-  WocliCli, CliHost, WoctlCommand, CliExecution, CliMcpHost,
+  WocliCli, CliHost, WoctlCommand, CliExecution,
   CliConfig, CliConfigStore, CliServiceConfig, ResolvedCliContext,
   ServiceProvider, ServiceRuntimeClient, ServiceCliBinding, ServiceCliDefinition,
 } from 'woctl/node';

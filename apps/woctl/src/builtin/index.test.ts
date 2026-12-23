@@ -23,6 +23,7 @@ describe('registered domain services', () => {
 			'jina',
 			'base',
 			'sql',
+			'clickhouse',
 			'redis',
 			'openobserve',
 			'apollo',
@@ -40,6 +41,7 @@ describe('registered domain services', () => {
 			'cloudflare',
 			'alidns',
 			'fs',
+			'mcp',
 			'vault',
 		]);
 		expect(fetch).not.toHaveBeenCalled();

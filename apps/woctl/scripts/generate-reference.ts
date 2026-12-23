@@ -1,8 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { renderCliCatalog } from '../src/catalog';
-import { createCli } from '../src/createCli';
-import { createNativeHost } from '../src/native';
+import { createNativeCli } from '../src/native/full-cli';
 
 const mode = process.argv[2];
 if ((mode !== '--write' && mode !== '--check') || process.argv.length !== 3) {
@@ -10,7 +9,7 @@ if ((mode !== '--write' && mode !== '--check') || process.argv.length !== 3) {
 }
 const target = new URL('../../../docs/woctl/reference.md', import.meta.url);
 // Construct the native command graph; catalog() never loads this configuration path.
-const cli = createCli(createNativeHost({ config: fileURLToPath(new URL('./unused-catalog.yaml', import.meta.url)) }));
+const cli = createNativeCli(fileURLToPath(new URL('./unused-catalog.yaml', import.meta.url)));
 const reference =
 	'<!-- Generated from registered metadata. Run: node --import tsx apps/woctl/scripts/generate-reference.ts --write -->\n\n' +
 	renderCliCatalog(cli.catalog(), { format: 'md' });

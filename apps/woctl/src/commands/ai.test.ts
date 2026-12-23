@@ -130,6 +130,7 @@ describe('wocli AI commands', () => {
 			{ name: 'jina' },
 			{ name: 'base' },
 			{ name: 'sql' },
+			{ name: 'clickhouse' },
 			{ name: 'redis' },
 			{ name: 'openobserve' },
 			{ name: 'apollo' },
@@ -147,6 +148,8 @@ describe('wocli AI commands', () => {
 			{ name: 'cloudflare' },
 			{ name: 'alidns' },
 			{ name: 'fs' },
+			{ name: 'mcp' },
+			{ name: 'vault' },
 			{ name: 'system' },
 			{ name: 'http' },
 		]);
@@ -359,4 +362,31 @@ describe('wocli AI commands', () => {
 			expect(f.fetch).not.toHaveBeenCalled();
 		},
 	);
+	it('drops --api-key-env and keeps ${env.NAME} references raw in config and dump', async () => {
+		const getEnv = vi.fn((name: string) => (name === 'DOCS_KEY' ? 'secret-value' : name === 'ACCT' ? 'acct-secret' : undefined));
+		const f = fixture({ getEnv });
+		await expect(
+			f.cli.executeLine('provider add legacy --url https://example.com/v1 --api-key-env DOCS_KEY', f.io),
+		).rejects.toThrow();
+		await f.cli.executeLine(
+			`provider add example --input '{"api":"openai","baseUrl":"https://example.com/\${env.ACCT}/v1","apiKey":"\${env.DOCS_KEY}"}'`,
+			f.io,
+		);
+		await f.cli.executeLine('model add fast --provider example --id upstream --max-output-tokens 32', f.io);
+		await f.cli.executeLine('model use example/fast', f.io);
+		const saved = JSON.stringify(await f.config.load());
+		expect(saved).toContain('${env.DOCS_KEY}');
+		await f.cli.executeLine('provider show example --json', f.io);
+		await f.cli.executeLine('prompt hello-${env.DOCS_KEY} --dump', f.io);
+		const dump = JSON.parse(f.lines.at(-1) ?? '');
+		expect(dump.url).toBe('https://example.com/1/v1/chat/completions');
+		expect(dump.body.messages[0].content[0].text).toBe('hello-${env.DOCS_KEY}');
+		expect(f.lines.join('\n')).not.toMatch(/secret-value|acct-secret/);
+		expect(getEnv).not.toHaveBeenCalled();
+		await f.cli.executeLine('prompt hello-${env.DOCS_KEY}', f.io);
+		const [url, init] = f.fetch.mock.calls[0] ?? [];
+		expect(String(url)).toBe('https://example.com/acct-secret/v1/chat/completions');
+		expect(new Headers(init?.headers).get('authorization')).toBe('Bearer secret-value');
+		expect(String(init?.body)).toContain('hello-${env.DOCS_KEY}');
+	});
 });

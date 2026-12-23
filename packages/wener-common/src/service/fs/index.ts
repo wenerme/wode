@@ -4,5 +4,6 @@ export * from './FsServiceContract';
 export * from './operations';
 export * from './encoding';
 export * from './parseFsUrl';
-export { createFsServiceProvider, FsServiceProvider, FsServiceOptionsSchema } from './FsServiceProvider';
-export type { CreateLocalFileSystem, CreateFsServiceProviderOptions, FsServiceOptions } from './FsServiceProvider';
+export { createFsServiceProvider, FsServiceProvider } from './FsServiceProvider';
+export type { CreateLocalFileSystem, CreateFsServiceProviderOptions } from './FsServiceProvider';
+export { type FsServiceOptions, FsServiceOptionsSchema } from './config';

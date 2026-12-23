@@ -7,17 +7,18 @@ import {
 	isTopicId,
 } from '@wener/client/tencent/cls';
 import { z } from 'zod';
+import { resolveConfigEnvString } from '../config';
 import type { ServiceProviderDefinition } from '../registry';
 import type { ServiceProviderContext } from '../runtime/types';
 import type { ITencentClsService, TencentClsServiceCallOptions } from './ITencentClsService';
 import { TencentClsServiceCapability } from './ITencentClsService';
 import { ClsOperations } from './operations';
 
-const envName = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/u);
+const credential = z.string().min(1).meta({ 'x-sensitive': true });
 export const TencentClsServiceOptionsSchema = Object.assign(
 	z.strictObject({
-		clientIdEnv: envName,
-		clientSecretEnv: envName,
+		clientId: credential,
+		clientSecret: credential,
 		region: z.string().min(1).optional(),
 		endpoint: z.string().min(1).optional(),
 	}),
@@ -25,30 +26,28 @@ export const TencentClsServiceOptionsSchema = Object.assign(
 		jsonSchema: {
 			type: 'object',
 			properties: {
-				clientIdEnv: { type: 'string' },
-				clientSecretEnv: { type: 'string' },
+				clientId: { type: 'string', 'x-sensitive': true },
+				clientSecret: { type: 'string', 'x-sensitive': true },
 				region: { type: 'string' },
 				endpoint: { type: 'string' },
 			},
-			required: ['clientIdEnv', 'clientSecretEnv'],
+			required: ['clientId', 'clientSecret'],
 			additionalProperties: false,
 		},
 	},
 );
 const configOptions = TencentClsServiceOptionsSchema;
 
-function clientOptions({ config, getEnv }: ServiceProviderContext): TencentLogClientInit {
+function clientOptions({ config, getEnv }: Pick<ServiceProviderContext, 'config' | 'getEnv'>): TencentLogClientInit {
 	const parsed = configOptions.safeParse(config.options ?? {});
 	if (!parsed.success) throw new Error('Invalid Tencent CLS service configuration');
 	const value = parsed.data;
-	function credential(name: 'clientId' | 'clientSecret', reference: string): string {
-		const secret = getEnv?.(reference);
-		if (secret === undefined || !secret.length) throw new Error(`Tencent CLS ${name} environment variable is unavailable`);
-		return secret;
-	}
+	const clientId = resolveConfigEnvString(value.clientId, getEnv);
+	const clientSecret = resolveConfigEnvString(value.clientSecret, getEnv);
+	if (!clientId || !clientSecret) throw new Error('Tencent CLS credentials are unavailable');
 	return {
-		clientId: credential('clientId', value.clientIdEnv),
-		clientSecret: credential('clientSecret', value.clientSecretEnv),
+		clientId,
+		clientSecret,
 		region: value.region,
 		endpoint: value.endpoint,
 	};
@@ -92,6 +91,7 @@ export const TencentClsServiceProvider: ServiceProviderDefinition<ITencentClsSer
 	aliases: ['tencent-cls', 'tencent-log'],
 	provides: [TencentClsServiceCapability],
 	optionsSchema: TencentClsServiceOptionsSchema,
+	lazyConfigOptions: ['clientId', 'clientSecret'],
 	operations: ClsOperations,
 	create(context) {
 		if (context.config.readOnly === false) throw new Error('Tencent CLS service must be read-only');

@@ -17,6 +17,7 @@ import {
 	serializeCliConfigLayer,
 } from 'common/context';
 import { parseDocument, stringify } from 'yaml';
+import { hasConfigFileExtension } from './command-options';
 import { discoverProjectConfigLayers, mergeProjectConfigLayers, type ProjectConfigSnapshot } from './project-config';
 import { assertVaultSources } from './vault';
 
@@ -39,6 +40,11 @@ export interface FileCliConfigStore extends CliConfigStore {
 	createContext(name: string, options?: { context?: string }): Promise<void>;
 	getSnapshotRevision(config: CliConfig): string | undefined;
 	assertTrustedVault(snapshot: CliConfig, name: string, config: Readonly<CliServiceConfig>): Promise<CliServiceConfig>;
+	/**
+	 * `providers` must include any capability names used in `defaults` if distinct from the provider name.
+	 */
+	assertTrustedSecretService(snapshot: CliConfig, name: string, config: Readonly<CliServiceConfig>, providers: readonly string[]): Promise<void>;
+	assertTrustedMcpService(snapshot: CliConfig, name: string, config: Readonly<CliServiceConfig>): Promise<void>;
 }
 export interface FileCliConfigStoreOptions {
 	cwd?: string;
@@ -115,7 +121,7 @@ function globals(config: CliConfig) {
 export function createFileConfigStore(path: string, options: FileCliConfigStoreOptions = {}): FileCliConfigStore {
 	const basePath = resolve(path);
 	const extension = extname(basePath);
-	if (extension !== '.yaml' && extension !== '.yml')
+	if (!hasConfigFileExtension(basePath))
 		throw new CliConfigError('Unsupported configuration extension; use .yaml or .yml');
 	const directory = dirname(basePath);
 	const stem = basename(basePath, extension);
@@ -147,6 +153,27 @@ export function createFileConfigStore(path: string, options: FileCliConfigStoreO
 			throw new CliConfigError('Unable to enumerate context files');
 		}
 	}
+	async function trustedService(
+		input: CliConfig,
+		name: string,
+		config: Readonly<CliServiceConfig>,
+		providers: readonly string[],
+		options: { verifyVaultSources?: boolean } = {},
+	) {
+		const snapshot = snapshots.get(input);
+		if (!snapshot) throw new Error();
+		const { base, overlay, project } = snapshot;
+		// Even overwritten project contributions cannot authorize local credentials or MCP connections.
+		for (const { layer } of project.layers) {
+			if (Object.hasOwn(layer.services, name) || Object.keys(layer.defaults).some((key) => providers.includes(key.toLowerCase()))) throw new Error();
+		}
+		const services = Object.hasOwn(overlay.layer.services, name) ? overlay.layer.services : base.layer.services;
+		const trusted = services[name];
+		if (!Object.hasOwn(services, name) || !isCliServiceEnabled(trusted) || !providers.includes(trusted.provider)) throw new Error();
+		if (options.verifyVaultSources) await assertVaultSources([base, overlay], trustedVaultDirectory);
+		if (snapshots.get(input) !== snapshot || !isDeepStrictEqual(input, snapshot.config) || !isDeepStrictEqual(config, trusted)) throw new Error();
+		return trusted;
+	}
 	const store: FileCliConfigStore = {
 		resolveUserContext(input) {
 			const snapshot = snapshots.get(input);
@@ -158,22 +185,23 @@ export function createFileConfigStore(path: string, options: FileCliConfigStoreO
 		},
 		async assertTrustedVault(input, name, config) {
 			try {
-				const snapshot = snapshots.get(input);
-				if (!snapshot) throw new Error();
-				const { base, overlay, project } = snapshot;
-				const providers = ['vault', 'openbao'];
-				// Even overwritten project contributions cannot authorize Vault connections.
-				for (const { layer } of project.layers) {
-					if (Object.hasOwn(layer.services, name) || Object.keys(layer.defaults).some((key) => providers.includes(key.toLowerCase()))) throw new Error();
-				}
-				const services = Object.hasOwn(overlay.layer.services, name) ? overlay.layer.services : base.layer.services;
-				const trusted = services[name];
-				if (!Object.hasOwn(services, name) || !isCliServiceEnabled(trusted) || !providers.includes(trusted.provider)) throw new Error();
-				await assertVaultSources([base, overlay], trustedVaultDirectory);
-				if (snapshots.get(input) !== snapshot || !isDeepStrictEqual(input, snapshot.config) || !isDeepStrictEqual(config, trusted)) throw new Error();
-				return structuredClone(trusted);
+				return structuredClone(await trustedService(input, name, config, ['vault', 'openbao'], { verifyVaultSources: true }));
 			} catch {
 				throw new CliConfigError('Untrusted Vault configuration');
+			}
+		},
+		async assertTrustedSecretService(input, name, config, providers) {
+			try {
+				await trustedService(input, name, config, providers, { verifyVaultSources: true });
+			} catch {
+				throw new CliConfigError('Local secrets require trusted user service configuration');
+			}
+		},
+		async assertTrustedMcpService(input, name, config) {
+			try {
+				await trustedService(input, name, config, ['mcp']);
+			} catch {
+				throw new CliConfigError('MCP connections require trusted user service configuration');
 			}
 		},
 		getSnapshotRevision(config) {

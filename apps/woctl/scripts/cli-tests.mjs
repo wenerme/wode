@@ -6,24 +6,23 @@ import { fileURLToPath } from 'node:url';
 const cwd = fileURLToPath(new URL('../../../', import.meta.url));
 // Core CLI and offline host fixtures only. Do not pass a Vitest directory filter or any caller-supplied flags.
 const pattern =
-	/^(?:packages\/common\/src\/(?:tui|word)\/.+|packages\/wener-common\/src\/(?:cli|service\/cli)\/.+|apps\/woctl\/src\/(?:basic-diagnostics|built-cli|catalog(?:\.integration)?|command-visibility|capability-defaults|web-bundle|terminal-render|word-render|service-(?:binary-io|table-output|dry-run|catalog-view)|(?:search|fetch|tts)\.integration|commands\/(?:ai|mcp|render|service-extra)|native\/(?:terminal-image|pdf\/pdf|xlsx\/xlsx(?:\.help)?)))\.test\.ts$/u;
-const catalogFixtures = new Set([
-	'apps/woctl/src/builtin/telegram-bot-adhoc.test.ts',
-	'packages/wener-common/src/service/catalog/catalog.test.ts',
-	'packages/wener-common/src/service/runtime/serviceCatalogView.test.ts',
-]);
-const configFixtures = new Set([
-	'packages/wener-common/src/service/config/configSecrets.test.ts',
-	'packages/wener-common/src/service/config/ServiceConfig.test.ts',
-]);
+	/^(?:packages\/common\/src\/(?:(?:tui|word)\/.+|context\/(?:AiCatalog|AiConfig|CliConfigLayer|serializeCliConfig))|packages\/wener-client\/src\/mcp\/connectMcpServer|packages\/wener-common\/src\/(?:cli|service\/(?:cli|sql|mcp|config))\/.+|packages\/wener-common\/src\/service\/(?:fs\/fs|s3\/cli|runtime\/(?:operations|getServiceOptionsJsonSchema)|tts\/(?:preflight|tts))|apps\/woctl\/src\/(?:basic-diagnostics|built-cli|builtin\/index|catalog(?:\.integration)?|command-visibility|capability-defaults|web-bundle|terminal-render|word-render|service-(?:binary-io|table-output|dry-run|catalog-view|providers\.integration|typescript)|(?:native-config|search|fetch|tts|sql(?:-contract|-call)?)\.integration|commands\/(?:ai|mcp(?:-provider)?|render|service-extra)|native\/(?:sql(?:-[a-z]+)?|terminal-image|pdf\/pdf|xlsx\/xlsx(?:\.help)?)))\.test\.ts$/u;
+// The same exact-file guard applies to offline protocol and credential/configuration fixtures.
+const serviceConfigFixtures = /^(?:packages\/wener-common\/src\/service\/(?:provider\/(?:alidns|cloudflare|powerdns)\/index|(?:apollo|cls|google-analytics|grafana|honcho|openobserve|prometheus|redis|s3|telegram-bot)\/(?:provider|operations|server|client\/index))|apps\/woctl\/src\/(?:openobserve(?:-write)?|prometheus|redis)\.integration)\.test\.ts$/u;
 const vaultFixtures = new Set([
-	'apps/woctl/src/builtin/index.test.ts',
 	'apps/woctl/src/native/config-secrets.test.ts',
 	'apps/woctl/src/native/vault.test.ts',
 	'apps/woctl/src/services/vault.test.ts',
 	'packages/wener-client/src/vault/client.test.ts',
 	'packages/wener-common/src/service/vault/provider.test.ts',
 ]);
+const catalogFixtures = new Set([
+	'apps/woctl/src/builtin/telegram-bot-adhoc.test.ts',
+	'packages/common/src/utils/formatJsonSchema.test.ts',
+	'packages/wener-common/src/service/catalog/catalog.test.ts',
+	'packages/wener-common/src/service/runtime/serviceCatalogView.test.ts',
+]);
+const agentFixture = 'packages/wener-common/src/runtime/agent/agent.test.ts';
 const files = [
 	...new Set(
 		execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
@@ -32,7 +31,7 @@ const files = [
 			maxBuffer: 64 * 1024 * 1024,
 		})
 			.split('\0')
-			.filter((file) => (pattern.test(file) || catalogFixtures.has(file) || configFixtures.has(file) || vaultFixtures.has(file)) && !file.includes('ignored') && existsSync(resolve(cwd, file))),
+			.filter((file) => (pattern.test(file) || serviceConfigFixtures.test(file) || vaultFixtures.has(file) || catalogFixtures.has(file) || file === agentFixture) && !file.includes('ignored') && existsSync(resolve(cwd, file))),
 	),
 ].sort();
 const args = process.argv.slice(2);

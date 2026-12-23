@@ -3,20 +3,19 @@ import type { ServiceProviderContext } from '../runtime/types';
 import { S3ServiceOptionsSchema, S3ServiceProvider } from './index';
 
 const configOptions = {
-	url: 'https://s3.example.test/bucket', accessKeyIdEnv: 'S3_KEY', secretAccessKeyEnv: 'S3_SECRET',
+	url: 'https://s3.example.test/bucket', accessKeyId: 'fixture-key', secretAccessKey: 'fixture-secret',
 };
 function local(fetch = vi.fn<typeof globalThis.fetch>(async () => new Response('text')), readOnly = true) {
 	const context: ServiceProviderContext = {
 		name: 'store', config: { provider: 's3', readOnly, options: configOptions }, context: { services: {} }, fetch,
-		getEnv: vi.fn((name: string) => name === 'S3_KEY' ? 'fixture-key' : 'fixture-secret'),
 	};
 	return { create: async () => (await S3ServiceProvider.create(context)).s3, fetch, context };
 }
 afterEach(() => vi.useRealTimers());
 
 describe('S3 local provider contract and lifecycle', () => {
-	it('requires env references and rejects embedded credentials and invalid URLs', () => {
-		for (const missing of ['accessKeyIdEnv', 'secretAccessKeyEnv'] as const) {
+	it('requires credentials and rejects embedded credentials and invalid URLs', () => {
+		for (const missing of ['accessKeyId', 'secretAccessKey'] as const) {
 			const { [missing]: _, ...value } = configOptions;
 			expect(S3ServiceOptionsSchema.safeParse(value).success).toBe(false);
 		}
@@ -28,9 +27,8 @@ describe('S3 local provider contract and lifecycle', () => {
 		const test = local();
 		test.context.config.options = { ...configOptions, url: 'https://s3.example.test' };
 		await expect(test.create()).rejects.toThrow('S3 service requires a bucket');
-		test.context.config.options = configOptions;
-		test.context.getEnv = () => undefined;
-		await expect(test.create()).rejects.toThrow('credential environment variable is unavailable');
+		test.context.config.options = { ...configOptions, secretAccessKey: '' };
+		await expect(test.create()).rejects.toThrow('Invalid S3 service configuration');
 		expect(test.fetch).not.toHaveBeenCalled();
 	});
 

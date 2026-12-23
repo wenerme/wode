@@ -1,6 +1,9 @@
 import { type ServiceCliDefinition, type ServiceCliOption, serviceCliString } from '../../cli/ServiceCliDefinition';
 import { ServiceCliInputError } from '../../cli/ServiceCliInputError';
-import { isReadOnlySQL } from '../readonly';
+import { serviceCliConfirmOptions, serviceCliConfirmWrite } from '../../cli/writeRisk';
+import { sqlDialectRequiresHighRiskConfirmation } from '../dialect';
+import { getLeadingSqlKeyword, isReadOnlySQL } from '../readonly';
+import { SqlServiceContract } from '../SqlServiceContract';
 import type { ISqlService, SQLExecutionResult, SQLListObjectInput, SQLObject, SQLObjectDescription } from '../types';
 import { parseSQLInteger, prepareSQLStatement } from './prepareStatement';
 
@@ -16,6 +19,7 @@ const tableOptions = [
 	{ name: 'limit', description: 'Positive row limit' },
 	{ name: 'offset', description: 'Non-negative row offset' },
 ] as const satisfies readonly ServiceCliOption[];
+const execRisk = SqlServiceContract.exec['~orpc'].meta.writeRisk!;
 
 function sqlExecutionTable(value: unknown) {
 	const result = value as SQLExecutionResult;
@@ -68,16 +72,25 @@ export const SQLCliDefinition: ServiceCliDefinition<ISqlService> = {
 		},
 		{
 			name: 'exec',
+			tool: 'exec',
 			description: 'Execute SQL with explicit confirmation',
 			argument: 'statement',
 			variadic: true,
 			mutating: true,
-			options: [...queryOptions, { name: 'yes', type: 'boolean', description: 'Confirm SQL execution' }],
+			options: [...queryOptions, ...serviceCliConfirmOptions(execRisk, true)],
 			table: sqlExecutionTable,
 			async prepare(context) {
-				if (context.options.yes !== true) throw new ServiceCliInputError('SQL exec requires --yes');
+				const risk = context.writeRisk === 'high-risk-write' ? context.writeRisk : execRisk;
+				serviceCliConfirmWrite(risk, context.options, context.readOnly, 'SQL exec');
 				const { statement, params } = await prepareSQLStatement(context);
-				return (service, options) => service.exec({ statement, params }, options);
+				return (service, options) => {
+					// A portable host may only learn the actual dialect from its client. Unknown dialects fail closed.
+					const highRisk = service.dialect === 'remote' && context.writeRisk !== undefined
+						? context.writeRisk === 'high-risk-write'
+						: sqlDialectRequiresHighRiskConfirmation(service.dialect);
+					serviceCliConfirmWrite(highRisk ? 'high-risk-write' : risk, context.options, service.readOnly, 'SQL exec');
+					return service.exec({ statement, params }, options);
+				};
 			},
 		},
 		{
@@ -89,12 +102,19 @@ export const SQLCliDefinition: ServiceCliDefinition<ISqlService> = {
 			table: sqlExecutionTable,
 			async prepare(context) {
 				const prepared = await prepareSQLStatement(context);
-				if (!['sqlite', 'postgresql', 'mysql'].some((dialect) => isReadOnlySQL(prepared.statement, dialect)))
+				if (!['sqlite', 'postgresql', 'mysql', 'clickhouse'].some((dialect) => isReadOnlySQL(prepared.statement, dialect)))
 					throw new ServiceCliInputError('SQL explain requires a read-only statement');
 				return (service, options) => {
-					if (!isReadOnlySQL(prepared.statement, service.dialect))
+					// Remote query enforces the selected adapter's dialect on the server.
+					if (service.dialect !== 'remote' && !isReadOnlySQL(prepared.statement, service.dialect))
 						throw new ServiceCliInputError('SQL explain requires a read-only statement');
-					const statement = /^(?:\s|--[^\r\n]*(?:\r?\n|$)|\/\*[\s\S]*?\*\/)*EXPLAIN\b/iu.test(prepared.statement)
+					const alreadyExplain =
+						service.dialect === 'remote'
+							? ['sqlite', 'postgresql', 'mysql', 'clickhouse'].some(
+									(dialect) => getLeadingSqlKeyword(prepared.statement, dialect) === 'explain',
+								)
+							: getLeadingSqlKeyword(prepared.statement, service.dialect) === 'explain';
+					const statement = alreadyExplain
 						? prepared.statement
 						: `EXPLAIN ${prepared.statement}`;
 					return service.query({ ...prepared, statement }, options);

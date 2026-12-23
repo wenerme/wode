@@ -55,7 +55,7 @@ export function describeServiceProvider(raw: ServiceProvider): CliCatalogProvide
 }
 
 export function createCliCatalog(input: CreateCliCatalogInput): CliCatalog {
-	const metadata = new Map<string, CliCatalogAvailability & { examples?: readonly CliCatalogExample[] }>();
+	const metadata = new Map<string, CliCatalogAvailability & Pick<CliCatalogCommand, 'examples'>>();
 	function register(command: WoctlCommand, siblings: readonly CliCommandDefinition[], parent: readonly string[]) {
 		const canonical = siblings.find((candidate) => candidate.name === command.name || candidate.aliases?.includes(command.name));
 		if (!canonical) return;

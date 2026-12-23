@@ -14,7 +14,7 @@ import { createNativePaths } from '../native/file-output';
  */
 const DOC = 'doxcnMentionWriteMenti';
 const ALICE = 'ou_0123456789abcdef0123456789abcdef';
-const options = { appIdEnv: 'APP_ID', appSecretEnv: 'APP_SECRET' };
+const options = { appId: '${env.APP_ID}', appSecret: '${env.APP_SECRET}' };
 
 it('writes a mention and a callout from a Markdown file, and previews them without a request', async () => {
 	const root = await realpath(await mkdtemp(join(tmpdir(), 'woctl-docs-extensions-')));

@@ -1,12 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { CliServiceConfig } from '../../config';
-import { BaseFetchServiceProvider, createBaseFetchService } from './BaseFetchServiceProvider';
-
-const config = (value: Partial<CliServiceConfig> = {}): CliServiceConfig => ({
-	provider: 'fetch',
-	readOnly: true,
-	...value,
-});
+import { createBaseFetchService } from './BaseFetchServiceProvider';
 
 describe('base fetch service', () => {
 	it('fetches the real URL with headers and preserves the response content type', async () => {
