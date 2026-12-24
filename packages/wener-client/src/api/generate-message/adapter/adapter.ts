@@ -5,6 +5,7 @@ import {
 	createGenerateMessageAdapterContext,
 	type GenerateMessageAdapterContext,
 } from './context';
+import { inheritPartPlacement } from './part-placement';
 import { type GenerateMessageProcessor, sortGenerateMessageProcessors } from './processor';
 import { getGenerateMessageCodec } from './registry';
 import type { GenerateMessage, GenerateMessageError, GenerateMessagePart, GenerateMessageStreamEvent } from './types';
@@ -65,7 +66,11 @@ export function createGenerateMessageAdapter({
 				const next = processor.onPart?.(part, ctx, { direction, path: `${path}[${index}]` });
 				if (next === undefined) return [part];
 				if (next === null) return [];
-				return Array.isArray(next) ? next : [next];
+				const replacements = Array.isArray(next) ? next : [next];
+				if (ctx.source === ctx.target && replacements.length === 1 && replacements[0]) {
+					return [inheritPartPlacement(part, replacements[0])];
+				}
+				return replacements;
 			});
 		}
 		return current;

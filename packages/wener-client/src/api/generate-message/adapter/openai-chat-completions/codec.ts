@@ -10,6 +10,7 @@ import {
 import { ApiType } from '../../../schema/ApiType';
 import type { GenerateMessageCodec, GenerateMessageWireError } from '../codec';
 import type { GenerateMessageAdapterContext } from '../context';
+import { markPartPlacement } from '../part-placement';
 import type {
 	GenerateMessage,
 	GenerateMessageChoice,
@@ -27,6 +28,7 @@ import type {
 	GenerateMessageStreamEvent,
 	GenerateMessageTool,
 	GenerateMessageToolCallPart,
+	GenerateMessageToolResultPart,
 	GenerateMessageUsage,
 } from '../types';
 import {
@@ -225,7 +227,7 @@ function decodeToolCall(value: unknown): GenerateMessagePart {
 	return { type: 'native', api: API, value };
 }
 
-function decodeMessage(value: Wire): GenerateMessage {
+function decodeMessage(value: Wire, ctx: Ctx): GenerateMessage {
 	const role = typeof value.role === 'string' ? value.role : 'user';
 	const content = decodeContent(value.content);
 	let parts = content.parts;
@@ -242,11 +244,14 @@ function decodeMessage(value: Wire): GenerateMessage {
 		message.content = parts;
 		if (value.reasoning_content !== undefined) setHint(message, 'reasoningContent', value.reasoning_content);
 		if (value.reasoning_details !== undefined) setHint(message, 'reasoningDetails', value.reasoning_details);
-		if ('refusal' in value && typeof value.refusal === 'string')
-			message.content.push({ type: 'refusal', text: value.refusal });
+		if (typeof value.refusal === 'string') {
+			const refusal: GenerateMessagePart = { type: 'refusal', text: value.refusal };
+			message.content.push(markPartPlacement(refusal, API, 'messageRefusal'));
+		}
 		if ('refusal' in value) setHint(message, 'refusalPresent', true);
 		if (Array.isArray(value.tool_calls)) message.content.push(...value.tool_calls.map(decodeToolCall));
 		if ('tool_calls' in value) setHint(message, 'toolCallsPresent', true);
+		if (value.tool_calls === null) setHint(message, 'toolCallsNull', true);
 		if (value.function_call !== undefined) setHint(message, 'legacyFunctionCall', value.function_call);
 	} else if (role === 'tool' && typeof value.tool_call_id === 'string') {
 		const resultContent = typeof value.content === 'string' ? value.content : content.parts;
@@ -255,17 +260,22 @@ function decodeMessage(value: Wire): GenerateMessage {
 		if (content.shape === 'string') (message.content[0] as { hints?: unknown }).hints = undefined;
 		if (content.shape === 'array') setHint(message.content[0]!, 'contentShape', 'array');
 	} else if (role === 'function') {
-		const id = `function_${typeof value.name === 'string' ? value.name : 'result'}`;
+		const name = message.name;
 		const result: GenerateMessagePart = {
 			type: 'tool-result',
-			toolCallId: id,
-			name: typeof value.name === 'string' ? value.name : undefined,
-			content: typeof value.content === 'string' ? value.content : '',
+			toolCallId: `function_${name ?? 'result'}`,
+			name,
+			// Distinguish absent text on Chat replay; keep the existing cross-protocol empty string.
+			content: typeof value.content === 'string' ? value.content : sameProtocol(ctx) ? [] : '',
 		};
 		message.role = 'tool';
 		message.content = [result];
 		setHint(message, 'legacyFunction', true);
-		setHint(result, 'legacyFunctionId', id);
+		const known = ['role'];
+		if (name !== undefined) known.push('name');
+		if (content.shape === 'string' || content.shape === 'null') known.push('content');
+		mergeExtensions(message, ext(value, known));
+		return message;
 	}
 	const known = [
 		'role',
@@ -326,8 +336,10 @@ function decodeResponseFormat(value: unknown, request: GenerateMessageRequest): 
 	return false;
 }
 
-function decodeRequest(wire: ChatRequest, _ctx: Ctx): GenerateMessageRequest {
-	const request: GenerateMessageRequest = { messages: wire.messages.map((message) => decodeMessage(message as Wire)) };
+function decodeRequest(wire: ChatRequest, ctx: Ctx): GenerateMessageRequest {
+	const request: GenerateMessageRequest = {
+		messages: wire.messages.map((message) => decodeMessage(message as Wire, ctx)),
+	};
 	if (typeof wire.model === 'string') request.model = wire.model;
 	if (wire.stream !== undefined) request.stream = wire.stream ?? undefined;
 	if (wire.stream === null) setHint(request, 'streamNull', true);
@@ -534,9 +546,15 @@ function encodeToolCall(part: GenerateMessageToolCallPart, ctx: Ctx, path: strin
 function encodeAssistantMessage(message: GenerateMessage, ctx: Ctx, path: string): Wire {
 	const out: Wire = { role: 'assistant' };
 	if (message.name !== undefined) out.name = message.name;
+	const same = sameProtocol(ctx);
+	// The top-level refusal shares a common part type with inline refusal blocks, not their wire location.
+	const refusal = same
+		? message.content.find((part) => part.type === 'refusal' && hint(part, 'messageRefusal'))
+		: undefined;
 	const reasoning = message.content.filter((part) => part.type === 'reasoning');
-	const nonReasoning = message.content.filter((part) => part.type !== 'reasoning' && part.type !== 'tool-call');
-	const texts: GenerateMessagePart[] = nonReasoning.filter((part) => part.type !== 'tool-result');
+	const texts = message.content.filter(
+		(part) => part !== refusal && part.type !== 'reasoning' && part.type !== 'tool-call' && part.type !== 'tool-result',
+	);
 	if (hint(message, 'contentMissing')) {
 		// Keep omitted content when the message contains only tool calls.
 	} else if (hint(message, 'contentNull')) out.content = null;
@@ -544,12 +562,12 @@ function encodeAssistantMessage(message: GenerateMessage, ctx: Ctx, path: string
 		out.content = texts.map((part) => (part as { text: string }).text).join('');
 	else
 		out.content = texts.map((part, index) => encodeContentPart(part, ctx, `${path}.content[${index}]`)).filter(Boolean);
-	if (hint(message, 'refusalPresent')) {
-		const refusal = message.content.find((part) => part.type === 'refusal');
+	if (same && hint(message, 'refusalPresent')) {
 		out.refusal = refusal?.type === 'refusal' ? refusal.text : null;
 	}
 	const calls = message.content.filter((part): part is GenerateMessageToolCallPart => part.type === 'tool-call');
-	if (calls.length || hint(message, 'toolCallsPresent'))
+	if (same && calls.length === 0 && hint(message, 'toolCallsNull')) out.tool_calls = null;
+	else if (calls.length || hint(message, 'toolCallsPresent'))
 		out.tool_calls = calls.map((part, index) => encodeToolCall(part, ctx, `${path}.tool_calls[${index}]`));
 	if (reasoning.length) {
 		const visible = reasoning.flatMap((part) =>
@@ -598,11 +616,52 @@ function toolResultText(content: string | GenerateMessagePart[], ctx: Ctx, path:
 	return parts;
 }
 
+function encodeLegacyFunctionResult(
+	message: GenerateMessage,
+	result: GenerateMessageToolResultPart,
+	ctx: Ctx,
+	path: string,
+): Wire {
+	const legacy: Wire = { role: 'function' };
+	const name = result.name ?? message.name;
+	if (name !== undefined) legacy.name = name;
+	if (typeof result.content === 'string') {
+		legacy.content = result.content;
+	} else if (result.content.length === 0 && hint(message, 'contentNull')) {
+		legacy.content = null;
+	} else if (result.content.length > 0 || hint(message, 'contentShape') === 'string') {
+		let text = '';
+		for (const part of result.content) {
+			if (
+				part.type !== 'text' ||
+				part.signature !== undefined ||
+				Object.values(part.extensions ?? {}).some((fields) => fields && Object.keys(fields).length > 0)
+			) {
+				const reason = 'Legacy Chat function result cannot represent non-plain-text content';
+				ctx.report({ code: 'invalid', path: `${path}.content`, message: reason, api: API });
+				throw new Error(reason);
+			}
+			text += part.text;
+		}
+		legacy.content = text;
+	}
+	return applyExt(message, legacy, ctx, path);
+}
+
 function encodeMessage(message: GenerateMessage, ctx: Ctx, path: string): Wire[] {
-	const toolResults = message.content.filter(
-		(part): part is Extract<GenerateMessagePart, { type: 'tool-result' }> => part.type === 'tool-result',
-	);
-	if ((message.role === 'user' || message.role === 'tool') && toolResults.length) {
+	if (sameProtocol(ctx) && message.role === 'tool' && hint(message, 'legacyFunction')) {
+		const [result] = message.content;
+		if (message.content.length !== 1 || result?.type !== 'tool-result') {
+			const reason = 'Legacy Chat function result must contain exactly one tool-result part';
+			ctx.report({ code: 'invalid', path: `${path}.content`, message: reason, api: API });
+			throw new Error(reason);
+		}
+		return [encodeLegacyFunctionResult(message, result, ctx, `${path}.content[0]`)];
+	}
+	if (
+		(message.role === 'user' || message.role === 'tool') &&
+		message.content.some((part) => part.type === 'tool-result')
+	) {
 		const out: Wire[] = [];
 		let normal: GenerateMessagePart[] = [];
 		const flushNormal = () => {
@@ -621,33 +680,12 @@ function encodeMessage(message: GenerateMessage, ctx: Ctx, path: string): Wire[]
 				continue;
 			}
 			flushNormal();
-			const content = toolResultText(part.content, ctx, `${path}.content[${index}].content`);
-			out.push(
-				applyExt(message, { role: 'tool', tool_call_id: part.toolCallId, content }, ctx, `${path}.content[${index}]`),
-			);
+			const partPath = `${path}.content[${index}]`;
+			const content = toolResultText(part.content, ctx, `${partPath}.content`);
+			out.push(applyExt(message, { role: 'tool', tool_call_id: part.toolCallId, content }, ctx, partPath));
 		}
 		flushNormal();
 		return out;
-	}
-	if (message.role === 'tool') {
-		const result = message.content.find(
-			(part): part is Extract<GenerateMessagePart, { type: 'tool-result' }> => part.type === 'tool-result',
-		);
-		if (result) {
-			if (hint(message, 'legacyFunction'))
-				return [
-					{
-						role: 'function',
-						name: result.name ?? result.toolCallId,
-						content: typeof result.content === 'string' ? result.content : '',
-					},
-				];
-			const content = toolResultText(result.content, ctx, `${path}.content`);
-			const out = { role: 'tool', tool_call_id: result.toolCallId, content };
-			const extras = message.content.filter((part) => part !== result);
-			if (extras.length) drop(ctx, `${path}.content`, 'additional tool message parts have no separate Chat message');
-			return [applyExt(message, out, ctx, path)];
-		}
 	}
 	if (message.role === 'assistant') return [encodeAssistantMessage(message, ctx, path)];
 	const contentParts = message.content
@@ -937,7 +975,7 @@ function encodeUsage(usage: GenerateMessageUsage, ctx: Ctx, path: string): Wire 
 	return applyExt(usage, out, ctx, path);
 }
 
-function decodeResponse(wire: ChatResponse, _ctx: Ctx): GenerateMessageResponse {
+function decodeResponse(wire: ChatResponse, ctx: Ctx): GenerateMessageResponse {
 	const raw = wire as Wire;
 	const response: GenerateMessageResponse = {
 		id: typeof raw.id === 'string' ? raw.id : undefined,
@@ -947,7 +985,7 @@ function decodeResponse(wire: ChatResponse, _ctx: Ctx): GenerateMessageResponse 
 			const item = choice as Wire;
 			const out: GenerateMessageChoice = {
 				index: typeof item.index === 'number' ? item.index : position,
-				message: decodeMessage(item.message as Wire),
+				message: decodeMessage(item.message as Wire, ctx),
 			};
 			if (item.finish_reason !== undefined) {
 				out.finishReason = decodeFinishReason(item.finish_reason);
