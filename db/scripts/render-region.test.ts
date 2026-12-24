@@ -79,11 +79,20 @@ describe('Wode mixins', () => {
 		expect(sql).toMatch(/^cid\s+text,\nrid\s+text,$/mu);
 		expect(fragment('id', 'prefix=other')).toContain("default 'other_' || public.gen_ulid()");
 	});
-	test('fail closed on Wode SID allocation until its database contract is fixed', () => {
-		expect(() => fragment('id', 'sid')).toThrow('sid/seq unavailable in Wode');
-		expect(() => fragment('id', 'sid,seq=project')).toThrow('sid/seq unavailable in Wode');
-		expect(() => fragment('id', 'seq=project')).toThrow('sid/seq unavailable in Wode');
+	test('SID opts in and uses the type name or ID prefix in the current tenant', () => {
+		expect(fragment('id', 'sid')).toMatch(/^sid\s+bigint\s+not null default public\.next_entity_sid\('ent'\),$/mu);
+		expect(fragment('id', 'prefix=project,sid')).toContain("default public.next_entity_sid('project')");
+		expect(fragment('id', 'prefix=project,!tid,sid,seq=Named')).toContain("default public.next_entity_sid('Named')");
+		expect(fragment('id')).not.toMatch(/^sid\s/mu);
 		expect(fragment('id', '!sid')).not.toMatch(/^sid\s/mu);
+	});
+	test('SID sequence names are SQL literals and require explicit SID opt-in', () => {
+		expect(fragment('id', String.raw`sid,seq="O'Brien\\team"`)).toContain(
+			String.raw`default public.next_entity_sid(E'O''Brien\\team')`,
+		);
+		expect(() => fragment('id', 'seq=project')).toThrow('seq requires sid');
+		expect(() => fragment('id', '!sid,seq=project')).toThrow('seq requires sid');
+		expect(() => fragment('id', 'sid,seq="  "')).toThrow('Invalid option seq');
 	});
 	test('order defaults retain decimal precision and check integer syntax and bounds', () => {
 		expect(fragment('order', 'type=numeric,default=9007199254740993')).toContain('default 9007199254740993,');
@@ -312,7 +321,7 @@ describe('deterministic SQL rendering', () => {
 		['include(id,typo=1)', 'unknown named parameter'],
 		['include(id,prefix=42)', 'wrong type'],
 		['include(id,uid=v8)', 'wrong value'],
-		['include(id,sid)', 'unavailable SID contract'],
+		['include(id,seq=project)', 'sequence without SID opt-in'],
 		['include(order,type=integer,default=1.0000000000000001)', 'lossy integer default'],
 		['include(id,tid,!tid)', 'duplicate'],
 		['include(id,comma="no")', 'invalid comma'],

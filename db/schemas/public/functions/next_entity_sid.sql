@@ -1,30 +1,25 @@
-create or replace function next_entity_sid(in_type_name text, in_tid tenant.tid%TYPE = current_tenant_id())
+create or replace function public.next_entity_sid(in_type_name text, in_tid public.tenant.tid%TYPE = public.current_tenant_id())
 	returns bigint
 	language plpgsql
 	volatile
 as
 $$
 declare
-	out_next entity_schema.sequence%TYPE;
+	out_next public.entity_schema.sequence%TYPE;
 begin
 	if in_type_name is null then
 		raise exception 'Empty sequence'
-			using hint = 'check you table definition';
+			using hint = 'check your table definition';
 	end if;
-	-- trigger less default computing
-	update entity_schema
-	set sequence=sequence + 1
-	where tid = in_tid
-	  and type_name = in_type_name
-	  and updated_at = now()
-	returning sequence into out_next;
-	if out_next is null
-	then
-		insert into entity_schema(tid, type_name, sequence, uid, created_at, updated_at)
-		values (in_tid, in_type_name, 1, gen_random_uuid(), now(), now())
-		on conflict(tid,type_name) do update set (sequence, updated_at)= (excluded.sequence + 1, excluded.updated_at)
-		returning sequence into out_next;
-	end if;
+
+	-- Use the locked row's current counter on conflict, even across transactions.
+	insert into public.entity_schema as existing (tid, type_name, display_name, sequence)
+	values (in_tid, in_type_name, in_type_name, 1)
+	on conflict (tid, type_name) do update
+	set sequence = existing.sequence + 1,
+	    updated_at = excluded.updated_at
+	returning existing.sequence into out_next;
+
 	return out_next;
 end;
 $$;

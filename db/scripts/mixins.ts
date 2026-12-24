@@ -81,8 +81,6 @@ function isDecimal(value: RegionValue | undefined): value is DecimalArgument {
 	);
 }
 
-const SID_UNAVAILABLE =
-	'sid/seq unavailable in Wode: next_entity_sid cannot allocate a new entity_schema row without display_name';
 // Repositories can choose their own tenant model; keep the column and the
 // generated uniqueness scope on the same local default.
 const DEFAULT_TID = true;
@@ -144,13 +142,13 @@ const definitions: Record<string, Definition> = {
 			uid: 'uid',
 			seq: 'string',
 		},
-		note: SID_UNAVAILABLE,
+		note: 'sid uses public.next_entity_sid in the current tenant; seq overrides the type name (defaults to prefix)',
 		render(a) {
 			const prefix = String(a.prefix ?? 'ent');
 			if (!/^[a-z][a-z0-9_]*$/.test(prefix)) throw new Error('Invalid id prefix');
 			const tid = (a.tid ?? DEFAULT_TID) === true;
 			requires(a, tid, 'tid', 'tid_required', 'tid_fk');
-			if (a.sid === true || a.seq !== undefined) throw new Error(SID_UNAVAILABLE);
+			requires(a, a.sid === true, 'sid', 'seq');
 			if ((a.uid === false && a.uid_v7) || (a.uid === 'v7' && a.uid_v7 === false)) {
 				throw new Error('Conflicting uid and uid_v7');
 			}
@@ -162,6 +160,10 @@ const definitions: Record<string, Definition> = {
 			if (tid) {
 				const parts = [a.tid_required !== false && tenantDefault, a.tid_fk !== false && tenantRef];
 				cols.push(['tid', 'text', parts.filter(Boolean).join(' ')]);
+			}
+			if (a.sid === true) {
+				const typeName = typeof a.seq === 'string' ? a.seq : prefix;
+				cols.push(['sid', 'bigint', `not null default public.next_entity_sid(${literal(typeName)})`]);
 			}
 			if (a.eid) cols.push(tid ? common.eid : ['eid', 'text', 'unique']);
 			if (a.vendor) cols.push(common.cid, common.rid);
