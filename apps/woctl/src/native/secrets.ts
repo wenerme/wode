@@ -1,7 +1,11 @@
-import type { ISecretService, SecretKey } from '@wener/common/secret';
+import type { ISecretService, SecretKey, SecretOperationOptions } from '@wener/common/secret';
 import { bindMacosKeychain, type MacosKeychain, maxSecretBytes } from './macos-keychain';
 
 const maxKeyBytes = 256;
+
+export interface NativeSecretStore extends ISecretService {
+	set(key: SecretKey, value: string, options?: SecretOperationOptions): Promise<void>;
+}
 
 const unavailable = () => new Error('The in-process macOS Keychain backend is unavailable; reinstall woctl with optional dependencies.');
 
@@ -21,7 +25,7 @@ async function loadKeychain(): Promise<MacosKeychain> {
 	return bindMacosKeychain(koffi);
 }
 
-export function createNativeSecretService(load: () => Promise<MacosKeychain> = loadKeychain): ISecretService | undefined {
+export function createNativeSecretService(load: () => Promise<MacosKeychain> = loadKeychain): NativeSecretStore | undefined {
 	if (process.platform !== 'darwin') return undefined;
 	let backend: Promise<MacosKeychain> | undefined;
 	async function access<T>(source: SecretKey, signal: AbortSignal | undefined, invoke: (keychain: MacosKeychain, key: SecretKey) => T): Promise<T> {
@@ -43,6 +47,10 @@ export function createNativeSecretService(load: () => Promise<MacosKeychain> = l
 		async create(key, value, { signal } = {}) {
 			if (!validString(value, maxSecretBytes)) throw new Error('Invalid macOS Keychain value');
 			return access(key, signal, (keychain, checked) => keychain.create(checked, value));
+		},
+		async set(key, value, { signal } = {}) {
+			if (!validString(value, maxSecretBytes) || !value.length) throw new Error('Invalid macOS Keychain value');
+			return access(key, signal, (keychain, checked) => keychain.set(checked, value));
 		},
 		async delete(key, { signal } = {}) {
 			return access(key, signal, (keychain, checked) => keychain.delete(checked));

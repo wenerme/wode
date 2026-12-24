@@ -857,7 +857,9 @@ Version: 0.2.0. Catalog schema: 1.
 - ` render ` — Render Markdown, Word, PDF, spreadsheets, LaTeX math, images, JSON, YAML or text
 - ` markdown ` — Render Markdown with Mermaid diagrams and LaTeX math as terminal text
 - ` secret ` — Manage local woctl configuration secrets
-  - ` create ` — Create a local secret without replacing an existing value
+  - ` get ` — Read a local secret into an explicit, protected output
+  - ` set ` — Create or replace a local secret
+  - ` delete ` — Delete one local secret by name
 - ` pdf ` — PDF utilities: info, inspect, read, parse, render
   - ` info ` — Read PDF metadata, page sizes, outline and attachments
   - ` inspect ` — Explore PDF internals for extraction planning
@@ -19947,14 +19949,31 @@ Usage:
 woctl secret
 ```
 
-### ` secret create `
+### ` secret get `
 
-Create a local secret without replacing an existing value
+Read a local secret into an explicit, protected output
 
 Usage:
 
 ```text
-woctl secret create <NAME>
+woctl secret get <NAME>
+```
+
+Options:
+
+| Option | Type | Description | Default |
+| --- | --- | --- | --- |
+| ` --secret-out ` | string | Create a new private file with the secret |  |
+| ` --reveal ` | boolean | Write secret JSON to stdout if permitted by the local host |  |
+
+### ` secret set `
+
+Create or replace a local secret
+
+Usage:
+
+```text
+woctl secret set <NAME>
 ```
 
 Options:
@@ -19962,6 +19981,23 @@ Options:
 | Option | Type | Description | Default |
 | --- | --- | --- | --- |
 | ` --input ` | string | UTF-8 @file or - (pipe, not TTY), up to 16 KiB, including trailing newlines |  |
+| ` --yes ` | boolean | Confirm the write operation |  |
+
+### ` secret delete `
+
+Delete one local secret by name
+
+Usage:
+
+```text
+woctl secret delete <NAME>
+```
+
+Options:
+
+| Option | Type | Description | Default |
+| --- | --- | --- | --- |
+| ` --yes ` | boolean | Confirm the write operation |  |
 
 ### ` pdf `
 

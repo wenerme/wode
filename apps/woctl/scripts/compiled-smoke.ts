@@ -66,6 +66,16 @@ export async function smokeCompiledCli(executable: string) {
 		assert.equal(run(['--version']).stdout.trim(), APP_VERSION);
 		assert.match(run(['--help']).stdout, /Usage: woctl/);
 		assert.match(run(['__woctl_compiled_smoke_unknown__'], 2).stderr, /Unknown command/);
+		const secretHelp = run(['secret', '--help']).stdout;
+		for (const command of ['get', 'set', 'delete']) assert.match(secretHelp, new RegExp(`^\\s+${command}\\s`, 'mu'));
+		assert.doesNotMatch(secretHelp, /^\s+create\s/mu);
+		// These invocations must stop before touching a platform credential store.
+		assert.equal(run(['secret', 'get', 'WOCTL_SMOKE_FIXTURE', '--reveal'], 2).stderr.trim(),
+			'woctl: Host does not allow Local secrets on stdout; use --secret-out FILE');
+		assert.equal(run(['secret', 'set', 'WOCTL_SMOKE_FIXTURE', '--input', '-'], 2).stderr.trim(),
+			'woctl: Local secret set requires --yes');
+		assert.equal(run(['secret', 'delete', 'WOCTL_SMOKE_FIXTURE'], 2).stderr.trim(),
+			'woctl: Local secret delete requires --yes');
 		assert.equal(run(['prompt', 'render', 'greet', '--var', 'name=World']).stdout.trim(), 'Hello World');
 		assert.equal(
 			run(['render', '-', '--input', 'markdown', '--format', 'md'], 0, { input: '# Local fixture\n' }).stdout,
@@ -106,7 +116,7 @@ export async function smokeCompiledCli(executable: string) {
 			assert.equal(missingToken.stderr.trim(), 'woctl: Vault: auth');
 		}
 		console.error(
-			'Compiled CLI smoke passed (version, help, usage error, prompt, Markdown stdin, SQLite with/missing Bun, trusted credential runtime)',
+			'Compiled CLI smoke passed (version, help, usage error, local secret guards, prompt, Markdown stdin, SQLite with/missing Bun, trusted credential runtime)',
 		);
 	} finally {
 		await rm(directory, { recursive: true, force: true });

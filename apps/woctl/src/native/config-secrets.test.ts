@@ -4,15 +4,15 @@ import { join } from 'node:path';
 import type { ISecretService } from '@wener/common/secret';
 import type { ConfigSecretLookup } from '@wener/common/service/config';
 import { expect, it, vi } from 'vitest';
-import { createSecretCommand } from '../commands/secret';
 import { createCli, type CliHost } from '../createCli';
-import { createNativeConfigSecretLookup, createNativeServiceSecretPort, hasTrustedNativeCredentialRuntime } from './config-secrets';
+import { createNativeConfigSecrets, createNativeServiceSecretPort, hasTrustedNativeCredentialRuntime } from './config-secrets';
 import { createFileConfigStore } from './config';
 
 const signal = new AbortController().signal;
 const privateValue = 'private-fixture-only';
 const reference = '${secrets.LINEAR_KEY}';
 const url = 'https://linear.example.test/graphql';
+const createNativeConfigSecretLookup = (...args: Parameters<typeof createNativeConfigSecrets>) => createNativeConfigSecrets(...args)?.get;
 
 it('uses the woctl namespace in the chosen backend without falling back on a missing item', async () => {
 	const store = { get: vi.fn(async () => null), create: vi.fn(), delete: vi.fn() } satisfies ISecretService;
@@ -143,22 +143,42 @@ it('prefers Bun.secrets over the native store in compiled Bun mode while keeping
 	}
 });
 
-it('creates an exact local value without config, argv plaintext or standard output containing the value', async () => {
-	const config = { load: vi.fn(async () => { throw new Error('No config is available'); }), save: vi.fn() };
-	const store = { get: vi.fn(), create: vi.fn(async () => {}), delete: vi.fn() } satisfies ISecretService;
-	const readBytes = vi.fn(async () => new TextEncoder().encode(`${privateValue}\n`));
-	const cli = createCli({ config, commands: [createSecretCommand(store)], readBytes });
-	const stdout = vi.fn<(text: string) => void>();
-	await expect(cli.execute(['secret', 'create', 'LINEAR_KEY', '--input', 'literal'], { signal, stdout })).rejects.toThrow(/--input/u);
-	await expect(cli.execute(['secret', 'create', 'LINEAR_KEY', '--input', '-'], { signal, stdout, term: { stdinIsTTY: true } }))
-		.rejects.toThrow(/Do not type a secret/u);
-	expect(readBytes).not.toHaveBeenCalled();
-	await cli.execute(['secret', 'create', 'LINEAR_KEY', '--input', '-', '--json'], { signal, stdout });
-	expect(store.create).toHaveBeenCalledExactlyOnceWith({ service: 'woctl', name: 'LINEAR_KEY' }, `${privateValue}\n`, { signal });
-	expect(config.load).not.toHaveBeenCalled();
-	expect(stdout.mock.lastCall![0]).not.toContain(privateValue);
-	store.create.mockRejectedValueOnce(new Error(privateValue));
-	await expect(cli.execute(['secret', 'create', 'LINEAR_KEY', '--input', '-'], { signal, stdout })).rejects.toThrow('existing secrets are never overwritten');
+it('does not cross stores for writes, pass empty values to Bun, or dispatch after trust changes', async () => {
+	const store = { get: vi.fn(), set: vi.fn(), delete: vi.fn() };
+	const reader = { get: vi.fn(async () => null) };
+	const saved = process.execArgv;
+	try {
+		vi.stubGlobal('Bun', { secrets: reader });
+		vi.stubGlobal('__WOCTL_COMPILED__', true);
+		vi.stubGlobal('__WOCTL_COMPILED_NO_DOTENV__', true);
+		process.execArgv = [];
+		const access = createNativeConfigSecrets(store)!;
+		await expect(access.get('LINEAR_KEY')).resolves.toBeNull();
+		expect(access.set).toBeUndefined();
+		expect(access.delete).toBeUndefined();
+		const bun = { ...reader, set: vi.fn(async () => {}), delete: vi.fn(async () => false) };
+		const writer = createNativeConfigSecrets(store, bun)!;
+		await expect(writer.set!('LINEAR_KEY', '')).rejects.toThrow('Invalid local secret value');
+		await expect(writer.set!('LINEAR_KEY', '\uD800')).rejects.toThrow('Invalid local secret value');
+		await expect(writer.delete!('other/name')).rejects.toThrow('Invalid secret name');
+		vi.stubEnv('BUN_OPTIONS', '--env-file=fixture.env');
+		await expect(writer.delete!('LINEAR_KEY')).rejects.toThrow('trusted credential runtime');
+		expect(store.set).not.toHaveBeenCalled();
+		expect(store.delete).not.toHaveBeenCalled();
+		expect(bun.set).not.toHaveBeenCalled();
+		expect(bun.delete).not.toHaveBeenCalled();
+		vi.unstubAllEnvs();
+		const controller = new AbortController();
+		bun.set.mockImplementationOnce(async () => { controller.abort(new Error('late cancellation')); });
+		await expect(writer.set!('LINEAR_KEY', privateValue, { signal: controller.signal })).resolves.toBeUndefined();
+		const deleteController = new AbortController();
+		bun.delete.mockImplementationOnce(async () => { deleteController.abort(new Error('late cancellation')); return true; });
+		await expect(writer.delete!('LINEAR_KEY', { signal: deleteController.signal })).resolves.toBe(true);
+	} finally {
+		process.execArgv = saved;
+		vi.unstubAllGlobals();
+		vi.unstubAllEnvs();
+	}
 });
 
 const base = { name: 'work', type: 'linear', baseUrl: url, options: { apiKey: reference } };

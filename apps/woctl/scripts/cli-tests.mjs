@@ -9,8 +9,12 @@ const pattern =
 	/^(?:packages\/common\/src\/(?:(?:tui|word)\/.+|context\/(?:AiCatalog|AiConfig|CliConfigLayer|serializeCliConfig))|packages\/wener-client\/src\/mcp\/connectMcpServer|packages\/wener-common\/src\/(?:cli|service\/(?:cli|sql|mcp|nats|config))\/.+|packages\/wener-common\/src\/service\/(?:fs\/fs|s3\/cli|runtime\/(?:operations|getServiceOptionsJsonSchema)|tts\/(?:preflight|tts))|apps\/woctl\/src\/(?:basic-diagnostics|built-cli|builtin\/index|catalog(?:\.integration)?|command-visibility|capability-defaults|web-bundle|terminal-render|word-render|service-(?:binary-io|table-output|dry-run|catalog-view|providers\.integration|typescript)|(?:native-config|search|fetch|tts|sql(?:-contract|-call)?|nats)\.integration|commands\/(?:ai|mcp(?:-provider)?|render|service-extra)|native\/(?:nats|sql(?:-[a-z]+)?|terminal-image|pdf\/pdf|xlsx\/xlsx(?:\.help)?)))\.test\.ts$/u;
 // The same exact-file guard applies to offline protocol and credential/configuration fixtures.
 const serviceConfigFixtures = /^(?:packages\/wener-common\/src\/service\/(?:provider\/(?:alidns|cloudflare|powerdns)\/index|(?:apollo|cls|google-analytics|grafana|honcho|openobserve|prometheus|redis|s3|telegram-bot)\/(?:provider|operations|server|client\/index))|apps\/woctl\/src\/(?:openobserve(?:-write)?|prometheus|redis)\.integration)\.test\.ts$/u;
-const vaultFixtures = new Set([
+const secretFixtures = new Set([
+	'apps/woctl/src/commands/secret.test.ts',
 	'apps/woctl/src/native/config-secrets.test.ts',
+	'apps/woctl/src/native/secrets.test.ts',
+]);
+const vaultFixtures = new Set([
 	'apps/woctl/src/native/vault.test.ts',
 	'apps/woctl/src/services/vault.test.ts',
 	'packages/wener-client/src/vault/client.test.ts',
@@ -31,7 +35,7 @@ const files = [
 			maxBuffer: 64 * 1024 * 1024,
 		})
 			.split('\0')
-			.filter((file) => (pattern.test(file) || serviceConfigFixtures.test(file) || vaultFixtures.has(file) || catalogFixtures.has(file) || file === agentFixture) && !file.includes('ignored') && existsSync(resolve(cwd, file))),
+			.filter((file) => (pattern.test(file) || serviceConfigFixtures.test(file) || secretFixtures.has(file) || vaultFixtures.has(file) || catalogFixtures.has(file) || file === agentFixture) && !file.includes('ignored') && existsSync(resolve(cwd, file))),
 	),
 ].sort();
 const args = process.argv.slice(2);

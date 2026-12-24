@@ -133,13 +133,16 @@ services:
 
 ### 本机秘密引用
 
-在 macOS 上，可以先把一个值存入系统钥匙串，再在受信的用户配置（默认 `~/.wode`）中引用它：
+可以把值存入本机系统凭据库，再在受信的用户配置（默认 `~/.wode`）中引用它。以下示例假定 `./private` 已存在且只允许当前用户写入：
 
 ```sh
-woctl secret create LINEAR_KEY --input @./private-token
+woctl secret set LINEAR_KEY --input @./private-token --yes
+woctl secret get LINEAR_KEY --secret-out ./private/linear-token
 ```
 
-`--input -` 也可从管道读取；拒绝在终端里直接输入，以免回显秘密。输入按原样保存为 UTF-8（包括结尾换行），上限 16 KiB；命令不接收命令行明文，也不覆盖已有条目。存储条目的 service 是 `woctl`，name 是这里的 `LINEAR_KEY`。
+`set` 会新建或覆盖同名条目，`delete` 只删除指定名称；两者都要求 `--yes`。`--input -` 可从管道读取，不接受终端直接输入或命令行明文。输入必须是非空 UTF-8，最多 16 KiB，结尾换行原样保存。存储条目的 service 是 `woctl`，name 是这里的 `LINEAR_KEY`。
+
+`get` 不默认显示值。`--secret-out FILE` 以 `0600` 独占创建文件，不覆盖已有路径，不添加换行；`--reveal` 仅允许在真实终端用 JSON 显示，不能用于管道。`--json` 不授权披露。当前不提供 `list` 或按是否存在决定写入的选项。
 
 ```yaml
 services:
@@ -149,11 +152,17 @@ services:
       apiKey: '${secrets.LINEAR_KEY}'
 ```
 
-首版只接受凭据字段的整值引用：Linear 的 `options.apiKey` / `options.accessToken`，以及 Vault 或 OpenBao 的 `options.auth.token`。引用名匹配 `[A-Za-z_][A-Za-z0-9_]*`（最多 128 字符）；不支持拼接进其他字符串、headers、URL 或业务输入。`secret create` 不读取服务配置；帮助、catalog、静态 schema、服务列表和 dry-run 不查询秘密。不将展开值写回配置。
+只接受凭据字段的整值引用：Linear 的 `options.apiKey` / `options.accessToken`，以及 Vault 或 OpenBao 的 `options.auth.token`。引用名匹配 `[A-Za-z_][A-Za-z0-9_]*`（最多 128 字符）；不支持拼接进其他字符串、headers、URL 或业务输入。`secret` 命令不读取服务配置；帮助、catalog、静态 schema、服务列表和 dry-run 不查询秘密。不将展开值写回配置。
 
 选中受信服务、检查 HTTPS 地址后才查询。使用本机秘密时，`baseUrl` 需为字面的 HTTPS 地址，或省略以使用 provider 固定默认地址，不能通过环境变量选择目标。项目配置不能改变本机凭据服务的选择或覆盖其连接。缺失、为空或无法访问会报错，不回退到环境变量或另一个后端；现有 `${env.NAME}` 凭据仍可使用，适合 CI。
 
-macOS 原生宿主优先用系统 Keychain。若用 Bun，需要以 `bun --no-env-file` 启动且不能同时指定 `--env-file`，避免 Bun 在 woctl 启动前加载项目 dotenv；没有原生钥匙串端口时可以使用只读 `Bun.secrets`。宿主关闭 TLS 校验时不读取本机秘密。`secret create` 仍需要支持原子创建的本机存储端口，不使用 Bun 的覆盖式 `set`。
+编译版 `woctl` 优先用 `Bun.secrets`；普通 macOS 原生宿主优先用本机 Keychain 端口。命令与配置引用选择同一个后端，访问失败不跨后端重试。实际可访问项取决于系统凭据库和访问权限。用 Bun 直接启动脚本时需要 `--no-env-file`，且不能同时指定 `--env-file`。宿主关闭 TLS 校验、不满足运行时信任条件或没有所需后端时，不能访问本机秘密。
+
+当所有配置都不再引用该值后，可用以下命令移除：
+
+```sh
+woctl secret delete LINEAR_KEY --yes
+```
 
 ## 宿主边界与核验
 

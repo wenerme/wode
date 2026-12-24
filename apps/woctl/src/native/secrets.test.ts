@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { SecretOperationCompletedError } from '@wener/common/secret';
 import { bindMacosKeychain } from './macos-keychain';
 import { createNativeSecretService } from './secrets';
 
@@ -9,16 +10,18 @@ beforeEach(() => Object.defineProperty(process, 'platform', { ...platform, value
 afterEach(() => Object.defineProperty(process, 'platform', platform));
 
 it('loads once on first use, and does not load without macOS', async () => {
-	const mock = { get: vi.fn().mockReturnValue(null), create: vi.fn(), delete: vi.fn().mockReturnValue(true) };
+	const mock = { get: vi.fn().mockReturnValue(null), create: vi.fn(), set: vi.fn(), delete: vi.fn().mockReturnValue(true) };
 	const load = vi.fn(async () => mock);
 	const store = createNativeSecretService(load)!;
 	expect(load).not.toHaveBeenCalled();
 	const value = '\uFEFF"\n\u0000:\\ \u{1F512}';
 	await expect(store.get(key)).resolves.toBeNull();
 	await store.create(key, value);
+	await store.set(key, value);
 	await expect(store.delete(key)).resolves.toBe(true);
 	expect(load).toHaveBeenCalledOnce();
 	expect(mock.create).toHaveBeenCalledExactlyOnceWith(key, value);
+	expect(mock.set).toHaveBeenCalledExactlyOnceWith(key, value);
 	Object.defineProperty(process, 'platform', { ...platform, value: 'linux' });
 	expect(createNativeSecretService(load)).toBeUndefined();
 });
@@ -31,7 +34,9 @@ it('rejects invalid and pre-aborted requests before loading native code', async 
 	}
 	for (const value of ['\uD800', '\u{1F512}'.repeat(4097)]) {
 		await expect(store.create(key, value)).rejects.toThrow('Invalid macOS Keychain value');
+		await expect(store.set(key, value)).rejects.toThrow('Invalid macOS Keychain value');
 	}
+	await expect(store.set(key, '')).rejects.toThrow('Invalid macOS Keychain value');
 	const signal = AbortSignal.abort(new Error('Cancelled'));
 	await expect(store.delete(key, { signal })).rejects.toBe(signal.reason);
 	expect(load).not.toHaveBeenCalled();
@@ -39,13 +44,13 @@ it('rejects invalid and pre-aborted requests before loading native code', async 
 
 it('does not dispatch after an abort while loading and does not expose loader errors', async () => {
 	const get = vi.fn();
-	const pending = Promise.withResolvers<{ get: typeof get; create: () => void; delete: () => boolean }>();
+	const pending = Promise.withResolvers<{ get: typeof get; create: () => void; set: () => void; delete: () => boolean }>();
 	const load = vi.fn(() => pending.promise);
 	const store = createNativeSecretService(load)!;
 	const controller = new AbortController();
 	const result = expect(store.get(key, { signal: controller.signal })).rejects.toThrow('Cancelled');
 	controller.abort(new Error('Cancelled'));
-	pending.resolve({ get, create: () => undefined, delete: () => false });
+	pending.resolve({ get, create: () => undefined, set: () => undefined, delete: () => false });
 	await result;
 	expect(get).not.toHaveBeenCalled();
 
@@ -65,6 +70,7 @@ function fakeKeychain() {
 	};
 	let allowed = 1;
 	let status = 0;
+	let updateStatus = 0;
 	let stored: Buffer = Buffer.from('🔒 fixture', 'utf8');
 	const calls = {
 		CFStringCreateWithCString: (_: unknown, text: string) => alloc(text),
@@ -91,6 +97,17 @@ function fakeKeychain() {
 			]));
 			return status;
 		}),
+		SecItemUpdate: vi.fn((ref: bigint, data: bigint) => {
+			expect(allowed).toBe(0);
+			expect(pointers.get(ref)).toEqual(new Map<bigint, unknown>([
+				[symbol('kSecClass'), symbol('kSecClassGenericPassword')],
+				[symbol('kSecAttrService'), key.service],
+				[symbol('kSecAttrAccount'), key.name],
+				[symbol('kSecMatchSearchList'), ['default keychain']],
+			]));
+			expect(pointers.get(data)).toEqual(new Map([[symbol('kSecValueData'), Buffer.from('fixture')]]));
+			return updateStatus;
+		}),
 		SecItemCopyMatching: vi.fn((ref: bigint, out: bigint[]) => {
 			expect(allowed).toBe(0);
 			expect((pointers.get(ref) as Map<bigint, unknown>).get(symbol('kSecMatchSearchList'))).toEqual(['default keychain']);
@@ -108,8 +125,28 @@ function fakeKeychain() {
 		view: (ref: bigint) => pointers.get(ref),
 	};
 	return { store: bindMacosKeychain(koffi as unknown as Parameters<typeof bindMacosKeychain>[0]), pointers, calls,
-		status: (next: number) => { status = next; }, data: (next: Buffer) => { stored = next; }, allowed: () => allowed };
+		status: (next: number) => { status = next; }, updateStatus: (next: number) => { updateStatus = next; },
+		data: (next: Buffer) => { stored = next; }, allowed: () => allowed };
 }
+
+it('only updates after a duplicate add, changes only the value, and does not retry or delete on failure', () => {
+	const f = fakeKeychain();
+	f.store.set(key, 'fixture');
+	expect(f.calls.SecItemUpdate).not.toHaveBeenCalled();
+	f.status(-25308);
+	expect(() => f.store.set(key, 'fixture')).toThrow('access denied');
+	expect(f.calls.SecItemUpdate).not.toHaveBeenCalled();
+	f.status(-25299);
+	f.store.set(key, 'fixture');
+	f.updateStatus(-25300);
+	expect(() => f.store.set(key, 'fixture')).toThrow('operation failed');
+	expect(f.calls.SecItemAdd).toHaveBeenCalledTimes(4);
+	expect(f.calls.SecItemUpdate).toHaveBeenCalledTimes(2);
+	expect(f.calls.SecItemCopyMatching).not.toHaveBeenCalled();
+	expect(f.calls.SecItemDelete).not.toHaveBeenCalled();
+	expect(f.allowed()).toBe(1);
+	expect(f.pointers.size).toBe(0);
+});
 
 it('adds without overwriting, uses the same default keychain for lookup and deletion, and releases native references', () => {
 	const f = fakeKeychain();
@@ -123,14 +160,19 @@ it('adds without overwriting, uses the same default keychain for lookup and dele
 	expect(f.store.delete(key)).toBe(false);
 	f.status(-25308);
 	expect(() => f.store.get(key)).toThrow('access denied');
+	f.status(0);
+	f.calls.CFRelease.mockImplementationOnce(() => { throw new Error('fixture cleanup failure'); });
+	expect(() => f.store.set(key, 'fixture')).toThrow(SecretOperationCompletedError);
+	expect(f.allowed()).toBe(1);
 	for (const value of [Buffer.alloc(16 * 1024 + 1), Buffer.from([0xff, 0xc0])]) {
 		f.status(0);
 		f.data(value);
 		expect(() => f.store.get(key)).toThrow('Invalid data');
 	}
-	expect(f.pointers.size).toBe(0);
+	// The deliberately failed CFRelease stays allocated, while every other reference is still cleaned up.
+	expect(f.pointers.size).toBe(1);
 	expect(f.allowed()).toBe(1);
-	expect(f.calls.SecKeychainSetUserInteractionAllowed.mock.calls.flat()).toEqual(Array.from({ length: 9 }, () => [0, 1]).flat());
+	expect(f.calls.SecKeychainSetUserInteractionAllowed.mock.calls.flat()).toEqual(Array.from({ length: 10 }, () => [0, 1]).flat());
 	expect(f.calls.CFRelease).not.toHaveBeenCalledWith(-1n);
 });
 

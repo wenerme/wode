@@ -1,9 +1,8 @@
 import { createHash } from 'node:crypto';
-import { type BigIntStats, constants } from 'node:fs';
-import { access, lstat, open, realpath, unlink } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { lstat, open } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, resolve, sep } from 'node:path';
-import { isatty } from 'node:tty';
+import { dirname, resolve } from 'node:path';
 import { validateVaultOrigin } from '@wener/client/vault';
 import { type ConfigSecretLookup, resolveConfigEnvString } from '@wener/common/service/config';
 import { parseVaultServiceOptions } from '@wener/common/service/vault';
@@ -11,32 +10,7 @@ import { DEFAULT_CONFIG_DIRECTORY } from '../const';
 import type { CliVaultHost } from '../services/vault';
 import { hasTrustedNativeCredentialRuntime } from './config-secrets';
 import type { FileCliConfigStore } from './config';
-
-function sameEntry(a: BigIntStats, b: BigIntStats) {
-	return a.dev === b.dev && a.ino === b.ino;
-}
-
-function assertOwner(entry: BigIntStats) {
-	if (!process.getuid || entry.uid !== BigInt(process.getuid()) || (entry.mode & 0o022n) !== 0n) throw new Error();
-}
-
-async function secureDirectory(path: string) {
-	if ((await realpath(path)) !== path) throw new Error();
-	const info = await lstat(path, { bigint: true });
-	if (!info.isDirectory()) throw new Error();
-	assertOwner(info);
-	return info;
-}
-
-async function missing(path: string) {
-	try {
-		await lstat(path);
-		return false;
-	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code === 'ENOENT') return true;
-		throw error;
-	}
-}
+import { assertOwner, createNativeSecretOutput, missing, sameEntry, secureDirectory } from './secret-output';
 
 /** Recheck the actual documents, not the CLI path or a caller-provided revision. */
 export async function assertVaultSources(
@@ -68,52 +42,6 @@ export async function assertVaultSources(
 	if (!sameEntry(parent, await secureDirectory(directory))) throw new Error();
 }
 
-const prepareSecretFile: NonNullable<CliVaultHost['prepareSecretFile']> = async (path, { signal }) => {
-	try {
-		signal.throwIfAborted();
-		if (!path.trim() || path.trim() === '-' || path.endsWith(sep) || ['.', '..'].includes(path.split(sep).at(-1)!)) {
-			throw new Error();
-		}
-		const target = resolve(path);
-		const directory = dirname(target);
-		const parent = await secureDirectory(directory);
-		await access(directory, constants.W_OK | constants.X_OK);
-		if (!(await missing(target))) throw new Error();
-		signal.throwIfAborted();
-		return {
-			async write(content, { signal }) {
-				let owned: BigIntStats | undefined;
-				try {
-					if (!sameEntry(parent, await secureDirectory(directory))) throw new Error();
-					signal.throwIfAborted();
-					// Unlike writeNativeFile, never recreate a missing parent. Recheck after open before passing any bytes.
-					const file = await open(target, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY | constants.O_NOFOLLOW, 0o600);
-					try {
-						owned = await file.stat({ bigint: true });
-						assertOwner(owned);
-						if (!owned.isFile() || owned.nlink !== 1n || (owned.mode & 0o777n) !== 0o600n ||
-							!sameEntry(parent, await secureDirectory(directory)) || !sameEntry(owned, await lstat(target, { bigint: true }))) {
-							throw new Error();
-						}
-						await file.writeFile(content, { signal });
-						signal.throwIfAborted();
-					} finally {
-						await file.close();
-					}
-				} catch {
-					if (owned) {
-						const current = await lstat(target, { bigint: true }).catch(() => undefined);
-						if (current && sameEntry(owned, current)) await unlink(target).catch(() => undefined);
-					}
-					throw new Error('Vault secret output failed');
-				}
-			},
-		};
-	} catch {
-		throw new Error('Vault secret output unavailable');
-	}
-};
-
 export function createNativeVaultHost(store: FileCliConfigStore, env: NodeJS.ProcessEnv = process.env, getSecret?: ConfigSecretLookup): CliVaultHost {
 	const getEnv = (key: string) => Object.hasOwn(env, key) ? env[key] : undefined;
 	return {
@@ -133,7 +61,6 @@ export function createNativeVaultHost(store: FileCliConfigStore, env: NodeJS.Pro
 				}
 			},
 		}),
-		prepareSecretFile,
-		allowSecretStdout: ({ term }) => term?.kind === 'tty' && term.stdoutIsTTY === true && process.stdout.isTTY === true && isatty(1),
+		...createNativeSecretOutput('Vault'),
 	};
 }

@@ -1,4 +1,4 @@
-import type { SecretKey } from '@wener/common/secret';
+import { SecretOperationCompletedError, type SecretKey } from '@wener/common/secret';
 
 type Koffi = typeof import('koffi').default;
 type Ref = bigint | null;
@@ -6,6 +6,7 @@ type Ref = bigint | null;
 export interface MacosKeychain {
 	get(key: SecretKey): string | null;
 	create(key: SecretKey, value: string): void;
+	set(key: SecretKey, value: string): void;
 	delete(key: SecretKey): boolean;
 }
 
@@ -50,13 +51,14 @@ export function bindMacosKeychain(koffi: Koffi): MacosKeychain {
 	const setInteraction = sec.func('int32_t SecKeychainSetUserInteractionAllowed(uint8_t allowed)');
 	const query = sec.func('int32_t SecItemCopyMatching(void *query, _Out_ void **result)');
 	const add = sec.func('int32_t SecItemAdd(void *attributes, void **result)');
+	const update = sec.func('int32_t SecItemUpdate(void *query, void *attributes)');
 	const remove = sec.func('int32_t SecItemDelete(void *query)');
 	const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
 	function run(op: 'get', key: SecretKey): string | null;
-	function run(op: 'create', key: SecretKey, value: string): void;
+	function run(op: 'create' | 'set', key: SecretKey, value: string): void;
 	function run(op: 'delete', key: SecretKey): boolean;
-	function run(op: 'get' | 'create' | 'delete', key: SecretKey, value?: string): string | null | boolean | void {
+	function run(op: 'get' | 'create' | 'set' | 'delete', key: SecretKey, value?: string): string | null | boolean | void {
 		const refs: bigint[] = [];
 		const own = (ref: Ref): bigint => {
 			if (!ref) throw new Error('The default macOS Keychain is unavailable');
@@ -77,23 +79,29 @@ export function bindMacosKeychain(koffi: Koffi): MacosKeychain {
 				[keys.kSecAttrService, own(string(null, key.service, 0x08000100))], // kCFStringEncodingUTF8
 				[keys.kSecAttrAccount, own(string(null, key.name, 0x08000100))],
 			]);
-			if (op === 'create') {
+			const dictionary = (entries: Map<bigint, bigint>) =>
+				own(dict(null, [...entries.keys()], [...entries.values()], entries.size, keyCallbacks, valueCallbacks));
+			if (op === 'create' || op === 'set') {
 				const secret = Buffer.from(value!, 'utf8');
+				let dataRef: bigint;
 				try {
-					fields.set(keys.kSecUseKeychain, handle);
-					fields.set(keys.kSecValueData, own(data(null, secret, secret.byteLength)));
+					dataRef = own(data(null, secret, secret.byteLength));
 				} finally {
 					secret.fill(0);
 				}
-			} else {
+				const attributes = new Map(fields).set(keys.kSecUseKeychain, handle).set(keys.kSecValueData, dataRef);
+				const status = add(dictionary(attributes), null);
+				// A create never replaces. For an explicit set, replace only the value in the same default keychain.
+				if (op !== 'set' || status !== duplicate) return check(status);
 				fields.set(keys.kSecMatchSearchList, own(array(null, [handle], 1, arrayCallbacks)));
-				if (op === 'get') {
-					fields.set(keys.kSecReturnData, keys.kCFBooleanTrue);
-					fields.set(keys.kSecMatchLimit, keys.kSecMatchLimitOne);
-				}
+				return check(update(dictionary(fields), dictionary(new Map([[keys.kSecValueData, dataRef]]))));
 			}
-			const input = own(dict(null, [...fields.keys()], [...fields.values()], fields.size, keyCallbacks, valueCallbacks));
-			if (op === 'create') return check(add(input, null)); // SecItemAdd is atomic and never replaces an item.
+			fields.set(keys.kSecMatchSearchList, own(array(null, [handle], 1, arrayCallbacks)));
+			if (op === 'get') {
+				fields.set(keys.kSecReturnData, keys.kCFBooleanTrue);
+				fields.set(keys.kSecMatchLimit, keys.kSecMatchLimitOne);
+			}
+			const input = dictionary(fields);
 			if (op === 'delete') {
 				const status = remove(input);
 				if (status === notFound) return false;
@@ -129,8 +137,15 @@ export function bindMacosKeychain(koffi: Koffi): MacosKeychain {
 				if (allowed[0] && setInteraction(allowed[0]) !== 0) cleanupFailed = true;
 			} catch { cleanupFailed = true; }
 		}
-		if (cleanupFailed) throw new Error('Unable to finish the macOS Keychain operation');
+		if (cleanupFailed) {
+			if (op === 'set' || op === 'create' || op === 'delete')
+				throw new SecretOperationCompletedError('Local secret operation completed but macOS Keychain cleanup failed');
+			throw new Error('Unable to finish the macOS Keychain operation');
+		}
 		return result;
 	}
-	return { get: (key) => run('get', key), create: (key, value) => run('create', key, value), delete: (key) => run('delete', key) };
+	return {
+		get: (key) => run('get', key), create: (key, value) => run('create', key, value),
+		set: (key, value) => run('set', key, value), delete: (key) => run('delete', key),
+	};
 }

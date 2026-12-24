@@ -1,5 +1,5 @@
 import { type VaultJsonObject, VAULT_MAX_JSON_BYTES, parseVaultJson } from '@wener/client/vault';
-import { type CliContext, type CliInput, type CliOptions, CliUsageError, renderCliOutput } from '@wener/common/cli';
+import { type CliInput, type CliOptions, CliUsageError, renderCliOutput } from '@wener/common/cli';
 import { getCliOutputOptions } from '@wener/common/cli/getCliOutputOptions';
 import { serviceCliConfirmOptions, serviceCliConfirmWrite } from '@wener/common/service/cli';
 import {
@@ -16,15 +16,14 @@ import type { CliConfig } from 'common/context';
 import { optionString, optionStrings, readCommandBytes, writeCommandOutput } from '../command-utils';
 import { listCapabilityServices, selectCapabilityService } from '../commands/service-capability';
 import type { CliExecution, WoctlCommand } from '../createCli';
+import { type CliSecretOutputHost, encodeSecretJson, encodeSecretString, prepareSecretOutput, secretOutputOptions, writeSecretOutputBytes } from '../secret-output';
 
 type Operation = keyof typeof VaultServiceContract;
 type Location = { mount: string; path: string };
 type Call = { signal: AbortSignal };
 
-export interface CliVaultHost {
+export interface CliVaultHost extends CliSecretOutputHost {
 	connection(snapshot: CliConfig): VaultServiceHostPort;
-	prepareSecretFile?(path: string, options: Call): Promise<{ write(content: Uint8Array, options: Call): Promise<void> }>;
-	allowSecretStdout?(context: Pick<CliContext, 'term'>): boolean;
 }
 
 function selectVault(options: CliOptions, context: CliExecution) {
@@ -89,13 +88,6 @@ interface Mutation {
 	invoke(service: IVaultService, input: MutationInput, options: Call): Promise<unknown>;
 }
 
-async function writeVaultBytes(stream: WritableStream<Uint8Array>, bytes: Uint8Array, signal: AbortSignal) {
-	signal.throwIfAborted();
-	const writer = stream.getWriter();
-	try { await writer.write(bytes); }
-	finally { writer.releaseLock(); }
-}
-
 async function readSecretJson(source: string, context: CliExecution): Promise<VaultJsonObject> {
 	try {
 		const bytes = await readCommandBytes(source, context, { maxBytes: VAULT_MAX_JSON_BYTES });
@@ -130,7 +122,7 @@ function requireSummaryStream(context: CliExecution) {
 async function writeVaultSummary(output: WritableStream<Uint8Array>, result: unknown, options: CliOptions, context: CliExecution) {
 	try {
 		const summary = renderCliOutput(result, getCliOutputOptions(context, options));
-		await writeVaultBytes(output, new TextEncoder().encode(summary.endsWith('\n') ? summary : `${summary}\n`), context.signal);
+		await writeSecretOutputBytes(output, new TextEncoder().encode(summary.endsWith('\n') ? summary : `${summary}\n`), context.signal);
 	} catch {
 		throw new Error('Vault applied the change, but its summary was not delivered');
 	}
@@ -193,47 +185,6 @@ const mutations: readonly Mutation[] = [
 		invoke: (svc, { mount, path }, o) => svc.kvDeleteV1({ mount, path }, o) },
 ];
 
-async function prepareSecretOutput(options: CliOptions, context: CliExecution, allowReveal = true) {
-	const path = optionString(options, 'secret-out');
-	const reveal = options.reveal === true;
-	if (!allowReveal && (reveal || path === undefined || !path.trim() || path === '-'))
-		throw new CliUsageError('Vault database credentials require --secret-out FILE');
-	if ((path !== undefined) === reveal || (path !== undefined && (!path.trim() || path === '-')))
-		throw new CliUsageError('Choose one of --secret-out FILE or --reveal');
-	if (['json', 'output', 'format', 'compact'].some((key) => options[key] !== undefined))
-		throw new CliUsageError('Vault secret output does not support presentation flags');
-	const host = context.host.vault;
-	if (context.host.runtime || !host) throw new CliUsageError('Vault requires an authorized local host');
-	if (path !== undefined) {
-		if (!host.prepareSecretFile) throw new CliUsageError('Host does not provide protected Vault file output');
-		return { reveal, sink: await host.prepareSecretFile(path, { signal: context.signal }) };
-	}
-	const stream = context.stdoutStream ?? context.writeStream;
-	if (!host.allowSecretStdout?.(context) || !stream || stream.locked)
-		throw new CliUsageError('Host does not allow Vault secrets on stdout; use --secret-out FILE');
-	return {
-		reveal,
-		sink: {
-			write: (content: Uint8Array, { signal }: Call) => writeVaultBytes(stream, content, signal),
-		},
-	};
-}
-
-function secretBytes(value: unknown, asRawString: boolean, reveal: boolean): Uint8Array {
-	const encoder = new TextEncoder();
-	if (asRawString && typeof value === 'string') {
-		const bytes = encoder.encode(value);
-		if (new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes) !== value)
-			throw new CliUsageError('Vault field cannot be written as exact UTF-8; request the full JSON object');
-		return bytes;
-	}
-	const json = JSON.stringify(value);
-	// An opted-in terminal must not interpret control sequences inside values as terminal control commands.
-	const output = reveal ? json.replace(/[\p{Cc}\p{Cf}]/gu, (character) =>
-		character.split('').map((unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, '0')}`).join('')) : json;
-	return encoder.encode(`${output}\n`);
-}
-
 function readSecretCommand(): WoctlCommand {
 	return {
 		name: 'get',
@@ -243,8 +194,7 @@ function readSecretCommand(): WoctlCommand {
 		options: [
 			{ name: 'version', description: 'Read a historical KV v2 version' },
 			{ name: 'field', description: 'Select one top-level key' },
-			{ name: 'secret-out', description: 'Create a new private file with the secret' },
-			{ name: 'reveal', type: 'boolean', description: 'Write secret JSON to stdout if permitted by the local host' },
+			...secretOutputOptions,
 		],
 		async run({ args, options }, context) {
 			const selection = selectVault(options, context);
@@ -252,11 +202,14 @@ function readSecretCommand(): WoctlCommand {
 			const field = optionString(options, 'field');
 			const input = { ...location(args), ...(requested === undefined ? {} : { version: positiveVersion(requested, '--version') }) };
 			preflightVaultOperation(selection.config, 'kvRead', input);
-			const { reveal, sink } = await prepareSecretOutput(options, context);
+			const { reveal, sink } = await prepareSecretOutput(options, context, { host: context.host.vault, label: 'Vault' });
 			const service = await openVault(context, selection);
 			const { data } = await service.kvRead(input, { signal: context.signal });
 			if (field !== undefined && !Object.hasOwn(data, field)) throw new CliUsageError('Selected Vault field does not exist');
-			const bytes = secretBytes(field === undefined ? data : data[field], field !== undefined && !reveal, reveal);
+			const value = field === undefined ? data : data[field];
+			const bytes = field !== undefined && !reveal && typeof value === 'string'
+				? encodeSecretString(value, 'Vault field cannot be written as exact UTF-8; request the full JSON object')
+				: encodeSecretJson(value, reveal);
 			try { await sink.write(bytes, { signal: context.signal }); }
 			catch { throw new Error('Vault secret output was not delivered'); }
 		},
@@ -280,11 +233,13 @@ function databaseCredentialsCommand(dynamic: boolean): WoctlCommand {
 			if (risk) serviceCliConfirmWrite(risk, options, selection.config.readOnly !== false, 'Vault database issue');
 			const input = { mount: args[0], role: args[1] };
 			preflightVaultOperation(selection.config, operation, input);
-			const { sink } = await prepareSecretOutput(options, context, false);
+			const { sink } = await prepareSecretOutput(options, context, {
+				host: context.host.vault, label: 'Vault', fileOnly: 'Vault database credentials require --secret-out FILE',
+			});
 			const service = await openVault(context, selection);
 			const call = { signal: context.signal };
 			const result = await service[operation](input, call);
-			try { await sink.write(secretBytes(result, false, false), call); }
+			try { await sink.write(encodeSecretJson(result), call); }
 			catch {
 				throw new Error(dynamic
 					? 'Vault issued a database lease, but the credentials were not delivered. The lease may remain active until it expires.'

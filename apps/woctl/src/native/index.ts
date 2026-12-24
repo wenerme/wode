@@ -12,7 +12,7 @@ import { createTelegramMtprotoCommand } from '../commands/telegram-mtproto';
 import { DEFAULT_CONFIG_DIRECTORY } from '../const';
 import type { CliHost } from '../createCli';
 import { createFileConfigStore } from './config';
-import { createNativeConfigSecretLookup, createNativeServiceSecretPort, hasTrustedNativeCredentialRuntime } from './config-secrets';
+import { createNativeConfigSecrets, createNativeServiceSecretPort, hasTrustedNativeCredentialRuntime } from './config-secrets';
 import { createNativeFeishuArchive } from './feishu-archive';
 import { createNativeFeishuAuthStore } from './feishu-auth-store';
 import { createNativeFeishuAuthorization } from './feishu-authorization';
@@ -24,6 +24,7 @@ import { createNativeNatsConnection } from './nats';
 import { createPdfCommand } from './pdf';
 import { createNativeRedisDriver } from './redis';
 import { createNativeRenderHost } from './render-host';
+import { createNativeSecretOutput } from './secret-output';
 import { createNativeSecretService } from './secrets';
 import { createNativeSqlDriver } from './sql';
 import { createTelegramMtprotoTerminal } from './telegram-mtproto-terminal';
@@ -40,7 +41,8 @@ export function createNativeHost(options: { config: string }): CliHost {
 	const config = createFileConfigStore(options.config, { cwd, projectLookup: true });
 	const renderHost = createNativeRenderHost(cwd);
 	const secrets = createNativeSecretService();
-	const getSecret = createNativeConfigSecretLookup(secrets);
+	const configSecrets = createNativeConfigSecrets(secrets);
+	const getSecret = configSecrets?.get;
 	const vault = createNativeVaultHost(config, undefined, getSecret);
 	return {
 		...renderHost,
@@ -77,7 +79,7 @@ export function createNativeHost(options: { config: string }): CliHost {
 			}),
 		],
 		commands: [
-			createSecretCommand(secrets),
+			createSecretCommand(configSecrets, createNativeSecretOutput('Local')),
 			createPdfCommand(),
 			createXlsxCommand(),
 			createTelegramMtprotoCommand(

@@ -18,6 +18,7 @@ function fixture({ readOnly = true, runtime, reveal = false, failOutput = false 
 	const authorize = vi.fn(() => ({ getEnv, authorizeOrigin }));
 	const write = vi.fn(async (_content: Uint8Array) => {});
 	const prepareSecretFile = vi.fn(async (_path: string) => ({ write }));
+	const byteOutput = vi.fn<(bytes: Uint8Array) => void>();
 	const readBytes = vi.fn(async () => new TextEncoder().encode('{"password":"fixture-new-value"}'));
 	const fetch = vi.fn<typeof globalThis.fetch>(async (url, init) => {
 		const path = new URL(String(url));
@@ -33,7 +34,10 @@ function fixture({ readOnly = true, runtime, reveal = false, failOutput = false 
 			return Response.json({ data: { data: { password: secret, terminal: '\x1b[31m' }, metadata: { version: 7 } } });
 		return Response.json({ data: { version: 8 } });
 	});
-	const vault: CliVaultHost = { connection: () => ({ authorize }), prepareSecretFile, allowSecretStdout: () => reveal };
+	const vault: CliVaultHost = {
+		connection: () => ({ authorize }), prepareSecretFile,
+		prepareSecretStdout: () => reveal ? { write: async (bytes) => { if (failOutput) throw new Error(secret); byteOutput(bytes); } } : undefined,
+	};
 	const host: CliHost = {
 		config: createMemoryCliConfigStore({ services: [{ name: 'secrets', type: 'openbao', readOnly,
 			baseUrl: 'https://vault.example.test', options: {
@@ -53,7 +57,6 @@ function fixture({ readOnly = true, runtime, reveal = false, failOutput = false 
 	const cli = createCli(host);
 	const stdout = vi.fn<(text: string) => void>();
 	const stderr = vi.fn<(text: string) => void>();
-	const byteOutput = vi.fn<(bytes: Uint8Array) => void>();
 	const io: CliContext = { stdout, stderr, signal: new AbortController().signal,
 		stdoutStream: new WritableStream({
 			async write(bytes) {
