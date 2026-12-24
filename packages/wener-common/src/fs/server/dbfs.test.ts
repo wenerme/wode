@@ -86,6 +86,35 @@ describe('DatabaseFileSystem', () => {
 		await runFileSystemTestRemoveOperations(fs);
 	}, 60000);
 
+	test('rm protects root metadata and external content through root aliases', async () => {
+		const large = 'x'.repeat(1024);
+		await fs.writeFile('/keep/external.bin', large);
+		const root = await em.findOneOrFail(FileNodeMetaEntity, { parent: null });
+		const external = await em.findOneOrFail(FileNodeMetaEntity, { filename: 'external.bin' });
+
+		await expect(fs.rm('/tmp/..', { recursive: true })).rejects.toMatchObject({ code: FileSystemErrorCode.EBUSY });
+		await expect(fs.rm('/')).rejects.toMatchObject({ code: FileSystemErrorCode.EBUSY });
+		for (const path of ['/', '//', '/./', '/..', '/keep//../', '.', './', '..', 'tmp/..', 'tmp/../../']) {
+			await expect(fs.rm(path, { recursive: true, force: true })).rejects.toMatchObject({
+				code: FileSystemErrorCode.EBUSY,
+			});
+		}
+
+		expect(await em.count(FileNodeMetaEntity, { id: root.id, parent: null, filename: '' })).toBe(1);
+		expect(await em.count(FileNodeContentEntity, { node: external })).toBe(1);
+		expect(await fs.readFile('/keep/external.bin', { encoding: 'text' })).toBe(large);
+		expect(await fs.readFile('/README.txt', { encoding: 'text' })).toBe('Hello');
+	});
+
+	test('rm rejects root before requesting an entity manager', async () => {
+		const offline = createDatabaseFileSystem({
+			getEntityManager: () => {
+				throw new Error('unexpected database access');
+			},
+		});
+		await expect(offline.rm('tmp/../', { force: true })).rejects.toMatchObject({ code: FileSystemErrorCode.EBUSY });
+	});
+
 	test('recursive rm deletes inline nodes and their external content only within the subtree', async () => {
 		const large = 'x'.repeat(1024);
 		await fs.writeFile('/remove/inline.txt', 'inline');
@@ -101,7 +130,7 @@ describe('DatabaseFileSystem', () => {
 
 		await expect(fs.rm('/remove', { force: true })).rejects.toMatchObject({ code: FileSystemErrorCode.ENOTEMPTY });
 		expect(await em.count(FileNodeContentEntity, { node: external })).toBe(1);
-		await fs.rm('/remove', { recursive: true });
+		await fs.rm('keep/../remove/', { recursive: true });
 
 		expect(await em.count(FileNodeContentEntity, { node: external })).toBe(0);
 		expect(await em.count(FileNodeMetaEntity, { id: { $in: [inline.id, external.id] } })).toBe(0);

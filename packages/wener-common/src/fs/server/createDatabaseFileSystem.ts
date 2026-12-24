@@ -1,5 +1,5 @@
 import * as crypto from 'node:crypto';
-import { basename, dirname, join, normalize } from 'node:path';
+import { basename, dirname, join, normalize, posix } from 'node:path';
 import type { EntityManager } from '@mikro-orm/sql';
 import type { CopyOptions } from 'fs-extra';
 import { FileSystemError, FileSystemErrorCode } from '../FileSystemError';
@@ -348,6 +348,11 @@ class DBFS implements IFileSystem {
 	}
 
 	async rm(path: string, options: RmOptions = {}): Promise<void> {
+		// Lookup starts at the DBFS root, not process.cwd(). Only anchor paths for the guard.
+		if (posix.resolve('/', path) === '/') {
+			throw new FileSystemError('Cannot remove the filesystem root', FileSystemErrorCode.EBUSY);
+		}
+
 		await this.em.transactional(
 			async (em) => {
 				const node = await this._getNodeByPath(path, em);
