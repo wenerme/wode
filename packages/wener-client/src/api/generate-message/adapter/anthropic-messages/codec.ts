@@ -3,6 +3,7 @@ import type {
 	AnthropicMessagesResponse,
 	AnthropicMessagesStreamEvent,
 } from '../../../anthropic/AnthropicMessagesSchema';
+import { AnthropicToolInputSchema } from '../../../anthropic/AnthropicToolsSchema';
 import { ApiType } from '../../../schema/ApiType';
 import type { GenerateMessageCodec } from '../codec';
 import type { GenerateMessageAdapterContext } from '../context';
@@ -406,14 +407,6 @@ function encodeTool(tool: GenerateMessageTool, path: string, ctx: Ctx): Wire | u
 		ctx.report({ code: 'drop', path, message: 'custom free-form tools have no Anthropic mapping' });
 		return undefined;
 	}
-	if (tool.parameters !== undefined && !isRecord(tool.parameters)) {
-		ctx.report({
-			code: 'drop',
-			path: `${path}.parameters`,
-			message: 'Tool dropped: Anthropic input_schema requires an object',
-		});
-		return undefined;
-	}
 	const out: Wire = {};
 	const type = hint(tool, 'type');
 	if (type === 'custom' || type === null) out.type = type;
@@ -431,6 +424,62 @@ function encodeTool(tool: GenerateMessageTool, path: string, ctx: Ctx): Wire | u
 	}
 	if (tool.strict !== undefined) out.strict = tool.strict;
 	return applyExt(tool, out, ctx, path);
+}
+
+function geminiAllowedToolNames(request: GenerateMessageRequest): string[] | undefined {
+	// Gemini's multi-name ANY is represented as `required` plus its native allowlist extension.
+	const config = request.extensions?.[ApiType.GoogleGenerativeAI]?.toolConfig;
+	const calling = isRecord(config) ? config.functionCallingConfig : undefined;
+	const names = isRecord(calling) ? calling.allowedFunctionNames : undefined;
+	return Array.isArray(names) && names.every((name) => typeof name === 'string') ? names : undefined;
+}
+
+function encodeTools(request: GenerateMessageRequest, ctx: Ctx): Wire[] {
+	const native = isFamily(ctx.source);
+	const mapped: Wire[] = [];
+	const droppedParameters = new Set<string>();
+	for (const [index, tool] of (request.tools ?? []).entries()) {
+		const path = `tools[${index}]`;
+		// A converted schema needs to match input_schema. Native round trips keep their opaque fields.
+		if (
+			tool.type === 'function' &&
+			tool.parameters !== undefined &&
+			!(native ? isRecord(tool.parameters) : AnthropicToolInputSchema.safeParse(tool.parameters).success)
+		) {
+			ctx.report({
+				code: 'drop',
+				path: `${path}.parameters`,
+				message: 'Tool dropped: parameters do not satisfy Anthropic input_schema (requires type: "object")',
+				api: ctx.source,
+			});
+			droppedParameters.add(tool.name);
+			continue;
+		}
+		const out = encodeTool(tool, path, ctx);
+		if (out) mapped.push(out);
+	}
+	// Do not turn a forced selection of a dropped declaration into a different tool or a text answer.
+	if (!native && droppedParameters.size > 0) {
+		const choice = request.toolChoice;
+		const allowed = ctx.source === ApiType.GoogleGenerativeAI ? geminiAllowedToolNames(request) : undefined;
+		const hasTool = (name: string) => mapped.some((tool) => tool.name === name);
+		const missingRequired =
+			choice === 'required' &&
+			(mapped.length === 0 ||
+				(allowed !== undefined && allowed.some((name) => droppedParameters.has(name)) && !allowed.some(hasTool)));
+		const missingNamed =
+			typeof choice === 'object' &&
+			choice.type === 'tool' &&
+			droppedParameters.has(choice.name) &&
+			!hasTool(choice.name);
+		if (missingRequired || missingNamed) {
+			const message =
+				'Cannot convert Anthropic tool choice: no matching tool remains after dropping unsupported schemas';
+			ctx.report({ code: 'invalid', path: 'toolChoice', message, api: API });
+			throw new Error(message);
+		}
+	}
+	return mapped;
 }
 
 function decodeToolChoice(request: GenerateMessageRequest, wire: unknown): void {
@@ -681,14 +730,7 @@ function encodeRequest(request: GenerateMessageRequest, ctx: Ctx): AnthropicMess
 	if (request.topK !== undefined && request.topK < 0)
 		ctx.report({ code: 'lossy', path: 'topK', message: 'Anthropic top_k clamped to 0' });
 	if (request.stop !== undefined) wire.stop_sequences = request.stop;
-	if (request.tools !== undefined) {
-		const tools: Wire[] = [];
-		request.tools.forEach((tool, index) => {
-			const out = encodeTool(tool, `tools[${index}]`, ctx);
-			if (out) tools.push(out);
-		});
-		wire.tools = tools;
-	}
+	if (request.tools !== undefined) wire.tools = encodeTools(request, ctx);
 	const toolChoice = encodeToolChoice(request, ctx);
 	if (toolChoice !== undefined) wire.tool_choice = toolChoice;
 	const thinking = encodeThinking(request.reasoning, ctx);

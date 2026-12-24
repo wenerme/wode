@@ -7,9 +7,11 @@ import {
 	type AnthropicMessagesStreamEvent,
 	AnthropicMessagesStreamEventSchema,
 } from '../../../anthropic/AnthropicMessagesSchema';
+import type { GeminiGenerateContentRequest } from '../../../gemini/GeminiGenerateContentSchema';
 import { ApiType } from '../../../schema/ApiType';
 import { createGenerateMessageAdapter } from '../adapter';
 import { createGenerateMessageAdapterContext } from '../context';
+import { strictProcessor } from '../processor';
 import type {
 	GenerateMessageDiagnostic,
 	GenerateMessageRequest,
@@ -491,6 +493,122 @@ describe('AnthropicMessagesCodec request round trip', () => {
 			tools: [{ type: 'function', function: { name: 'lookup', parameters: tool.input_schema } }],
 		});
 		expect(adapter.context.diagnostics).toEqual([]);
+	});
+
+	describe('Gemini tool input schemas', () => {
+		const source = ApiType.GoogleGenerativeAI;
+		const request: GeminiGenerateContentRequest = {
+			contents: [{ role: 'user', parts: [{ text: 'Look up a value' }] }],
+			generationConfig: { maxOutputTokens: 64 },
+			tools: [
+				{
+					functionDeclarations: [{ name: 'unknown_root', parameters: { type: 'ARRAY' }, parametersJsonSchema: {} }],
+				},
+			],
+		};
+
+		it('diagnoses unmappable schemas and keeps a compatible input schema unchanged', async () => {
+			const parametersJsonSchema = {
+				type: 'object',
+				properties: { key: { $ref: '#/$defs/key' } },
+				$defs: { key: { type: 'string', enum: ['ARRAY', 'OBJECT'] } },
+				required: ['key'],
+				additionalProperties: false,
+			};
+			const wire = {
+				...request,
+				tools: [
+					...request.tools!,
+					{
+						functionDeclarations: [
+							{ name: 'no_instances', parametersJsonSchema: false },
+							{ name: 'all_instances', parametersJsonSchema: true },
+							{ name: 'null_schema', parametersJsonSchema: null },
+							{ name: 'array_root', parametersJsonSchema: { type: 'array' } },
+							{ name: 'nullable_root', parametersJsonSchema: { type: ['object', 'null'] } },
+							{ name: 'invalid_required', parametersJsonSchema: { type: 'object', required: 'key' } },
+							{ name: 'non_fallback', parameters: { type: 'object' }, parametersJsonSchema: {} },
+							{ name: 'lookup', parametersJsonSchema },
+						],
+					},
+				],
+			};
+			const input = structuredClone(wire);
+			const adapter = createGenerateMessageAdapter({ source, target: API, model: 'test-model' });
+			const { body } = await adapter.request(input);
+			expect(AnthropicMessagesRequestSchema.parse(body).tools).toStrictEqual([
+				{ name: 'lookup', input_schema: parametersJsonSchema },
+			]);
+			expect(codes(adapter.context.diagnostics)).toEqual(
+				Array.from({ length: 8 }, (_, index) => `drop:tools[${index}].parameters`),
+			);
+			expect(input).toStrictEqual(wire);
+
+			const gemini = createGenerateMessageAdapter({ source, target: source, model: 'test-model' });
+			expect((await gemini.request(input)).body).toStrictEqual(wire);
+			expect(gemini.context.diagnostics).toEqual([]);
+		});
+
+		it('lets strict processors reject the tool drop', async () => {
+			const adapter = createGenerateMessageAdapter({
+				source,
+				target: API,
+				model: 'test-model',
+				processors: [strictProcessor()],
+			});
+			await expect(adapter.request(request)).rejects.toMatchObject({
+				name: 'GenerateMessageDiagnosticError',
+				diagnostic: {
+					code: 'drop',
+					path: 'tools[0].parameters',
+					message: expect.stringContaining('Anthropic input_schema'),
+				},
+			});
+		});
+
+		it.each([
+			{ choice: 'any', names: undefined },
+			{ choice: 'named', names: ['unknown_root'] },
+			{ choice: 'allowlisted without remaining tools', names: ['undeclared_a', 'undeclared_b'] },
+		])('does not weaken a forced $choice tool choice', async ({ names }) => {
+			const adapter = createGenerateMessageAdapter({ source, target: API, model: 'test-model' });
+			const toolConfig = { functionCallingConfig: { mode: 'ANY', ...(names && { allowedFunctionNames: names }) } };
+			await expect(adapter.request({ ...request, toolConfig })).rejects.toThrow(/tool choice/);
+			expect(codes(adapter.context.diagnostics)).toEqual(['drop:tools[0].parameters', 'invalid:toolChoice']);
+		});
+
+		it('rejects a forced Gemini allowlist if only tools outside it survive', async () => {
+			const adapter = createGenerateMessageAdapter({ source, target: API, model: 'test-model' });
+			await expect(
+				adapter.request({
+					...request,
+					tools: [
+						...request.tools!,
+						{
+							functionDeclarations: [
+								{ name: 'array_root', parametersJsonSchema: { type: 'array' } },
+								{ name: 'not_allowed', parametersJsonSchema: { type: 'object' } },
+							],
+						},
+					],
+					toolConfig: { functionCallingConfig: { mode: 'ANY', allowedFunctionNames: ['unknown_root', 'array_root'] } },
+				}),
+			).rejects.toThrow(/tool choice/);
+			expect(codes(adapter.context.diagnostics)).toEqual([
+				'drop:tools[0].parameters',
+				'drop:tools[1].parameters',
+				'invalid:toolChoice',
+			]);
+		});
+	});
+
+	it('preserves an opaque native tool with an unrecognized input schema on the same protocol', () => {
+		roundTripRequest({
+			model: 'claude',
+			max_tokens: 64,
+			messages: [{ role: 'user', content: 'Look up a value' }],
+			tools: [{ type: 'custom', name: 'opaque_tool', input_schema: {} }],
+		});
 	});
 
 	it('replays explicit null tool input instead of treating it as missing', () => {

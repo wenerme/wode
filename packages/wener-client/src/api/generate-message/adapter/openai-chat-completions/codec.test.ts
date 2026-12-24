@@ -9,6 +9,7 @@ import {
 	OpenAIChatCompletionsStreamEventSchema,
 } from '../../../openai/OpenAIChatCompletionsSchema';
 import { ApiType } from '../../../schema/ApiType';
+import { createGenerateMessageAdapter } from '../adapter';
 import { createGenerateMessageAdapterContext } from '../context';
 import type { GenerateMessageDiagnostic, GenerateMessageRequest } from '../types';
 import { OpenAIChatCompletionsCodec as codec } from './codec';
@@ -219,6 +220,115 @@ const responseSamples: Record<string, OpenAIChatCompletionsResponse> = {
 
 describe('OpenAIChatCompletionsCodec request round trips', () => {
 	for (const [name, wire] of Object.entries(requestSamples)) it(name, () => roundTripRequest(wire));
+	it('preserves legacy function result names and nullable content without adding tool_call_id', () => {
+		const request = roundTripRequest({
+			model: 'gpt-chat',
+			messages: [
+				{ role: 'function', name: 'weather', content: null, vendor_flag: true },
+				{ role: 'function', name: 'lookup', content: '{"found":true}' },
+				{ role: 'function', name: 'empty', content: '' },
+			],
+		});
+		expect(request.messages[0]).toMatchObject({ role: 'tool', content: [{ type: 'tool-result', name: 'weather' }] });
+	});
+	it('does not invent a name or content for an incomplete legacy function result', () => {
+		roundTripRequest({ model: 'gpt-chat', messages: [{ role: 'function', vendor_flag: true }] });
+	});
+	it('keeps cross-protocol empty text for null or omitted legacy content', async () => {
+		const wire = {
+			model: 'gpt-chat',
+			max_tokens: 64,
+			messages: [
+				{ role: 'function', name: 'lookup', content: null },
+				{ role: 'function', name: 'optional' },
+			],
+		};
+		const anthropic = createGenerateMessageAdapter({ source: API, target: ApiType.AnthropicMessages });
+		expect((await anthropic.request(wire)).body).toMatchObject({
+			messages: [
+				{
+					role: 'user',
+					content: [
+						{ type: 'tool_result', tool_use_id: 'function_lookup', content: '' },
+						{ type: 'tool_result', tool_use_id: 'function_optional', content: '' },
+					],
+				},
+			],
+		});
+		const responses = createGenerateMessageAdapter({ source: API, target: ApiType.OpenAIResponses });
+		expect((await responses.request(wire)).body).toMatchObject({
+			input: [
+				{ type: 'function_call_output', call_id: 'function_lookup', output: '' },
+				{ type: 'function_call_output', call_id: 'function_optional', output: '' },
+			],
+		});
+	});
+	it.each([
+		{ shape: 'null', fields: { content: null } },
+		{ shape: 'omitted', fields: {} },
+	])('honors an explicit empty string replacing $shape legacy content', async ({ fields }) => {
+		const adapter = createGenerateMessageAdapter({
+			source: API,
+			target: API,
+			processors: [
+				{
+					name: 'empty-result',
+					onPart: (part) => (part.type === 'tool-result' ? { ...part, content: '' } : undefined),
+				},
+			],
+		});
+		const message = { role: 'function', name: 'lookup' };
+		const { body } = await adapter.request({ model: 'gpt-chat', messages: [{ ...message, ...fields }] });
+		expect(body).toStrictEqual({ model: 'gpt-chat', messages: [{ ...message, content: '' }] });
+		expect(adapter.context.diagnostics).toEqual([]);
+	});
+	it('does not emit an unpaired tool message when a legacy function result is removed', async () => {
+		const adapter = createGenerateMessageAdapter({
+			source: API,
+			target: API,
+			processors: [{ name: 'remove-result', onPart: (part) => (part.type === 'tool-result' ? null : undefined) }],
+		});
+		await expect(
+			adapter.request({ model: 'gpt-chat', messages: [{ role: 'function', name: 'lookup', content: null }] }),
+		).rejects.toThrow(/legacy Chat function result/i);
+		expect(codes(adapter.context.diagnostics)).toEqual(['invalid:messages[0].content']);
+	});
+	it('keeps processor-edited text results paired with a legacy function_call', async () => {
+		const adapter = createGenerateMessageAdapter({
+			source: API,
+			target: API,
+			processors: [
+				{
+					name: 'edit-result',
+					onPart: (part) =>
+						part.type === 'tool-result'
+							? { type: 'tool-result', toolCallId: part.toolCallId, content: [{ type: 'text', text: 'new' }] }
+							: undefined,
+				},
+			],
+		});
+		const call = { role: 'assistant', function_call: { name: 'lookup', arguments: '{}' } };
+		const wire = { model: 'gpt-chat', messages: [call, { role: 'function', name: 'lookup', content: 'old' }] };
+		const { body } = await adapter.request(wire);
+		expect(body).toStrictEqual({ ...wire, messages: [call, { role: 'function', name: 'lookup', content: 'new' }] });
+		expect(adapter.context.diagnostics).toEqual([]);
+	});
+	it('rejects a processor edit that cannot be encoded in a legacy function result', async () => {
+		const adapter = createGenerateMessageAdapter({
+			source: API,
+			target: API,
+			processors: [
+				{
+					name: 'add-media',
+					onPart: (part) =>
+						part.type === 'tool-result' ? { ...part, content: [{ type: 'image', url: 'data:,' }] } : undefined,
+				},
+			],
+		});
+		const wire = { model: 'gpt-chat', messages: [{ role: 'function', name: 'lookup', content: 'old' }] };
+		await expect(adapter.request(wire)).rejects.toThrow(/legacy Chat function result/i);
+		expect(codes(adapter.context.diagnostics)).toEqual(['invalid:messages[0].content[0].content']);
+	});
 	it('maps common fields and preserves the two content shapes', () => {
 		const request = roundTripRequest(requestSamples.config!);
 		expect(request.stop).toEqual(['END']);
@@ -231,6 +341,64 @@ describe('OpenAIChatCompletionsCodec request round trips', () => {
 
 describe('OpenAIChatCompletionsCodec response round trips', () => {
 	for (const [name, wire] of Object.entries(responseSamples)) it(name, () => roundTripResponse(wire));
+	it.each([
+		['string content with a separate refusal', { content: 'Partial answer', refusal: 'I cannot continue.' }],
+		['an empty separate refusal', { content: 'Partial answer', refusal: '' }],
+		['null content with a separate refusal', { content: null, refusal: 'I cannot continue.' }],
+		['omitted content with a separate refusal', { refusal: 'I cannot continue.' }],
+		[
+			'an inline refusal and a separate refusal',
+			{ content: [{ type: 'refusal', refusal: 'Inline' }], refusal: 'Separate' },
+		],
+		[
+			'an inline refusal and a null separate refusal',
+			{ content: [{ type: 'refusal', refusal: 'Inline' }], refusal: null },
+		],
+		['an inline refusal without a separate refusal', { content: [{ type: 'refusal', refusal: 'Inline' }] }],
+		['null tool calls', { content: null, refusal: null, tool_calls: null }],
+		['empty tool calls', { content: null, refusal: null, tool_calls: [] }],
+	] as const)('preserves %s', (_name, fields) => {
+		roundTripResponse({
+			...responseSamples.text!,
+			choices: [{ index: 0, message: { role: 'assistant', ...structuredClone(fields) }, finish_reason: 'stop' }],
+		});
+	});
+	it.each([false, true])('keeps refusal locations after replacement or removal (remove=%s)', async (remove) => {
+		const adapter = createGenerateMessageAdapter({
+			source: API,
+			target: API,
+			processors: [
+				{
+					name: 'edit-refusal',
+					onPart: (part) => {
+						if (part.type !== 'refusal') return undefined;
+						if (part.text === 'outer' && remove) return null;
+						return { type: 'refusal', text: `${part.text} edited` };
+					},
+				},
+			],
+		});
+		const choice = { index: 0, finish_reason: 'stop' };
+		const wire = {
+			...responseSamples.text!,
+			choices: [
+				{
+					...choice,
+					message: { role: 'assistant', content: [{ type: 'refusal', refusal: 'inner' }], refusal: 'outer' },
+				},
+				{ ...choice, index: 1, message: { role: 'assistant', content: null, refusal: 'outer' } },
+			],
+		};
+		const refusal = remove ? null : 'outer edited';
+		expect(await adapter.response(wire)).toStrictEqual({
+			...wire,
+			choices: [
+				{ ...choice, message: { role: 'assistant', content: [{ type: 'refusal', refusal: 'inner edited' }], refusal } },
+				{ ...choice, index: 1, message: { role: 'assistant', content: null, refusal } },
+			],
+		});
+		expect(adapter.context.diagnostics).toEqual([]);
+	});
 	it('maps finish reasons and usage details', () => {
 		const response = roundTripResponse(responseSamples.tools!);
 		expect(response.choices[0]?.finishReason).toBe('tool-calls');
