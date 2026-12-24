@@ -5,10 +5,10 @@
 	"description": "Utils for daily use",
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/wenerme/wener.git",
+		"url": "https://github.com/wenerme/wode.git",
 		"directory": "packages/wener-utils"
 	},
-	"homepage": "https://github.com/wenerme/wener/tree/main/packages/wener-utils",
+	"homepage": "https://github.com/wenerme/wode/tree/develop/packages/wener-utils",
 	"author": "wener",
 	"license": "MIT",
 	"engines": {

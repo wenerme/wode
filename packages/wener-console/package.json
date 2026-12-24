@@ -5,10 +5,10 @@
 	"description": "Base console UI toolkit",
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/wenerme/wener.git",
+		"url": "https://github.com/wenerme/wode.git",
 		"directory": "packages/wener-console"
 	},
-	"homepage": "https://github.com/wenerme/wener/tree/main/packages/wener-console",
+	"homepage": "https://github.com/wenerme/wode/tree/develop/packages/wener-console",
 	"author": "wener",
 	"license": "MIT",
 	"exports": {

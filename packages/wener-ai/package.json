@@ -3,6 +3,12 @@
 	"version": "0.1.22",
 	"type": "module",
 	"description": "AI utilities and MCP server definitions",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/wenerme/wode.git",
+		"directory": "packages/wener-ai"
+	},
+	"homepage": "https://github.com/wenerme/wode/tree/develop/packages/wener-ai",
 	"author": "wener",
 	"license": "ISC",
 	"packageManager": "pnpm@12.4.2",

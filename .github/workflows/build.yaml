@@ -50,6 +50,9 @@ jobs:
       - name: Verify workspace
         run: just ci::check
 
+      - name: Test npm release plan guard
+        run: node --test scripts/npm-release-plan.test.mjs
+
       - name: Install Storybook browser
         run: |
           sudo rm -f /etc/apt/sources.list.d/microsoft*.list /etc/apt/sources.list.d/microsoft*.sources

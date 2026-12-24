@@ -5,10 +5,10 @@
 	"description": "Server utils",
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/wenerme/wener.git",
+		"url": "https://github.com/wenerme/wode.git",
 		"directory": "packages/wener-server"
 	},
-	"homepage": "https://github.com/wenerme/wener/tree/main/packages/wener-server",
+	"homepage": "https://github.com/wenerme/wode/tree/develop/packages/wener-server",
 	"author": "wener",
 	"license": "MIT",
 	"imports": {
