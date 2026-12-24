@@ -1,6 +1,7 @@
 import { BaseEntity } from '@mikro-orm/core';
 import type { EntityManager } from '@mikro-orm/sql';
-import { beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { FileSystemErrorCode } from '../FileSystemError';
 import { runFileSystemBenchmark } from '../tests/runFileSystemBenchmark';
 import {
 	runFileSystemTestBasic,
@@ -27,10 +28,12 @@ const unsupportedCapabilities = {
 describe('DatabaseFileSystem', () => {
 	let fs: ReturnType<typeof createDatabaseFileSystem>;
 	let em: EntityManager;
+	let orm: Awaited<ReturnType<typeof loadTestDatabase>>['orm'];
 
 	beforeEach(async () => {
-		const { em: entityManager } = await loadTestDatabase();
+		const { em: entityManager, orm: database } = await loadTestDatabase();
 		em = entityManager as any;
+		orm = database;
 
 		fs = createDatabaseFileSystem({
 			getEntityManager: () => (em as any).fork(),
@@ -55,6 +58,10 @@ describe('DatabaseFileSystem', () => {
 		await em.persist(readmeFile).flush();
 	}, 30000);
 
+	afterEach(async () => {
+		await orm?.close(true);
+	});
+
 	test('basic stat/list/root behavior', async () => {
 		await runFileSystemTestBasic(fs);
 	}, 60000);
@@ -78,6 +85,101 @@ describe('DatabaseFileSystem', () => {
 	test('remove operations', async () => {
 		await runFileSystemTestRemoveOperations(fs);
 	}, 60000);
+
+	test('recursive rm deletes inline nodes and their external content only within the subtree', async () => {
+		const large = 'x'.repeat(1024);
+		await fs.writeFile('/remove/inline.txt', 'inline');
+		await fs.writeFile('/remove/nested/external.bin', large);
+		await fs.writeFile('/keep/other.bin', large);
+
+		const inline = await em.findOneOrFail(FileNodeMetaEntity, { filename: 'inline.txt' });
+		const external = await em.findOneOrFail(FileNodeMetaEntity, { filename: 'external.bin' });
+		const kept = await em.findOneOrFail(FileNodeMetaEntity, { filename: 'other.bin' });
+		expect(await em.count(FileNodeContentEntity, { node: inline })).toBe(0);
+		expect(await em.count(FileNodeContentEntity, { node: external })).toBe(1);
+		expect(await em.count(FileNodeContentEntity)).toBe(2);
+
+		await expect(fs.rm('/remove', { force: true })).rejects.toMatchObject({ code: FileSystemErrorCode.ENOTEMPTY });
+		expect(await em.count(FileNodeContentEntity, { node: external })).toBe(1);
+		await fs.rm('/remove', { recursive: true });
+
+		expect(await em.count(FileNodeContentEntity, { node: external })).toBe(0);
+		expect(await em.count(FileNodeMetaEntity, { id: { $in: [inline.id, external.id] } })).toBe(0);
+		expect(await em.count(FileNodeMetaEntity, { filename: 'nested' })).toBe(0);
+		expect(await fs.exists('/remove')).toBe(false);
+		expect(await em.count(FileNodeContentEntity, { node: kept })).toBe(1);
+		expect(await em.count(FileNodeContentEntity)).toBe(1);
+		expect(await fs.readFile('/keep/other.bin', { encoding: 'text' })).toBe(large);
+		await fs.rm('/keep/other.bin');
+		expect(await em.count(FileNodeContentEntity)).toBe(0);
+	});
+
+	test('recursive rm reloads an already initialized directory collection', async () => {
+		await fs.mkdir('/remove');
+		const cached = em.fork();
+		const folder = await cached.findOneOrFail(FileNodeMetaEntity, { filename: 'remove' }, { populate: ['children'] });
+		expect(folder.children.getItems()).toHaveLength(0);
+		await fs.writeFile('/remove/added-later.bin', 'x'.repeat(1024));
+
+		await createDatabaseFileSystem({ getEntityManager: () => cached }).rm('/remove', { recursive: true });
+		expect(await em.count(FileNodeMetaEntity, { filename: 'added-later.bin' })).toBe(0);
+		expect(await em.count(FileNodeContentEntity)).toBe(0);
+	});
+
+	test('recursive rm keeps an external file moved out of a cached directory', async () => {
+		const large = 'x'.repeat(1024);
+		await fs.writeFile('/remove/moved.bin', large);
+		await fs.mkdir('/keep');
+		const cached = em.fork();
+		const folder = await cached.findOneOrFail(FileNodeMetaEntity, { filename: 'remove' }, { populate: ['children'] });
+		const [file] = folder.children.getItems();
+		expect(file.filename).toBe('moved.bin');
+		await fs.rename('/remove/moved.bin', '/keep/moved.bin');
+
+		await createDatabaseFileSystem({ getEntityManager: () => cached }).rm('/remove', { recursive: true });
+		const keep = await em.findOneOrFail(FileNodeMetaEntity, { filename: 'keep' });
+		expect(await em.count(FileNodeMetaEntity, { id: file.id, parent: keep })).toBe(1);
+		expect(await em.count(FileNodeContentEntity, { node: file.id })).toBe(1);
+		expect(await fs.readFile('/keep/moved.bin', { encoding: 'text' })).toBe(large);
+	});
+
+	test('recursive rm follows stored parent links even in an existing malformed subtree', async () => {
+		const large = 'x'.repeat(1024);
+		await fs.writeFile('/remove/parent.bin', large);
+		await fs.writeFile('/child.bin', large);
+		const parent = await em.findOneOrFail(FileNodeMetaEntity, { filename: 'parent.bin' });
+		// Model a legacy child linked to a non-directory node, regardless of API validation.
+		await em.nativeUpdate(FileNodeMetaEntity, { filename: 'child.bin' }, { parent });
+		expect(await fs.exists('/remove/parent.bin/child.bin')).toBe(true);
+
+		await fs.rm('/remove', { recursive: true });
+		expect(await em.count(FileNodeMetaEntity, { filename: { $in: ['parent.bin', 'child.bin'] } })).toBe(0);
+		expect(await em.count(FileNodeContentEntity)).toBe(0);
+	});
+
+	test('recursive rm rolls back external content cleanup if deleting metadata fails', async () => {
+		const large = 'x'.repeat(1024);
+		await fs.writeFile('/remove/nested/fail.bin', large);
+		await em.execute(`create trigger block_test_delete before delete on file_node_meta
+			when old.filename = 'fail.bin' begin select raise(abort, 'blocked fixture delete'); end`);
+
+		await expect(fs.rm('/remove', { recursive: true })).rejects.toThrow('blocked fixture delete');
+		expect(await fs.readFile('/remove/nested/fail.bin', { encoding: 'text' })).toBe(large);
+		expect(await em.count(FileNodeContentEntity)).toBe(1);
+	});
+
+	test('recursive rm joins a caller transaction and can be rolled back by the caller', async () => {
+		const large = 'x'.repeat(1024);
+		await fs.writeFile('/remove/nested/outer.bin', large);
+		await expect(
+			em.transactional(async (tx) => {
+				await createDatabaseFileSystem({ getEntityManager: () => tx }).rm('/remove', { recursive: true });
+				expect(await tx.count(FileNodeContentEntity)).toBe(0);
+				throw new Error('fixture outer rollback');
+			}),
+		).rejects.toThrow('fixture outer rollback');
+		expect(await fs.readFile('/remove/nested/outer.bin', { encoding: 'text' })).toBe(large);
+	});
 
 	test('rename operations', async () => {
 		await runFileSystemTestRenameOperations(fs);

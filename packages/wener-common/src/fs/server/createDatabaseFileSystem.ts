@@ -348,25 +348,32 @@ class DBFS implements IFileSystem {
 	}
 
 	async rm(path: string, options: RmOptions = {}): Promise<void> {
-		await this.em.transactional(async (em) => {
-			const node = await this._getNodeByPath(path, em);
-			if (!node) {
-				if (options.force) return;
-				throw new FileSystemError(`Path not found: ${path}`, FileSystemErrorCode.ENOENT);
-			}
-
-			if (node.kind === FileKind.directory && !options.recursive) {
-				const childrenQb = em.createQueryBuilder(FileNodeMetaEntity, 'f');
-				childrenQb.where({ parent: node });
-				childrenQb.select('id');
-				const children = await childrenQb.getResult();
-				if (children.length > 0) {
-					throw new FileSystemError(`Directory not empty: ${path}`, FileSystemErrorCode.ENOTEMPTY);
+		await this.em.transactional(
+			async (em) => {
+				const node = await this._getNodeByPath(path, em);
+				if (!node) {
+					if (options.force) return;
+					throw new FileSystemError(`Path not found: ${path}`, FileSystemErrorCode.ENOENT);
 				}
-			}
 
-			await em.remove(node).flush();
-		});
+				// Removal cascades only through loaded relations on existing schemas.
+				// Follow the stored links even if a legacy child has a non-directory parent.
+				let level = [node];
+				while (level.length > 0) {
+					await em.populate(level, ['children']);
+					const children = level.flatMap((entry) => entry.children.getItems());
+					if (!options.recursive && children.length > 0) {
+						throw new FileSystemError(`Directory not empty: ${path}`, FileSystemErrorCode.ENOTEMPTY);
+					}
+					await em.populate(level, ['fileContent']);
+					level = children;
+				}
+
+				await em.remove(node).flush();
+			},
+			// Do not let stale managed objects outside the subtree participate in this flush.
+			{ clear: true },
+		);
 	}
 
 	async rename(oldPath: string, newPath: string, options: RenameOptions = {}): Promise<void> {
