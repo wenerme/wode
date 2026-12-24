@@ -5,7 +5,7 @@ import {
 	createGenerateMessageAdapterContext,
 	type GenerateMessageAdapterContext,
 } from './context';
-import { inheritPartPlacement } from './part-placement';
+import { inheritPartPlacement, snapshotResponsePlacements } from './part-placement';
 import { type GenerateMessageProcessor, sortGenerateMessageProcessors } from './processor';
 import { getGenerateMessageCodec } from './registry';
 import type { GenerateMessage, GenerateMessageError, GenerateMessagePart, GenerateMessageStreamEvent } from './types';
@@ -132,7 +132,12 @@ export function createGenerateMessageAdapter({
 					})),
 				};
 			}
-			for (const processor of processors) response = (await processor.onResponse?.(response, ctx)) ?? response;
+			for (const processor of processors) {
+				if (!processor.onResponse) continue;
+				const restore = ctx.source === ctx.target ? snapshotResponsePlacements(response) : undefined;
+				response = (await processor.onResponse(response, ctx)) ?? response;
+				if (restore) response = restore(response);
+			}
 			let body: unknown = sourceCodec.encodeResponse(response, ctx);
 			for (const processor of processors) {
 				if (processor.onDownstreamResponse) body = await processor.onDownstreamResponse(body, ctx);

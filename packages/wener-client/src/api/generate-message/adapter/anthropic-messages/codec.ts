@@ -311,6 +311,10 @@ function encodePart(part: GenerateMessagePart, path: string, ctx: Ctx, mode: Mod
 		case 'tool-call':
 			return encodeToolCall(part, path, ctx);
 		case 'tool-result':
+			if (mode === 'response' && !sameProtocol(ctx)) {
+				ctx.report({ code: 'drop', path, message: 'Anthropic tool_result is only valid in user requests' });
+				return undefined;
+			}
 			return encodeToolResult(part, path, ctx, mode);
 		case 'native':
 			if (isFamily(part.api)) return part.value as Wire;
@@ -436,8 +440,13 @@ function geminiAllowedToolNames(request: GenerateMessageRequest): string[] | und
 
 function encodeTools(request: GenerateMessageRequest, ctx: Ctx): Wire[] {
 	const native = isFamily(ctx.source);
+	const choice = request.toolChoice;
+	const names =
+		ctx.source === ApiType.GoogleGenerativeAI && choice === 'required' ? geminiAllowedToolNames(request) : undefined;
+	const allowed = names?.length ? new Set(names) : undefined;
 	const mapped: Wire[] = [];
 	const droppedParameters = new Set<string>();
+	const excluded: string[] = [];
 	for (const [index, tool] of (request.tools ?? []).entries()) {
 		const path = `tools[${index}]`;
 		// A converted schema needs to match input_schema. Native round trips keep their opaque fields.
@@ -455,29 +464,30 @@ function encodeTools(request: GenerateMessageRequest, ctx: Ctx): Wire[] {
 			droppedParameters.add(tool.name);
 			continue;
 		}
+		// Anthropic `any` applies to every declaration. Never widen a Gemini allowlist.
+		if (allowed && tool.type === 'function' && !allowed.has(tool.name)) {
+			excluded.push(path);
+			continue;
+		}
 		const out = encodeTool(tool, path, ctx);
 		if (out) mapped.push(out);
 	}
 	// Do not turn a forced selection of a dropped declaration into a different tool or a text answer.
-	if (!native && droppedParameters.size > 0) {
-		const choice = request.toolChoice;
-		const allowed = ctx.source === ApiType.GoogleGenerativeAI ? geminiAllowedToolNames(request) : undefined;
-		const hasTool = (name: string) => mapped.some((tool) => tool.name === name);
-		const missingRequired =
-			choice === 'required' &&
-			(mapped.length === 0 ||
-				(allowed !== undefined && allowed.some((name) => droppedParameters.has(name)) && !allowed.some(hasTool)));
+	if (!native && (droppedParameters.size > 0 || allowed)) {
+		const missingRequired = choice === 'required' && mapped.length === 0;
 		const missingNamed =
 			typeof choice === 'object' &&
 			choice.type === 'tool' &&
 			droppedParameters.has(choice.name) &&
-			!hasTool(choice.name);
+			!mapped.some((tool) => tool.name === choice.name);
 		if (missingRequired || missingNamed) {
-			const message =
-				'Cannot convert Anthropic tool choice: no matching tool remains after dropping unsupported schemas';
+			const message = 'Cannot convert Anthropic tool choice: no matching supported tool remains';
 			ctx.report({ code: 'invalid', path: 'toolChoice', message, api: API });
 			throw new Error(message);
 		}
+	}
+	for (const path of excluded) {
+		ctx.report({ code: 'drop', path, message: 'Tool excluded by the Gemini function allowlist', api: ctx.source });
 	}
 	return mapped;
 }
@@ -524,6 +534,8 @@ function encodeToolChoice(request: GenerateMessageRequest, ctx: Ctx): Wire | und
 			api: choice.api,
 		});
 	}
+	// Disabling all tools already forbids parallel calls; Anthropic none has no parallel flag.
+	if (choice === 'none' && !sameProtocol(ctx)) return out;
 	const parallel = request.parallelToolCalls;
 	if (parallel !== undefined && (hint(request, 'disableParallelToolUse') || parallel === false)) {
 		// `auto` is Anthropic's default when tools are present, so it only carries the parallel flag.
@@ -712,6 +724,19 @@ function encodeRequest(request: GenerateMessageRequest, ctx: Ctx): AnthropicMess
 		throw new Error(
 			'Anthropic Messages requires max_tokens: set maxOutputTokens or register defaultRequestProcessor({ maxOutputTokens })',
 		);
+	}
+	// GenerationConfig.maxOutputTokens is int32. Don't turn an out-of-domain source
+	// budget into a much larger valid-looking Anthropic integer.
+	const geminiOverflow = ctx.source === ApiType.GoogleGenerativeAI && request.maxOutputTokens > 0x7fff_ffff;
+	if (
+		!sameProtocol(ctx) &&
+		(!Number.isSafeInteger(request.maxOutputTokens) || request.maxOutputTokens < 0 || geminiOverflow)
+	) {
+		const message = geminiOverflow
+			? 'Cannot convert Gemini maxOutputTokens outside int32 to Anthropic max_tokens'
+			: 'Anthropic Messages requires an integer max_tokens >= 0';
+		ctx.report({ code: 'invalid', path: 'maxOutputTokens', message, api: API });
+		throw new Error(message);
 	}
 	const model = request.model ?? ctx.model;
 	if (model === undefined) {

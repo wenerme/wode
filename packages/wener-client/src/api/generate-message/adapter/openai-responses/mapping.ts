@@ -610,6 +610,46 @@ export function decodeRequest(w: OpenAIResponsesRequest): GenerateMessageRequest
 	} else if (w.text === null) mark(request, 'textNull', true);
 	return request;
 }
+// Chat uses the same tool result shape for custom and function calls. Resolve
+// the output kind before applying the function-only call_id length limit.
+function matchChatToolOutputs(items: Wire[]): void {
+	const custom = new Set<string>();
+	for (const item of items) {
+		const id = item.call_id;
+		if (typeof id !== 'string') continue;
+		if (item.type === 'custom_tool_call') custom.add(id);
+		else if (item.type === 'function_call') custom.delete(id);
+		else if (item.type === 'function_call_output' && custom.has(id)) item.type = 'custom_tool_call_output';
+	}
+}
+
+// Only function_call_output constrains the ID to 1–64 characters. Remap its
+// matching call too, without colliding with another ID later in the request.
+function normalizeFunctionOutputIds(items: Wire[], ctx: Ctx): void {
+	const reserved = new Set(items.map((item) => item.call_id));
+	const replacements = new Map<string, string>();
+	let next = 1;
+	for (const { type, call_id: id } of items) {
+		if (type !== 'function_call_output' || typeof id !== 'string' || replacements.has(id)) continue;
+		if (id && (id.length <= 64 || Array.from(id).length <= 64)) continue;
+		while (reserved.has(`call_${next}`)) next++;
+		replacements.set(id, `call_${next++}`);
+	}
+	if (!replacements.size) return;
+	for (const [index, item] of items.entries()) {
+		if (item.type !== 'function_call' && item.type !== 'function_call_output') continue;
+		const id = typeof item.call_id === 'string' && replacements.get(item.call_id);
+		if (!id) continue;
+		item.call_id = id;
+		ctx.report({
+			code: 'lossy',
+			path: `input[${index}].call_id`,
+			api: API,
+			message: `Remapped call_id to ${id} because Responses function output IDs require 1–64 characters`,
+		});
+	}
+}
+
 export function encodeRequest(request: GenerateMessageRequest, ctx: Ctx): OpenAIResponsesRequest {
 	const wire = writeFields(request, requestFields, ctx, 'request');
 	if (typeof wire.temperature === 'number') wire.temperature = clampRange(wire.temperature, 0, 2, 'temperature', ctx);
@@ -623,7 +663,10 @@ export function encodeRequest(request: GenerateMessageRequest, ctx: Ctx): OpenAI
 		});
 		wire.max_output_tokens = 16;
 	}
-	let input: unknown = encodeItems(request.messages, ctx, 'messages');
+	const items = encodeItems(request.messages, ctx, 'messages');
+	if (ctx.source === ApiType.OpenAIChatCompletions) matchChatToolOutputs(items);
+	if (ctx.source !== API) normalizeFunctionOutputIds(items, ctx);
+	let input: unknown = items;
 	const shape = hint(request, 'inputShape');
 	if (
 		shape === 'string' &&

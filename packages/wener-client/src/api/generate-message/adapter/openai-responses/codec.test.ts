@@ -7,7 +7,9 @@ import {
 	OpenAIResponsesStreamEventSchema,
 } from '../../../openai/responses/OpenAIResponsesSchema';
 import { ApiType } from '../../../schema/ApiType';
+import { createGenerateMessageAdapter } from '../adapter';
 import { createGenerateMessageAdapterContext } from '../context';
+import { strictProcessor } from '../processor';
 import type { GenerateMessageRequest, GenerateMessageResponse, GenerateMessageStreamEvent } from '../types';
 import { OpenAIResponsesCodec as codec } from './codec';
 
@@ -51,6 +53,7 @@ const requests: Record<string, unknown> = {
 		text: null,
 	},
 	'empty input and configuration objects': { input: [], tools: [], reasoning: {}, text: {} },
+	'native function output ID': { input: [{ type: 'function_call_output', call_id: 'x'.repeat(65), output: 'ok' }] },
 	'message type omission, strings and unknown roles': {
 		input: [
 			{ role: 'system', content: 'policy', future: 1 },
@@ -294,6 +297,156 @@ const responses: Record<string, OpenAIResponsesResponse> = {
 };
 
 describe('OpenAI Responses request and response mapping', () => {
+	const chat = { source: ApiType.OpenAIChatCompletions, target: API } as const;
+	it('matches Chat tool results by ID and preserves long custom IDs under strict conversion', async () => {
+		const id = 'x'.repeat(65);
+		const wire = {
+			model: 'm',
+			messages: [
+				{
+					role: 'assistant',
+					content: null,
+					tool_calls: [
+						{ type: 'custom', id, custom: { name: 'lookup', input: 'x' } },
+						{ type: 'function', id: 'f', function: { name: 'lookup', arguments: '{}' } },
+					],
+				},
+				{ role: 'tool', tool_call_id: 'f', content: 'first' },
+				{ role: 'tool', tool_call_id: id, content: 'ok' },
+			],
+		};
+		const original = structuredClone(wire);
+		const adapter = createGenerateMessageAdapter({ ...chat, processors: [strictProcessor()] });
+		const { body } = await adapter.request(wire);
+		expect(OpenAIResponsesRequestSchema.parse(body).input).toStrictEqual([
+			{ type: 'custom_tool_call', call_id: id, name: 'lookup', input: 'x' },
+			{ type: 'function_call', call_id: 'f', name: 'lookup', arguments: '{}' },
+			{ type: 'function_call_output', call_id: 'f', output: 'first' },
+			{ type: 'custom_tool_call_output', call_id: id, output: 'ok' },
+		]);
+		expect(adapter.context.diagnostics).toEqual([]);
+		expect(wire).toStrictEqual(original);
+	});
+	it('pairs repeated legacy Chat calls without stealing the ID of a later modern call', async () => {
+		const name = 'x'.repeat(64);
+		const wire = {
+			model: 'm',
+			messages: [
+				{ role: 'assistant', content: null, function_call: { name, arguments: '{}' } },
+				{ role: 'function', name, content: 'ok' },
+				{ role: 'assistant', content: null, function_call: { name, arguments: '{"n":2}' } },
+				{ role: 'function', name, content: 'again' },
+				{
+					role: 'assistant',
+					content: null,
+					tool_calls: [{ type: 'custom', id: 'call_legacy_1', custom: { name, input: 'x' } }],
+				},
+				{ role: 'tool', tool_call_id: 'call_legacy_1', content: 'custom' },
+			],
+		};
+		const original = structuredClone(wire);
+		const adapter = createGenerateMessageAdapter({ ...chat, processors: [strictProcessor()] });
+		const { body } = await adapter.request(wire);
+		expect(OpenAIResponsesRequestSchema.parse(body).input).toStrictEqual([
+			{ type: 'function_call', call_id: 'call_legacy_2', name, arguments: '{}' },
+			{ type: 'function_call_output', call_id: 'call_legacy_2', output: 'ok' },
+			{ type: 'function_call', call_id: 'call_legacy_3', name, arguments: '{"n":2}' },
+			{ type: 'function_call_output', call_id: 'call_legacy_3', output: 'again' },
+			{ type: 'custom_tool_call', call_id: 'call_legacy_1', name, input: 'x' },
+			{ type: 'custom_tool_call_output', call_id: 'call_legacy_1', output: 'custom' },
+		]);
+		expect(adapter.context.diagnostics.map(({ code, path }) => [code, path])).toEqual([
+			['default', 'messages[0].function_call.id'],
+			['default', 'messages[2].function_call.id'],
+		]);
+		expect(wire).toStrictEqual(original);
+		const strict = createGenerateMessageAdapter({ ...chat, processors: [strictProcessor({ codes: ['default'] })] });
+		await expect(strict.request(wire)).rejects.toMatchObject({
+			diagnostic: { code: 'default', path: 'messages[0].function_call.id' },
+		});
+		expect(wire).toStrictEqual(original);
+	});
+	it('does not attach an unmatched legacy result to a modern custom call or a differently named legacy call', async () => {
+		const adapter = createGenerateMessageAdapter(chat);
+		const { body } = await adapter.request({
+			model: 'm',
+			messages: [
+				{
+					role: 'assistant',
+					content: null,
+					tool_calls: [{ type: 'custom', id: 'function_a', custom: { name: 'a', input: 'x' } }],
+				},
+				{ role: 'assistant', content: null, function_call: { name: 'b', arguments: '{}' } },
+				{ role: 'function', name: 'a', content: 'orphan' },
+				{ role: 'function', name: 'b', content: 'paired' },
+			],
+		});
+		expect(OpenAIResponsesRequestSchema.parse(body).input).toMatchObject([
+			{ type: 'custom_tool_call', call_id: 'function_a' },
+			{ type: 'function_call', call_id: 'call_legacy_1' },
+			{ type: 'function_call_output', call_id: 'call_legacy_2', output: 'orphan' },
+			{ type: 'function_call_output', call_id: 'call_legacy_1', output: 'paired' },
+		]);
+		expect(adapter.context.diagnostics).toContainEqual(
+			expect.objectContaining({ code: 'drop', path: 'messages[2].name' }),
+		);
+	});
+	it('still rejects lossy remapping of explicit Chat function IDs in strict mode', async () => {
+		const id = 'x'.repeat(65);
+		const adapter = createGenerateMessageAdapter({ ...chat, processors: [strictProcessor()] });
+		await expect(
+			adapter.request({
+				model: 'm',
+				messages: [
+					{
+						role: 'assistant',
+						content: null,
+						tool_calls: [{ type: 'function', id, function: { name: 'lookup', arguments: '{}' } }],
+					},
+					{ role: 'tool', tool_call_id: id, content: 'ok' },
+				],
+			}),
+		).rejects.toMatchObject({ diagnostic: { code: 'lossy', path: 'input[0].call_id', api: API } });
+	});
+	it('remaps oversized legacy Chat result IDs without truncating distinct names into one ID', async () => {
+		const adapter = createGenerateMessageAdapter({ source: ApiType.OpenAIChatCompletions, target: API });
+		const prefix = 'f'.repeat(55);
+		const { body } = await adapter.request({
+			model: 'm',
+			messages: [prefix, `${prefix}a`, `${prefix}b`].map((name) => ({ role: 'function', name, content: 'ok' })),
+		});
+		expect(OpenAIResponsesRequestSchema.parse(body).input).toEqual([
+			{ type: 'function_call_output', call_id: `function_${prefix}`, output: 'ok' },
+			{ type: 'function_call_output', call_id: 'call_1', output: 'ok' },
+			{ type: 'function_call_output', call_id: 'call_2', output: 'ok' },
+		]);
+		expect(adapter.context.diagnostics.filter((d) => d.code === 'lossy').map((d) => d.path)).toEqual([
+			'input[1].call_id',
+			'input[2].call_id',
+		]);
+	});
+	it('keeps calls linked to remapped outputs and reserves IDs from later items', () => {
+		const ctx = context(OTHER);
+		const id = 'x'.repeat(65);
+		const wire = codec.encodeRequest(
+			{
+				messages: [
+					{ role: 'assistant', content: [{ type: 'tool-call', id, name: 'lookup', arguments: '{}' }] },
+					{
+						role: 'tool',
+						content: [id, 'call_1', ''].map((toolCallId) => ({ type: 'tool-result', toolCallId, content: 'ok' })),
+					},
+				],
+			},
+			ctx,
+		);
+		expect(wire.input).toMatchObject([
+			{ type: 'function_call', call_id: 'call_2' },
+			{ type: 'function_call_output', call_id: 'call_2' },
+			{ type: 'function_call_output', call_id: 'call_1' },
+			{ type: 'function_call_output', call_id: 'call_3' },
+		]);
+	});
 	for (const [name, value] of Object.entries(requests))
 		it(`request round trip: ${name}`, () => {
 			const wire = OpenAIResponsesRequestSchema.parse(value);

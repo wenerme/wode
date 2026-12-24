@@ -220,6 +220,59 @@ const responseSamples: Record<string, OpenAIChatCompletionsResponse> = {
 
 describe('OpenAIChatCompletionsCodec request round trips', () => {
 	for (const [name, wire] of Object.entries(requestSamples)) it(name, () => roundTripRequest(wire));
+	it('keeps native Chat extensions to instruction content and stop lists', () => {
+		roundTripRequest({
+			model: 'm',
+			messages: [{ role: 'system', content: [{ type: 'image_url', image_url: { url: 'https://example.test/a' } }] }],
+			stop: [],
+		});
+	});
+	it('drops non-text Anthropic system parts and empty stops without moving user content', async () => {
+		const adapter = createGenerateMessageAdapter({ source: ApiType.AnthropicMessages, target: API });
+		const policy = { type: 'text', text: 'policy' };
+		const user = { type: 'text', text: 'question' };
+		const image = { type: 'image', source: { type: 'url', url: 'https://example.test/a' } };
+		const { body } = await adapter.request({
+			model: 'm',
+			max_tokens: 64,
+			system: [policy, image],
+			messages: [{ role: 'user', content: [user, image] }],
+			stop_sequences: [],
+		});
+		expect(body).not.toHaveProperty('stop');
+		expect(OpenAIChatCompletionsRequestSchema.parse(body).messages).toEqual([
+			{ role: 'system', content: [policy] },
+			{ role: 'user', content: [user, { type: 'image_url', image_url: { url: image.source.url } }] },
+		]);
+		expect(codes(adapter.context.diagnostics)).toEqual(expect.arrayContaining(['drop:system[1]', 'drop:stop']));
+	});
+	it('keeps system and developer roles separate and limits cross-protocol stops to four', () => {
+		const ctx = makeCtx(ApiType.AnthropicMessages);
+		const image = { type: 'image' as const, url: 'https://example.test/a' };
+		const text = { type: 'text' as const, text: 'developer only' };
+		const wire = codec.encodeRequest(
+			{
+				model: 'm',
+				messages: [
+					{ role: 'system', content: [image] },
+					{ role: 'developer', content: [image, text] },
+				],
+				stop: ['a', 'b', 'c', 'd', 'e'],
+			},
+			ctx,
+		);
+		expect(wire.messages).toEqual([
+			{ role: 'system', content: '' },
+			{ role: 'developer', content: [text] },
+		]);
+		expect(wire.stop).toEqual(['a', 'b', 'c', 'd']);
+		expect(codes(ctx.diagnostics)).toEqual([
+			'drop:messages[0].content[0]',
+			'lossy:messages[0].content',
+			'drop:messages[1].content[0]',
+			'lossy:stop',
+		]);
+	});
 	it('preserves legacy function result names and nullable content without adding tool_call_id', () => {
 		const request = roundTripRequest({
 			model: 'gpt-chat',
@@ -398,6 +451,210 @@ describe('OpenAIChatCompletionsCodec response round trips', () => {
 			],
 		});
 		expect(adapter.context.diagnostics).toEqual([]);
+	});
+	it('keeps outer refusals across in-place and immutable onResponse replacements', async () => {
+		const replacement = Object.freeze({ type: 'refusal' as const, text: 'replaced' });
+		const adapter = createGenerateMessageAdapter({
+			source: API,
+			target: API,
+			processors: [
+				{
+					name: 'in-place',
+					onResponse(response) {
+						for (const { message } of response.choices) message.content.fill(replacement);
+					},
+				},
+				{
+					name: 'immutable',
+					onResponse(response) {
+						return {
+							...response,
+							choices: response.choices.map((choice) => ({
+								...choice,
+								message: {
+									...choice.message,
+									content: choice.message.content.map((part, i) =>
+										part.type === 'refusal' ? { type: part.type, text: `${part.text}-${i}` } : part,
+									),
+								},
+							})),
+						};
+					},
+				},
+			],
+		});
+		const choice = { index: 0, finish_reason: 'stop' };
+		const wire = {
+			...responseSamples.text!,
+			choices: [
+				{ ...choice, message: { role: 'assistant', content: null, refusal: 'outer' } },
+				{
+					...choice,
+					index: 1,
+					message: { role: 'assistant', content: [{ type: 'refusal', refusal: 'inner' }], refusal: 'outer' },
+				},
+			],
+		};
+		expect(await adapter.response(wire)).toStrictEqual({
+			...wire,
+			choices: [
+				{ ...choice, message: { role: 'assistant', content: null, refusal: 'replaced-0' } },
+				{
+					...choice,
+					index: 1,
+					message: { role: 'assistant', content: [{ type: 'refusal', refusal: 'replaced-0' }], refusal: 'replaced-1' },
+				},
+			],
+		});
+		expect(replacement).not.toHaveProperty('hints');
+	});
+	it('encodes an outer refusal when onResponse replaces the entire message without hints', async () => {
+		const adapter = createGenerateMessageAdapter({
+			source: API,
+			target: API,
+			processors: [
+				{
+					name: 'replace-message',
+					onResponse({ choices }) {
+						choices[0]!.message = { role: 'assistant', content: [{ type: 'refusal', text: 'new' }] };
+					},
+				},
+			],
+		});
+		const choice = { index: 0, finish_reason: 'stop' };
+		const message = { role: 'assistant', content: null, refusal: 'outer' };
+		const wire = { ...responseSamples.text!, choices: [{ ...choice, message }] };
+		expect(await adapter.response(wire)).toStrictEqual({
+			...wire,
+			choices: [{ ...choice, message: { ...message, refusal: 'new' } }],
+		});
+	});
+	it('does not hide newly inline refusals behind the original null content', async () => {
+		const adapter = createGenerateMessageAdapter({
+			source: API,
+			target: API,
+			processors: [
+				{
+					name: 'opt-out',
+					onResponse({ choices }) {
+						choices[0]!.message.content[0] = {
+							type: 'refusal',
+							text: 'inline',
+							hints: { [API]: { messageRefusal: false } },
+						};
+					},
+				},
+			],
+		});
+		const choice = { index: 0, finish_reason: 'stop' };
+		const message = { role: 'assistant', content: null, refusal: 'outer' };
+		const wire = { ...responseSamples.text!, choices: [{ ...choice, message }] };
+		expect(await adapter.response(wire)).toStrictEqual({
+			...wire,
+			choices: [
+				{ ...choice, message: { ...message, content: [{ type: 'refusal', refusal: 'inline' }], refusal: null } },
+			],
+		});
+	});
+	it.each(['delete', 'reverse'])('matches outer refusals by choice index after %s', async (operation) => {
+		const adapter = createGenerateMessageAdapter({
+			source: API,
+			target: API,
+			processors: [
+				{
+					name: 'edit-choices',
+					onResponse({ choices }) {
+						choices[0]!.message.content = [
+							{ type: 'text', text: 'edited' },
+							{ type: 'refusal', text: 'new' },
+							{ type: 'text', text: ' too' },
+						];
+						if (operation === 'delete') choices.pop();
+						else choices.reverse();
+					},
+				},
+			],
+		});
+		const choice = { index: 7, finish_reason: 'stop' };
+		const other = { index: 2, finish_reason: 'stop', message: { role: 'assistant', content: 'other' } };
+		const message = { role: 'assistant', content: 'original', refusal: 'outer' };
+		const wire = { ...responseSamples.text!, choices: [{ ...choice, message }, other] };
+		const edited = { ...choice, message: { ...message, content: 'edited too', refusal: 'new' } };
+		expect(await adapter.response(wire)).toStrictEqual({
+			...wire,
+			choices: operation === 'delete' ? [edited] : [other, edited],
+		});
+	});
+	it.each(['before', 'after'])('does not infer placement for duplicate choice indices %s onResponse', async (when) => {
+		const adapter = createGenerateMessageAdapter({
+			source: API,
+			target: API,
+			processors: [
+				{
+					name: 'ambiguous-index',
+					onResponse({ choices }) {
+						choices[0]!.message.content = [{ type: 'refusal', text: 'new' }];
+						choices[1]!.index = when === 'before' ? 1 : 0;
+					},
+				},
+			],
+		});
+		const first = { index: 0, finish_reason: 'stop', message: { role: 'assistant', content: [], refusal: 'outer' } };
+		const other = {
+			index: when === 'before' ? 0 : 1,
+			finish_reason: 'stop',
+			message: { role: 'assistant', content: '' },
+		};
+		const wire = { ...responseSamples.text!, choices: [first, other] };
+		expect(await adapter.response(wire)).toStrictEqual({
+			...wire,
+			choices: [
+				{ ...first, message: { role: 'assistant', content: [{ type: 'refusal', refusal: 'new' }], refusal: null } },
+				{ ...other, index: when === 'before' ? 1 : 0 },
+			],
+		});
+	});
+	it('does not infer an outer refusal after removal, split, movement or explicit opt-out', async () => {
+		const adapter = createGenerateMessageAdapter({
+			source: API,
+			target: API,
+			processors: [
+				{
+					name: 'edit',
+					onResponse({ choices }) {
+						const part = { type: 'refusal' as const, text: 'new' };
+						choices[0]!.message.content.pop();
+						choices[1]!.message.content.splice(1, 1, part, part);
+						const moved = choices[2]!.message.content;
+						choices[2]!.message.content = [part, moved[0]!];
+						choices[3]!.message.content[1] = { ...part, hints: { [API]: { messageRefusal: false } } };
+						delete choices[4]!.message.content[1]!.hints;
+					},
+				},
+				{
+					name: 'replace-after-opt-out',
+					onResponse({ choices }) {
+						choices[4]!.message.content[1] = { type: 'refusal', text: 'new' };
+					},
+				},
+			],
+		});
+		const makeChoice = (index: number, refusal: string | null, ...texts: string[]) => ({
+			index,
+			finish_reason: 'stop',
+			message: { role: 'assistant', content: texts.map((text) => ({ type: 'refusal', refusal: text })), refusal },
+		});
+		const wire = { ...responseSamples.text!, choices: [0, 1, 2, 3, 4].map((i) => makeChoice(i, 'outer', 'inner')) };
+		expect(await adapter.response(wire)).toStrictEqual({
+			...wire,
+			choices: [
+				makeChoice(0, null, 'inner'),
+				makeChoice(1, null, 'inner', 'new', 'new'),
+				makeChoice(2, null, 'new', 'inner'),
+				makeChoice(3, null, 'inner', 'new'),
+				makeChoice(4, null, 'inner', 'new'),
+			],
+		});
 	});
 	it('maps finish reasons and usage details', () => {
 		const response = roundTripResponse(responseSamples.tools!);

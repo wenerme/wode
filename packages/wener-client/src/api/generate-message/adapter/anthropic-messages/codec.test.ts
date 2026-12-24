@@ -469,6 +469,39 @@ describe('AnthropicMessagesCodec request round trip', () => {
 		);
 	});
 
+	it('rejects a negative converted token limit but accepts zero', () => {
+		const ctx = makeCtx(ApiType.OpenAIChatCompletions, API);
+		const request = { model: 'claude', messages: [{ role: 'user', content: [] }] };
+		expect(codec.encodeRequest({ ...request, maxOutputTokens: 0 }, ctx).max_tokens).toBe(0);
+		expect(() => codec.encodeRequest({ ...request, maxOutputTokens: -1 }, ctx)).toThrow(/max_tokens/);
+		expect(codes(ctx.diagnostics)).toEqual(['invalid:maxOutputTokens']);
+	});
+
+	it('translates only integer budgets in the intersection of the source and target domains', () => {
+		const ctx = makeCtx(ApiType.GoogleGenerativeAI, API);
+		const encode = (maxOutputTokens: number) =>
+			codec.encodeRequest({ model: 'claude', messages: [], maxOutputTokens }, ctx).max_tokens;
+		expect(encode(0x7fff_ffff)).toBe(0x7fff_ffff);
+		for (const budget of [0x8000_0000, 3_436_324_476_420_097, 0.5, Number.NaN]) {
+			expect(() => encode(budget)).toThrow(/max_tokens/);
+		}
+		expect(codes(ctx.diagnostics)).toEqual(Array(4).fill('invalid:maxOutputTokens'));
+	});
+
+	it.each([
+		{ source: ApiType.OpenAIChatCompletions, input: { messages: [{ role: 'user', content: 'Hi' }], max_tokens: 64 } },
+		{ source: ApiType.OpenAIResponses, input: { input: 'Hi', max_output_tokens: 64 } },
+	])('omits the redundant parallel flag only for disabled tools from $source', async ({ source, input }) => {
+		for (const tool_choice of ['none', 'auto'] as const) {
+			const adapter = createGenerateMessageAdapter({ source, target: API });
+			const { body } = await adapter.request({ ...input, model: 'claude', tool_choice, parallel_tool_calls: false });
+			expect(AnthropicMessagesRequestSchema.parse(body).tool_choice).toStrictEqual(
+				tool_choice === 'none' ? { type: 'none' } : { type: 'auto', disable_parallel_tool_use: true },
+			);
+			expect(adapter.context.diagnostics).toEqual([]);
+		}
+	});
+
 	it('works through the adapter', async () => {
 		const adapter = createGenerateMessageAdapter({ source: API, target: API, getCodec: () => codec });
 		const wire = requestSamples['parallel tool calls and tool results']!;
@@ -566,6 +599,18 @@ describe('AnthropicMessagesCodec request round trip', () => {
 			});
 		});
 
+		it('rejects a negative Gemini budget before checking the forced tool allowlist', async () => {
+			const adapter = createGenerateMessageAdapter({ source, target: API, model: 'test-model' });
+			await expect(
+				adapter.request({
+					...request,
+					generationConfig: { maxOutputTokens: -8266092841533439 },
+					toolConfig: { functionCallingConfig: { mode: 'ANY', allowedFunctionNames: ['unknown_root', 'other'] } },
+				}),
+			).rejects.toThrow(/max_tokens >= 0/);
+			expect(codes(adapter.context.diagnostics)).toEqual(['invalid:maxOutputTokens']);
+		});
+
 		it.each([
 			{ choice: 'any', names: undefined },
 			{ choice: 'named', names: ['unknown_root'] },
@@ -575,6 +620,22 @@ describe('AnthropicMessagesCodec request round trip', () => {
 			const toolConfig = { functionCallingConfig: { mode: 'ANY', ...(names && { allowedFunctionNames: names }) } };
 			await expect(adapter.request({ ...request, toolConfig })).rejects.toThrow(/tool choice/);
 			expect(codes(adapter.context.diagnostics)).toEqual(['drop:tools[0].parameters', 'invalid:toolChoice']);
+		});
+
+		it('never widens a Gemini ANY allowlist even when all declared schemas are supported', async () => {
+			const adapter = createGenerateMessageAdapter({ source, target: API, model: 'test-model' });
+			const input = {
+				...request,
+				tools: [
+					{ functionDeclarations: ['a', 'b', 'c'].map((name) => ({ name, parametersJsonSchema: { type: 'object' } })) },
+				],
+				toolConfig: { functionCallingConfig: { mode: 'ANY', allowedFunctionNames: ['a', 'b'] } },
+			};
+			const { body } = await adapter.request(input);
+			expect(body).toMatchObject({ tools: [{ name: 'a' }, { name: 'b' }], tool_choice: { type: 'any' } });
+			expect(codes(adapter.context.diagnostics)).toContain('drop:tools[2]');
+			input.toolConfig.functionCallingConfig.allowedFunctionNames = ['d', 'e'];
+			await expect(adapter.request(input)).rejects.toThrow(/tool choice/);
 		});
 
 		it('rejects a forced Gemini allowlist if only tools outside it survive', async () => {
@@ -649,6 +710,33 @@ describe('AnthropicMessagesCodec request round trip', () => {
 });
 
 describe('AnthropicMessagesCodec response round trip', () => {
+	it.each(['function_call_output', 'custom_tool_call_output'])('diagnoses %s only in responses', async (type) => {
+		const options = { source: API, target: ApiType.OpenAIResponses };
+		const output = { type, call_id: 'call1', output: 'result' };
+		const wire = {
+			model: 'claude',
+			output: [output, { type: 'function_call', call_id: 'call2', name: 'lookup', arguments: '{}' }],
+		};
+		const adapter = createGenerateMessageAdapter(options);
+		const body = await adapter.response(wire);
+		expect(AnthropicMessagesResponseSchema.parse(body).content).toStrictEqual([
+			{ type: 'tool_use', id: 'call2', name: 'lookup', input: {} },
+		]);
+		const path = 'choices[0].message.content[0]';
+		expect(codes(adapter.context.diagnostics)).toEqual([`drop:${path}`]);
+		const strict = createGenerateMessageAdapter({ ...options, processors: [strictProcessor()] });
+		await expect(strict.response(wire)).rejects.toMatchObject({
+			name: 'GenerateMessageDiagnosticError',
+			diagnostic: { code: 'drop', path },
+		});
+
+		const reverse = createGenerateMessageAdapter({ source: options.target, target: API });
+		const request = await reverse.request({ model: 'claude', input: [output], max_output_tokens: 64 });
+		expect(AnthropicMessagesRequestSchema.parse(request.body).messages).toStrictEqual([
+			{ role: 'user', content: [{ type: 'tool_result', tool_use_id: 'call1', content: 'result' }] },
+		]);
+	});
+
 	for (const [name, wire] of Object.entries(responseSamples)) {
 		it(name, () => {
 			roundTripResponse(wire);

@@ -336,10 +336,62 @@ function decodeResponseFormat(value: unknown, request: GenerateMessageRequest): 
 	return false;
 }
 
+// Legacy Chat links results by name, not ID. Materialize pairs before request
+// processors run, reserving explicit IDs even when they occur later in history.
+function linkLegacyFunctionsForResponses(messages: GenerateMessage[], ctx: Ctx): void {
+	const reserved = new Set<string>();
+	for (const message of messages) {
+		if (hint(message, 'legacyFunction')) continue;
+		for (const part of message.content) {
+			if (part.type === 'tool-call') reserved.add(part.id);
+			if (part.type === 'tool-result') reserved.add(part.toolCallId);
+		}
+	}
+	let next = 1;
+	const allocate = (path: string) => {
+		while (reserved.has(`call_legacy_${next}`)) next++;
+		const id = `call_legacy_${next++}`;
+		ctx.report({ code: 'default', path, api: API, message: `Generated ${id} for legacy Chat function history` });
+		return id;
+	};
+	const pending = new Map<string, string[]>();
+	for (const [index, message] of messages.entries()) {
+		const call = hint(message, 'legacyFunctionCall');
+		if (isRecord(call) && typeof call.name === 'string' && typeof call.arguments === 'string') {
+			const id = allocate(`messages[${index}].function_call.id`);
+			message.content.push({
+				type: 'tool-call',
+				toolType: 'function',
+				id,
+				name: call.name,
+				arguments: call.arguments,
+				extensions: ext(call, ['name', 'arguments']),
+			});
+			const ids = pending.get(call.name) ?? [];
+			ids.push(id);
+			pending.set(call.name, ids);
+		}
+		if (!hint(message, 'legacyFunction')) continue;
+		const result = message.content[0];
+		if (result?.type !== 'tool-result') continue;
+		const id = result.name === undefined ? undefined : pending.get(result.name)?.shift();
+		if (id) {
+			result.toolCallId = id;
+			// The matched call carries the name; the output references it by ID only.
+			delete result.name;
+			delete message.name;
+		} else if (reserved.has(result.toolCallId)) {
+			// Never attach an orphan legacy result to a modern call by coincidence.
+			result.toolCallId = allocate(`messages[${index}].tool_call_id`);
+		}
+	}
+}
+
 function decodeRequest(wire: ChatRequest, ctx: Ctx): GenerateMessageRequest {
 	const request: GenerateMessageRequest = {
 		messages: wire.messages.map((message) => decodeMessage(message as Wire, ctx)),
 	};
+	if (ctx.target === ApiType.OpenAIResponses) linkLegacyFunctionsForResponses(request.messages, ctx);
 	if (typeof wire.model === 'string') request.model = wire.model;
 	if (wire.stream !== undefined) request.stream = wire.stream ?? undefined;
 	if (wire.stream === null) setHint(request, 'streamNull', true);
@@ -427,7 +479,16 @@ function decodeRequest(wire: ChatRequest, ctx: Ctx): GenerateMessageRequest {
 	return request;
 }
 
-function encodeContentPart(part: GenerateMessagePart, ctx: Ctx, path: string): Wire | undefined {
+function encodeContentPart(
+	part: GenerateMessagePart,
+	role: GenerateMessageRole,
+	ctx: Ctx,
+	path: string,
+): Wire | undefined {
+	if (!sameProtocol(ctx) && (role === 'system' || role === 'developer') && part.type !== 'text') {
+		drop(ctx, path, `Chat ${role} content only supports text; dropped ${part.type}`, API);
+		return undefined;
+	}
 	switch (part.type) {
 		case 'text':
 			return applyExt(part, { type: 'text', text: part.text }, ctx, path);
@@ -555,16 +616,20 @@ function encodeAssistantMessage(message: GenerateMessage, ctx: Ctx, path: string
 	const texts = message.content.filter(
 		(part) => part !== refusal && part.type !== 'reasoning' && part.type !== 'tool-call' && part.type !== 'tool-result',
 	);
-	if (hint(message, 'contentMissing')) {
-		// Keep omitted content when the message contains only tool calls.
-	} else if (hint(message, 'contentNull')) out.content = null;
+	const refusalOnly = refusal && message.content.length === 1 && hint(message, 'contentShape') === undefined;
+	// A processor can move the refusal inline or add content alongside it.
+	const hasRefusalContent = same && texts.length > 0 && message.content.some((part) => part.type === 'refusal');
+	if (!hasRefusalContent && hint(message, 'contentMissing')) {
+		// Keep omitted content when the message contains only tool calls or an outer refusal.
+	} else if (refusalOnly || (!hasRefusalContent && hint(message, 'contentNull'))) out.content = null;
 	else if (hint(message, 'contentShape') === 'string' && texts.every((part) => part.type === 'text'))
 		out.content = texts.map((part) => (part as { text: string }).text).join('');
 	else
-		out.content = texts.map((part, index) => encodeContentPart(part, ctx, `${path}.content[${index}]`)).filter(Boolean);
-	if (same && hint(message, 'refusalPresent')) {
-		out.refusal = refusal?.type === 'refusal' ? refusal.text : null;
-	}
+		out.content = texts
+			.map((part, index) => encodeContentPart(part, message.role, ctx, `${path}.content[${index}]`))
+			.filter(Boolean);
+	if (refusal?.type === 'refusal') out.refusal = refusal.text;
+	else if (same && hint(message, 'refusalPresent')) out.refusal = null;
 	const calls = message.content.filter((part): part is GenerateMessageToolCallPart => part.type === 'tool-call');
 	if (same && calls.length === 0 && hint(message, 'toolCallsNull')) out.tool_calls = null;
 	else if (calls.length || hint(message, 'toolCallsPresent'))
@@ -689,7 +754,7 @@ function encodeMessage(message: GenerateMessage, ctx: Ctx, path: string): Wire[]
 	}
 	if (message.role === 'assistant') return [encodeAssistantMessage(message, ctx, path)];
 	const contentParts = message.content
-		.map((part, index) => encodeContentPart(part, ctx, `${path}.content[${index}]`))
+		.map((part, index) => encodeContentPart(part, message.role, ctx, `${path}.content[${index}]`))
 		.filter(Boolean);
 	const shape = hint(message, 'contentShape');
 	const content =
@@ -718,7 +783,7 @@ function encodeRequest(request: GenerateMessageRequest, ctx: Ctx): OpenAIChatCom
 	const messages: Wire[] = [];
 	if (request.system?.length) {
 		const systemParts = request.system
-			.map((part, index) => encodeContentPart(part, ctx, `system[${index}]`))
+			.map((part, index) => encodeContentPart(part, 'system', ctx, `system[${index}]`))
 			.filter(Boolean);
 		if (!systemParts.length)
 			ctx.report({
@@ -821,7 +886,13 @@ function encodeRequest(request: GenerateMessageRequest, ctx: Ctx): OpenAIChatCom
 	if (request.temperature !== undefined)
 		wire.temperature = clampChatRange(request.temperature, 0, 2, 'temperature', ctx);
 	if (request.topP !== undefined) wire.top_p = clampChatRange(request.topP, 0, 1, 'topP', ctx);
-	if (request.stop !== undefined) wire.stop = hint(request, 'stopString') ? request.stop[0] : request.stop;
+	if (request.stop !== undefined) {
+		if (!sameProtocol(ctx) && !request.stop.length) drop(ctx, 'stop', 'Chat does not accept an empty stop list', API);
+		else if (!sameProtocol(ctx) && request.stop.length > 4) {
+			wire.stop = request.stop.slice(0, 4);
+			ctx.report({ code: 'lossy', path: 'stop', api: API, message: 'Chat accepts only the first four stop sequences' });
+		} else wire.stop = hint(request, 'stopString') ? request.stop[0] : request.stop;
+	}
 	if (request.seed !== undefined) wire.seed = request.seed;
 	if (request.n !== undefined) wire.n = clampChatRange(request.n, 1, 128, 'n', ctx);
 	if (request.presencePenalty !== undefined)
