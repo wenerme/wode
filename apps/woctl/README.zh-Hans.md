@@ -159,7 +159,7 @@ woctl service type sql --typescript
 
 还提供 `ping`、`explain`、`table list`、`table info` 和 `exec`。查询使用参数绑定并强制只读；写入须启用 writable 并提供 `--yes`，MySQL 和 ClickHouse 的 `exec` 还需要 `--confirm-high-risk`。连接配置和各后端参数语法见 [SQL 指南](https://github.com/wenerme/wode/blob/develop/docs/woctl/service/sql.md)。
 
-`woctl svc type list` 可查看所有类型，包括 [`webdav`](https://github.com/wenerme/wode/blob/develop/docs/woctl/service/fs.md)（通过 `woctl fs`）和 [`mcp`](https://github.com/wenerme/wode/blob/develop/docs/woctl/service/mcp.md)。
+`woctl svc type list` 可查看所有类型，包括 [`webdav`](https://github.com/wenerme/wode/blob/develop/docs/woctl/service/fs.md)（通过 `woctl fs`）、[`mcp`](https://github.com/wenerme/wode/blob/develop/docs/woctl/service/mcp.md) 和 [`nats`](https://github.com/wenerme/wode/blob/develop/docs/woctl/service/nats.md)。
 
 ## Redis 与 Valkey
 

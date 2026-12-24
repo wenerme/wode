@@ -149,6 +149,7 @@ describe('wocli AI commands', () => {
 			{ name: 'alidns' },
 			{ name: 'fs' },
 			{ name: 'mcp' },
+			{ name: 'nats' },
 			{ name: 'vault' },
 			{ name: 'system' },
 			{ name: 'http' },

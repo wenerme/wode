@@ -42,6 +42,7 @@ describe('registered domain services', () => {
 			'alidns',
 			'fs',
 			'mcp',
+			'nats',
 			'vault',
 		]);
 		expect(fetch).not.toHaveBeenCalled();

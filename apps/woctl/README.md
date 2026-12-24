@@ -159,7 +159,7 @@ woctl service type sql --typescript
 
 The CLI also provides `ping`, `explain`, `table list`, `table info`, and `exec`. Queries bind parameters and enforce read-only execution. Writes require a writable service and `--yes`; MySQL and ClickHouse `exec` also requires `--confirm-high-risk`. See the [SQL guide](https://github.com/wenerme/wode/blob/develop/docs/woctl/service/sql.md) for connection and parameter syntax.
 
-Use `woctl svc type list` to discover service types, including [`webdav`](https://github.com/wenerme/wode/blob/develop/docs/woctl/service/fs.md) (via `woctl fs`) and [`mcp`](https://github.com/wenerme/wode/blob/develop/docs/woctl/service/mcp.md).
+Use `woctl svc type list` to discover service types, including [`webdav`](https://github.com/wenerme/wode/blob/develop/docs/woctl/service/fs.md) (via `woctl fs`), [`mcp`](https://github.com/wenerme/wode/blob/develop/docs/woctl/service/mcp.md), and [`nats`](https://github.com/wenerme/wode/blob/develop/docs/woctl/service/nats.md).
 
 ## Redis and Valkey
 

@@ -19,6 +19,7 @@ import { SQLCliDefinition } from '@wener/common/service/sql/cli';
 import { createSqlServiceToolClient } from '@wener/common/service/sql/client';
 import { LinearServiceCliBinding } from '@wener/common/service/linear/cli';
 import { FeishuServiceCliBinding } from '@wener/common/service/feishu/cli';
+import { NatsServiceCliBinding } from '@wener/common/service/nats/cli';
 import type { CliHostExtension } from '../createCli';
 import { createFeishuHostExtension } from '../commands/feishu-host';
 import { DnsCliDefinition } from '@wener/common/service/dns/cli';
@@ -147,6 +148,7 @@ export const BuiltinServiceCliBindings: readonly ServiceCliBinding[] = Object.fr
 	}),
 	LinearServiceCliBinding,
 	FeishuServiceCliBinding,
+	NatsServiceCliBinding,
 	defineServiceCliBinding({
 		provider: TencentClsServiceProvider,
 		definition: {

@@ -69,6 +69,7 @@
 	},
 	"devDependencies": {
 		"@clickhouse/client": "^1.25.0",
+		"@nats-io/transport-node": "3.5.0",
 		"@types/node": "^24.13.5",
 		"@types/pg": "^8.23.1",
 		"@types/qrcode": "^1.5.6",

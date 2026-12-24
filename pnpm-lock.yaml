@@ -1201,6 +1201,9 @@ importers:
       '@clickhouse/client':
         specifier: ^1.25.0
         version: 1.25.0
+      '@nats-io/transport-node':
+        specifier: 3.5.0
+        version: 3.5.0
       '@types/node':
         specifier: ^24.13.5
         version: 24.13.5

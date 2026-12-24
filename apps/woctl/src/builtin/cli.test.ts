@@ -7,16 +7,16 @@ import { BuiltinServiceCliBindings } from './cli';
 it('describes built-in bindings without connecting services', () => {
 	const metadata = BuiltinServiceCliBindings.map((binding) => binding.metadata);
 	expect(metadata.map(({ provider }) => provider.name)).toEqual([
-		'sql', 'redis', 'prometheus', 'grafana', 's3', 'linear', 'feishu', 'cls', 'telegram-bot', 'google-analytics', 'powerdns', 'fs',
+		'sql', 'redis', 'prometheus', 'grafana', 's3', 'linear', 'feishu', 'nats', 'cls', 'telegram-bot', 'google-analytics', 'powerdns', 'fs',
 	]);
 	expect(metadata.map(({ definition }) => definition.name)).toEqual([
-		'sql', 'redis', 'prometheus', 'grafana', 's3', 'linear', 'feishu', 'cls', 'telegram-bot', 'google-analytics', 'dns', 'fs',
+		'sql', 'redis', 'prometheus', 'grafana', 's3', 'linear', 'feishu', 'nats', 'cls', 'telegram-bot', 'google-analytics', 'dns', 'fs',
 	]);
 	expect(metadata.map(({ provider }) => provider.provides)).toEqual([
-		['sql'], ['redis'], ['prometheus'], ['grafana'], ['s3'], ['linear'], ['feishu'], ['cls'], ['telegram-bot'], ['google-analytics'],
+		['sql'], ['redis'], ['prometheus'], ['grafana'], ['s3'], ['linear'], ['feishu'], ['nats'], ['cls'], ['telegram-bot'], ['google-analytics'],
 		['dns', 'powerdns'], ['fs'],
 	]);
-	expect(metadata.map(({ capability }) => capability)).toEqual(['sql', ...Array(9).fill(undefined), 'dns', 'fs']);
+	expect(metadata.map(({ capability }) => capability)).toEqual(['sql', ...Array(10).fill(undefined), 'dns', 'fs']);
 	expect(metadata[0]?.provider.aliases).toContain('postgresql');
 	expect(metadata[1]?.definition.aliases).toContain('valkey');
 	expect(metadata[2]?.definition.aliases).toContain('prom');
@@ -83,6 +83,7 @@ it('reuses the typed tool clients and forwards the selected service and abort si
 		s3: [],
 		linear: { id: 'fixture-user', name: 'Fixture User' },
 		feishu: { identity: 'tenant', appId: 'cli_fixture', principalId: 'cli_fixture', principal: 'cli_fixture:cli_fixture' },
+		nats: { ok: true, rttMs: 0 },
 		cls: { Context: '', ListOver: true, RequestId: 'fixture-request', Results: [] },
 		'telegram-bot': { ok: true, result: { id: 1, is_bot: true, first_name: 'Fixture' } },
 		'google-analytics': { accountSummaries: [] },

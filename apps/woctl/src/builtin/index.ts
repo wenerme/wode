@@ -5,6 +5,7 @@ import { GoogleAnalyticsServiceProvider } from '@wener/common/service/google-ana
 import { GrafanaServiceProvider } from '@wener/common/service/grafana';
 import { FeishuServiceProvider } from '@wener/common/service/feishu';
 import { McpServiceProvider } from '@wener/common/service/mcp';
+import { NatsServiceProvider } from '@wener/common/service/nats';
 import { VaultServiceProvider } from '@wener/common/service/vault';
 import { OpenObserveServiceProvider } from '@wener/common/service/openobserve';
 import { PrometheusServiceProvider } from '@wener/common/service/prometheus';
@@ -50,6 +51,7 @@ export const BuiltinServiceProviders = Object.freeze([
 	AlidnsServiceProvider,
 	FsServiceProvider,
 	McpServiceProvider,
+	NatsServiceProvider,
 	VaultServiceProvider,
 ]);
 

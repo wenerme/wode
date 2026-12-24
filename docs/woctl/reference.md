@@ -673,6 +673,10 @@ Version: 0.2.0. Catalog schema: 1.
   - ` event ` — Discover Feishu events and listen in the foreground with a native event source
     - ` types ` — List known Feishu event types without contacting Feishu
     - ` listen ` — Listen for Feishu events as JSONL over the native WebSocket event source (bot identity only)
+- ` nats ` — Check and send Core NATS messages
+  - ` ping ` — Measure a protocol round trip
+  - ` publish ` — Publish and flush one message; requires --yes and a writable service
+  - ` request ` — Send one request and wait for a reply; requires --yes and a writable service
 - ` cls ` — Query Tencent Cloud Log Service (CLS) logs and list log topics
   - ` query ` — Search one or more CLS log topics
   - ` topics ` — List CLS log topics
@@ -16406,6 +16410,89 @@ Options:
 | ` --reconnect-delay ` | string | Initial reconnect delay in milliseconds (default 250) |  |
 | ` --quiet ` | boolean | Suppress listener progress on stderr |  |
 | ` --redact ` | boolean | Redact sensitive values in displayed output; defaults to original data |  |
+
+### ` nats `
+
+Check and send Core NATS messages
+
+Usage:
+
+```text
+woctl nats
+```
+
+Availability: configured service with provider ` nats `.
+
+Options:
+
+| Option | Type | Description | Default |
+| --- | --- | --- | --- |
+| ` --service ` | string | Select a service by name |  |
+| ` --list-services ` | boolean | List available services of the same type in the current context |  |
+| ` --output-file ` | string | Write the formatted result to a file; - writes to stdout |  |
+| ` --redact ` | boolean | Redact sensitive values in displayed output; defaults to original data |  |
+
+Examples:
+
+```sh
+woctl nats ping
+```
+
+### ` nats ping `
+
+Measure a protocol round trip
+
+Usage:
+
+```text
+woctl nats ping
+```
+
+Availability: configured service with provider ` nats `.
+
+Examples:
+
+```sh
+woctl nats ping
+```
+
+### ` nats publish `
+
+Publish and flush one message; requires --yes and a writable service
+
+Usage:
+
+```text
+woctl nats publish <subject>
+```
+
+Availability: configured service with provider ` nats `.
+
+Options:
+
+| Option | Type | Description | Default |
+| --- | --- | --- | --- |
+| ` --data ` | string | Literal UTF-8 message (up to 65536 bytes) |  |
+| ` --yes ` | boolean | Confirm the write operation |  |
+
+### ` nats request `
+
+Send one request and wait for a reply; requires --yes and a writable service
+
+Usage:
+
+```text
+woctl nats request <subject>
+```
+
+Availability: configured service with provider ` nats `.
+
+Options:
+
+| Option | Type | Description | Default |
+| --- | --- | --- | --- |
+| ` --data ` | string | Literal UTF-8 message (up to 65536 bytes) |  |
+| ` --yes ` | boolean | Confirm the write operation |  |
 
 ### ` cls `
 
@@ -48636,6 +48723,94 @@ type Output = unknown;
 ```
 
 Annotations: ` readOnlyHint: false `, ` destructiveHint: true `, ` writeRisk: high-risk-write `
+
+### ` nats ` — NATS
+
+Check Core NATS connectivity, publish a message or request a single reply.
+
+Capabilities: ` nats `
+
+Examples:
+
+Measure a protocol round trip.
+
+```sh
+woctl nats ping
+```
+
+Provider options:
+
+```typescript
+export type NatsServiceOptions = {
+  clientName?: string;
+  connectTimeoutMs?: number;
+  timeoutMs?: number;
+  token?: string;
+  username?: string;
+  password?: string;
+  tls?: {
+    mode: "required" | "disabled";
+    handshakeFirst?: boolean;
+  };
+};
+```
+
+#### Static tools
+
+##### ` ping `
+
+Measure a Core NATS protocol round trip.
+
+```typescript
+type Input = Record<string, never>;
+
+type Output = {
+  ok: true;
+  rttMs: number;
+  [key: string]: unknown;
+};
+```
+
+Annotations: ` readOnlyHint: true `, ` destructiveHint: false `
+
+##### ` publish `
+
+Publish one UTF-8 message and flush. No subscriber acknowledgement.
+
+```typescript
+type Input = {
+  subject: string;
+  data: string;
+};
+
+type Output = {
+  subject: string;
+  bytes: number;
+  [key: string]: unknown;
+};
+```
+
+Annotations: ` readOnlyHint: false `, ` destructiveHint: true `, ` writeRisk: write `
+
+##### ` request `
+
+Send one Core NATS request and wait for one UTF-8 reply.
+
+```typescript
+type Input = {
+  subject: string;
+  data: string;
+};
+
+type Output = {
+  subject: string;
+  bytes: number;
+  reply: string;
+  [key: string]: unknown;
+};
+```
+
+Annotations: ` readOnlyHint: false `, ` destructiveHint: true `, ` writeRisk: write `
 
 ### ` vault ` — Vault / OpenBao
 

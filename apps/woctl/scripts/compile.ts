@@ -88,6 +88,7 @@ try {
 			`__WOCTL_NATIVE_ROOTS__=${nativeRoots}`,
 			`--outfile=${candidate}`,
 			'src/cli/main.ts',
+			'src/native/nats-worker.ts',
 		],
 		{ cwd: app, stdio: 'inherit' },
 	);

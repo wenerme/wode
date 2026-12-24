@@ -89,7 +89,7 @@ describe('service configuration environment references', () => {
 		expect(() => resolveConfigEnvString('${env.A}', getEnv)).toThrow(/^Unable to read environment variable A$/u);
 	});
 
-	it('maps legacy keys across provider aliases and preserves explicitly deferred options', () => {
+	it('maps legacy keys across provider aliases, ignores nats, and preserves explicitly deferred options', () => {
 		const source = normalizeCliServices([{ name: 'dav', type: 'dav', options: {
 			usernameEnv: 'OLD_USER', password: '${env.PASS}', data: { apiKeyEnv: 'not-a-provider-option' },
 		} }]).dav;
@@ -112,6 +112,12 @@ describe('service configuration environment references', () => {
 			expect(resolveCliServiceConfigEnv(cfg, (name) => (name === 'SECRET_VAR' ? 'resolved-val' : undefined)).options)
 				.toEqual({ [canonicalKey]: 'resolved-val' });
 		}
+
+		// Brand-new nats service does not rewrite legacy *Env keys.
+		const natsCfg = normalizeCliServices([{ name: 'bus', type: 'nats', options: { tokenEnv: 'NATS_TOKEN', passwordEnv: 'NATS_PASS' } }]).bus;
+		const natsLookup = vi.fn(() => 'secret');
+		expect(resolveCliServiceConfigEnv(natsCfg, natsLookup).options).toEqual({ tokenEnv: 'NATS_TOKEN', passwordEnv: 'NATS_PASS' });
+		expect(natsLookup).not.toHaveBeenCalled();
 	});
 
 	it('enforces URL component safety on dataBaseUrl and adminBaseUrl options', () => {

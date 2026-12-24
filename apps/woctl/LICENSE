@@ -236,7 +236,7 @@ Copyright 2026 Alexey Zaytsev
 
 ## Native service drivers
 
-The [ClickHouse JavaScript client](https://github.com/ClickHouse/clickhouse-js), copyright 2016–2024 ClickHouse, Inc., is bundled under the Apache License, Version 2.0, reproduced above.
+The [ClickHouse JavaScript client](https://github.com/ClickHouse/clickhouse-js), copyright 2016–2024 ClickHouse, Inc., and the [NATS JavaScript client](https://github.com/nats-io/nats.js) (`@nats-io/transport-node` and `@nats-io/nats-core`) are bundled under the Apache License, Version 2.0, reproduced above. The bundled NATS libraries include `@nats-io/nkeys` and `@nats-io/nuid` under the same license. Copyright 2013–2018 The NATS Authors (Node transport); copyright 2016–2018 The NATS Authors (NUID).
 
 ### mysql2
 

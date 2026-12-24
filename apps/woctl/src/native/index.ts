@@ -20,6 +20,7 @@ import { createNativeFeishuEventSourceFactory } from './feishu-event';
 import { listNativeFiles } from './file-list';
 import { renameNativeFile } from './file-output';
 import { connectMcpServer } from './mcp';
+import { createNativeNatsConnection } from './nats';
 import { createPdfCommand } from './pdf';
 import { createNativeRedisDriver } from './redis';
 import { createNativeRenderHost } from './render-host';
@@ -64,6 +65,7 @@ export function createNativeHost(options: { config: string }): CliHost {
 					}
 					: undefined,
 			},
+			{ name: 'nats', providerPorts: () => ({ nats: { connect: createNativeNatsConnection } }) },
 			{ name: 'vault', providerPorts: ({ config }) => config ? { vault: { ...vault.connection(config) } } : undefined },
 			{ name: 'linear-secrets', providerPorts: ({ config: snapshot }) => snapshot
 				? { linear: { ...createNativeServiceSecretPort(config, snapshot, ['linear'], getSecret) } } : undefined },

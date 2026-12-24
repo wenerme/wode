@@ -66,6 +66,7 @@ woctl --config ./woctl.yaml search 'TypeScript documentation' --limit 5 --json
 | [Apollo](service/apollo.md) | ConfigService、Portal、Admin、release diff/publish 和 namespace 文档 patch |
 | [Prometheus](service/prometheus.md) | Prometheus/VictoriaMetrics 兼容的 PromQL、range、series、labels 和 metadata 查询 |
 | [MCP](service/mcp.md) | stdio/HTTP 服务器、tools、resources、调用 |
+| [NATS](service/nats.md) | Core NATS 连接、发布和请求响应 |
 | [Vault / OpenBao](service/vault.md) | 健康、身份和 KV v1/v2；密钥使用独立保密输出端口 |
 | [文件和 WebDAV](service/fs.md) | `type: fs` 按 URL 选择本地、S3 或 WebDAV 文件系统 |
 | [AI](service/ai.md) | provider、model、prompt、模板、结构化和流式输出 |

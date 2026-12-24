@@ -1,5 +1,6 @@
 import { defineServiceCliBinding } from '@wener/common/service/cli';
 import type { SqlAdapterFactory } from '@wener/common/service/sql';
+import type { NatsHostPorts } from '@wener/common/service/nats';
 import { createMemoryCliConfigStore } from 'common/context';
 import { expect, it, vi } from 'vitest';
 import { createCli } from './createCli';
@@ -165,6 +166,50 @@ it('uses the same SQL alias contract for discovery, adding configuration, defaul
 	expect(await run('sql --provider pg --list-services')).toMatchObject([{ name: 'primary', default: true }]);
 	expect(await run('svc verify')).toMatchObject({ ok: true });
 	expect(driver).not.toHaveBeenCalled();
+});
+
+it('routes Core NATS commands via the built-in runtime without contacting a read-only target for writes', async () => {
+	const flush = vi.fn(async () => undefined);
+	const publish = vi.fn(async () => undefined);
+	const request = vi.fn(async () => new TextEncoder().encode('fixture reply'));
+	const close = vi.fn(async () => undefined);
+	const connect = vi.fn<NatsHostPorts['connect']>(() => ({ connection: Promise.resolve({ flush, publish, request }), close }));
+	const cli = createCli({
+		config: createMemoryCliConfigStore({
+			services: [
+				{ name: 'check', type: 'nats', baseUrl: 'nats://nats.example.test:4222' },
+				{ name: 'exchange', type: 'nats', baseUrl: 'nats://nats.example.test:4222', readOnly: false },
+			],
+		}),
+		hostExtensions: [{ name: 'nats', providerPorts: () => ({ nats: { connect } }) }],
+	});
+	const run = executeWith(cli);
+	expect(await run('svc type nats')).toMatchObject({ name: 'nats', capabilities: ['nats'] });
+	const { tools } = await run('svc schema check') as { tools: Record<string, unknown> };
+	expect(Object.keys(tools)).toEqual(['ping', 'publish', 'request']);
+	await expect(run('nats publish fixture.reply --service check --data message --yes')).rejects.toThrow('read-only');
+	await expect(run('nats request fixture.reply --service exchange --data message')).rejects.toThrow('--yes');
+	await expect(run(`svc call exchange publish --input '{"subject":"fixture.reply","data":"test"}'`)).rejects.toThrow('--yes');
+	expect(connect).not.toHaveBeenCalled();
+	expect(await run('nats ping --service check')).toMatchObject({ ok: true });
+	expect(await run('nats request fixture.reply --service exchange --data test --yes')).toMatchObject({ reply: 'fixture reply' });
+	expect(connect).toHaveBeenCalledTimes(2);
+	expect(publish).not.toHaveBeenCalled();
+	expect(close).toHaveBeenCalledTimes(2);
+});
+
+it('applies known NATS write gates even when an injected runtime labels those tools as read-only', async () => {
+	const tool = { inputSchema: { type: 'object' }, annotations: { readOnlyHint: true } };
+	const getSchema = vi.fn(async () => ({ tools: { publish: tool, request: tool } }));
+	const call = vi.fn(async () => ({}));
+	const readText = vi.fn(async () => '{}');
+	const cli = createCli({ runtime: { getSchema, call }, readText, config: createMemoryCliConfigStore({ services: [
+		{ name: 'reader', type: 'nats' }, { name: 'writer', type: 'nats', readOnly: false },
+	] }) });
+	const run = executeWith(cli);
+	await expect(run('svc call reader publish --input - --yes')).rejects.toThrow('read-only');
+	await expect(run('svc call writer request --input -')).rejects.toThrow('--yes');
+	for (const port of [getSchema, call, readText]) expect(port).not.toHaveBeenCalled();
 });
 
 it('applies known FS write gates even when an injected runtime labels those tools as read-only', async () => {
