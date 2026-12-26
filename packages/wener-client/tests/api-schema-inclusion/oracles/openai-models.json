@@ -1,0 +1,130 @@
+{
+	"source": {
+		"url": "https://raw.githubusercontent.com/openai/openai-openapi/62d7cac5fbb5ed2cc44ebe113812ed4b490a18a4/openapi.json",
+		"sha256": "b615d725c7c9044243f884e3a50c02b34f724b9b956e7e84d447df5f403ea1a3",
+		"revision": null,
+		"version": "2.3.0",
+		"license": {
+			"name": "MIT",
+			"identifier": "MIT"
+		}
+	},
+	"cases": [
+		{
+			"name": "GET /models query",
+			"target": "OpenAIModelsRequestSchema",
+			"schema": {
+				"type": "object",
+				"properties": {
+					"limit": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 10000
+					},
+					"order": {
+						"type": "string",
+						"enum": ["asc", "desc"]
+					},
+					"after": {
+						"type": "string",
+						"minLength": 1
+					}
+				}
+			}
+		},
+		{
+			"name": "GET /models response",
+			"target": "OpenAIModelsResponseSchema",
+			"schema": {
+				"$ref": "#/$defs/ListModelsResponse"
+			}
+		},
+		{
+			"name": "GET /models/{model} response",
+			"target": "OpenAIModelSchema",
+			"schema": {
+				"$ref": "#/$defs/Model"
+			}
+		}
+	],
+	"$defs": {
+		"first_id": {
+			"anyOf": [
+				{
+					"type": "string"
+				},
+				{
+					"type": "null"
+				}
+			]
+		},
+		"has_more": {
+			"type": "boolean"
+		},
+		"last_id": {
+			"anyOf": [
+				{
+					"type": "string"
+				},
+				{
+					"type": "null"
+				}
+			]
+		},
+		"ListModelsResponse": {
+			"type": "object",
+			"properties": {
+				"object": {
+					"type": "string",
+					"const": "list"
+				},
+				"data": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/Model"
+					}
+				},
+				"first_id": {
+					"$ref": "#/$defs/first_id"
+				},
+				"last_id": {
+					"$ref": "#/$defs/last_id"
+				},
+				"has_more": {
+					"$ref": "#/$defs/has_more"
+				}
+			},
+			"required": ["data", "first_id", "has_more", "last_id", "object"]
+		},
+		"Model": {
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"created": {
+					"type": "integer",
+					"format": "unixtime"
+				},
+				"object": {
+					"type": "string",
+					"const": "model"
+				},
+				"owned_by": {
+					"type": "string"
+				},
+				"shutdown_date": {
+					"anyOf": [
+						{
+							"type": "string",
+							"format": "date"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"required": ["created", "id", "object", "owned_by"]
+		}
+	}
+}

@@ -31,6 +31,10 @@ const boundarySamples: Record<string, Record<string, unknown[]>> = {
 		],
 		'POST /responses/input_tokens request': [{ input: [{ type: 'function_call_output', output: 'ok' }] }],
 	},
+	'openai-models': {
+		'GET /models query': [{}, { limit: 1, order: 'asc', after: 'cursor' }, { limit: 10000, order: 'desc' }],
+		'GET /models response': [{ object: 'list', data: [], first_id: null, last_id: null, has_more: false }],
+	},
 	anthropic: {
 		'POST /v1/messages/count_tokens response': [{ input_tokens: -1 }],
 		'POST /v1/messages request': [
@@ -68,7 +72,7 @@ function variants(schema: Schema, definitions: Record<string, Schema>, seen = ne
 	return Array.isArray(branches) ? branches.flatMap((branch) => variants(branch, definitions, seen)) : [schema];
 }
 
-for (const vendor of ['openai', 'anthropic', 'gemini']) {
+for (const vendor of ['openai', 'openai-models', 'anthropic', 'gemini']) {
 	const oracle: Oracle = JSON.parse(readFileSync(new URL(`./oracles/${vendor}.json`, import.meta.url), 'utf8'));
 	const id = `urn:wener:api-oracle:${vendor}`;
 	validators.addSchema({ $id: id, $defs: oracle.$defs });

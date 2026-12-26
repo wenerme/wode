@@ -9,6 +9,7 @@ export const OpenAIModelSchema = z.looseObject({
 	object: z.literal('model'),
 	created: z.number().multipleOf(1),
 	owned_by: z.string(),
+	shutdown_date: z.string().nullish().describe('Announced shutdown date (YYYY-MM-DD), or null if not announced'),
 	apis: z.array(z.string()).optional(),
 	inputs: z.union([z.array(z.string()), z.looseObject({})]).optional(),
 	outputs: z.union([z.array(z.string()), z.looseObject({})]).optional(),
@@ -26,11 +27,20 @@ export const OpenAIModelSchema = z.looseObject({
 	thinking_level_map: z.record(z.string(), z.unknown()).optional(),
 });
 
-export const OpenAIModelsRequestSchema = z.strictObject({});
+export const OpenAIModelsRequestSchema = z.looseObject({
+	limit: z.number().multipleOf(1).min(1).max(10000).optional().describe('Maximum models to return'),
+	order: z.enum(['asc', 'desc']).optional().describe('Sort by creation time'),
+	after: z.string().min(1).optional().describe('Last model ID from the previous page'),
+});
 
 export const OpenAIModelsResponseSchema = z.looseObject({
 	object: z.literal('list'),
 	data: z.array(OpenAIModelSchema),
+	// The current OpenAPI requires all three paging fields; the stable SDK and
+	// compatible providers can still return the original object/data-only list.
+	first_id: z.string().nullish().describe('First model ID in the page'),
+	last_id: z.string().nullish().describe('Last model ID in the page'),
+	has_more: z.boolean().optional().describe('Whether another page is available'),
 });
 
 export type OpenAIModel = z.infer<typeof OpenAIModelSchema>;

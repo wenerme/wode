@@ -5,7 +5,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { parse as parseYaml } from 'yaml';
-import { commonTargets, components, operations, sources } from './catalog';
+import { commonTargets, components, operations, queryOperations, sources } from './catalog';
 
 const directory = new URL('./oracles/', import.meta.url);
 const check = process.argv.includes('--check');
@@ -132,6 +132,28 @@ for (const [vendor, defaultUrl] of Object.entries(sources)) {
 		]),
 	);
 	const cases = [];
+	for (const [provider, path, method, target] of queryOperations) {
+		if (provider !== vendor) continue;
+		const operation = document.paths[path]?.[method];
+		assert(operation, `${vendor}: missing operation ${method} ${path}`);
+		const properties = {};
+		const required = [];
+		for (const parameter of operation.parameters ?? []) {
+			assert(!parameter.$ref, `${vendor}: unsupported parameter reference ${parameter.$ref}`);
+			if (parameter.in !== 'query') continue;
+			assert(
+				parameter.name && parameter.schema && !Object.hasOwn(properties, parameter.name),
+				`${vendor}: invalid query parameter`,
+			);
+			properties[parameter.name] = project(parameter.schema);
+			if (parameter.required) required.push(parameter.name);
+		}
+		cases.push({
+			name: `${method.toUpperCase()} ${path} query`,
+			target,
+			schema: { type: 'object', properties, ...(required.length ? { required: required.sort() } : {}) },
+		});
+	}
 	for (const [provider, path, method, request, result, stream] of operations) {
 		if (provider !== vendor) continue;
 		const operation = document.paths[path]?.[method];

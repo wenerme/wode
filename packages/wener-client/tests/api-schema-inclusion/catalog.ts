@@ -1,10 +1,16 @@
 export const sources = {
 	openai: 'https://raw.githubusercontent.com/openai/openai-openapi/main/openapi.json',
+	// Supplement the older general OpenAI snapshot without relabeling its provenance.
+	'openai-models':
+		'https://raw.githubusercontent.com/openai/openai-openapi/62d7cac5fbb5ed2cc44ebe113812ed4b490a18a4/openapi.json',
 	// The official SDK manifests no longer consistently expose a spec URL. Override this public revision when refreshing Anthropic.
 	anthropic:
 		'https://storage.googleapis.com/stainless-sdk-openapi-specs/anthropic/anthropic-340a90a800ce3fade1a2191559e86e21b0088c3fd8dcbe0c9d7694c6e191944b.yml',
 	gemini: 'https://generativelanguage.googleapis.com/$discovery/rest?version=v1beta',
 };
+
+// Decoded HTTP query parameters, not JSON request bodies or SDK options.
+export const queryOperations = [['openai-models', '/models', 'get', 'OpenAIModelsRequestSchema']];
 
 export const commonTargets = {
 	OpenAIChatCompletionsRequestSchema: 'GenerateMessageWireRequestSchema',
@@ -66,6 +72,8 @@ export const operations = [
 	['openai', '/images/edits', 'post', 'OpenAIImageEditsRequestSchema', 'OpenAIImageEditsResponseSchema'],
 	['openai', '/models', 'get', null, 'OpenAIModelsResponseSchema'],
 	['openai', '/models/{model}', 'get', null, 'OpenAIModelSchema'],
+	['openai-models', '/models', 'get', null, 'OpenAIModelsResponseSchema'],
+	['openai-models', '/models/{model}', 'get', null, 'OpenAIModelSchema'],
 	['openai', '/files', 'get', null, 'OpenAIFilesListResponseSchema'],
 	['openai', '/files/{file_id}', 'get', null, 'OpenAIFilesRetrieveResponseSchema'],
 	['openai', '/files/{file_id}', 'delete', null, 'OpenAIFilesDeleteResponseSchema'],
