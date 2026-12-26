@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AudioTranscription, AudioTranscriptionConfig } from './audio-transcription';
 
 export const GeminiBlobSchema = z.looseObject({
 	mimeType: z.string().optional().describe('Media MIME type'),
@@ -35,6 +36,7 @@ export const GeminiPartSchema = z.looseObject({
 	codeExecutionResult: z.looseObject({ outcome: z.string(), output: z.string().optional() }).optional(),
 	thought: z.boolean().optional().describe('Reasoning content'),
 	thoughtSignature: z.string().optional().describe('Reasoning signature'),
+	audioTranscription: AudioTranscription.optional().describe('Transcription of the audio in this part'),
 	audioMetadata: z
 		.looseObject({ startOffset: z.string().optional(), endOffset: z.string().optional() })
 		.optional()
@@ -166,6 +168,7 @@ export const GeminiGenerationConfigSchema = z.looseObject({
 		.optional(),
 	mediaResolution: z.string().optional(),
 	speechConfig: z.unknown().optional(),
+	audioTranscriptionConfig: AudioTranscriptionConfig.optional().describe('Audio transcription settings'),
 	audioTimestamp: z.boolean().optional(),
 	enableAffectiveDialog: z.boolean().optional(),
 	enableEnhancedCivicAnswers: z.boolean().optional(),

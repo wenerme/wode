@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AudioTranscriptionConfig } from './audio-transcription';
 import {
 	GeminiBlobSchema,
 	GeminiContentSchema,
@@ -22,6 +23,7 @@ export const GeminiLiveGenerationConfigSchema = GeminiGenerationConfigSchema.pic
 	presencePenalty: true,
 	frequencyPenalty: true,
 	responseModalities: true,
+	audioTranscriptionConfig: true,
 	mediaResolution: true,
 	modelSelectionConfig: true,
 	enableAffectiveDialog: true,
@@ -56,15 +58,6 @@ export const GeminiLiveRealtimeInputConfigSchema = z.looseObject({
 	activityHandling: z.string().optional().describe('How user activity affects an ongoing response'),
 	turnCoverage: z.string().optional().describe('Which input is included in a user turn'),
 	interimTranscriptTimestampEnabled: z.boolean().optional(),
-});
-
-const AudioTranscriptionConfig = z.looseObject({
-	languageCodes: z.array(z.string()).optional(),
-	customVocabulary: z.array(z.string()).optional(),
-	wordTimestamp: z.boolean().optional(),
-	diarization: z.boolean().optional(),
-	sourceText: z.string().optional(),
-	mode: z.string().optional(),
 });
 
 /** Gemini Developer API session setup, sent as the first WebSocket message. */

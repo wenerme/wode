@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, expectTypeOf, test } from 'vitest';
 import {
 	GeminiGenerateContentRequestSchema,
 	GeminiGenerateContentResponseSchema,
@@ -6,6 +6,66 @@ import {
 } from './GeminiGenerateContentSchema';
 
 describe('Gemini GenerateContent schemas', () => {
+	test('keeps native transcription options inside generationConfig without supplying defaults', () => {
+		const contents = [{ parts: [{ fileData: { fileUri: 'files/audio-1', mimeType: 'audio/wav' } }] }];
+		for (const audioTranscriptionConfig of [
+			{},
+			{ mode: 'SMART', sourceText: '  original text  ', languageCodes: [], customVocabulary: ['Gemini'] },
+			{ mode: 'FUTURE_MODE', wordTimestamp: false, diarization: true, futureOption: null },
+			{ languageAuto: { providerField: null } },
+			{ languageHints: { languageCodes: ['zh-Hans'], futureField: true }, adaptationPhrases: ['Wode'] },
+		]) {
+			const request = { contents, generationConfig: { audioTranscriptionConfig } };
+			const parsed = GeminiGenerateContentRequestSchema.parse(request);
+			expect(parsed).toStrictEqual(request);
+			expectTypeOf(parsed.generationConfig?.audioTranscriptionConfig?.sourceText).toEqualTypeOf<string | undefined>();
+		}
+		expect(GeminiGenerateContentRequestSchema.parse({ contents })).toStrictEqual({ contents });
+		for (const audioTranscriptionConfig of [null, { wordTimestamp: 'true' }, { sourceText: null }, { mode: 2 }]) {
+			const request = { contents, generationConfig: { audioTranscriptionConfig } };
+			expect(GeminiGenerateContentRequestSchema.safeParse(request).success).toBe(false);
+		}
+	});
+
+	test('preserves audio part transcripts and word durations on response and replay', () => {
+		const audioTranscription = {
+			text: '  hello world  ',
+			languageCode: 'en-US',
+			speakerLabel: 'spk_1',
+			words: [{ word: 'hello', startOffset: '0s', endOffset: '0.123456789s', extra: null }, { word: 'world' }],
+			providerField: { keep: null },
+		};
+		const content = {
+			role: 'model',
+			parts: [{ inlineData: { mimeType: 'audio/wav', data: 'AA==' }, audioTranscription }],
+		};
+		const response = { candidates: [{ content }] };
+		const parsed = GeminiGenerateContentResponseSchema.parse(response);
+		expect(parsed).toStrictEqual(response);
+		const transcript = parsed.candidates?.[0]?.content?.parts?.[0]?.audioTranscription;
+		expectTypeOf(transcript?.text).toEqualTypeOf<string | undefined>();
+		expectTypeOf(transcript?.languageCode).toEqualTypeOf<string | undefined>();
+		expectTypeOf(transcript?.words?.[0]?.startOffset).toEqualTypeOf<string | undefined>();
+		const history = { contents: [content] };
+		expect(GeminiGenerateContentRequestSchema.parse(history)).toStrictEqual(history);
+		const emptyText = { audioTranscription: { text: '' } };
+		expect(GeminiPartSchema.parse(emptyText)).toStrictEqual(emptyText);
+	});
+
+	test('requires segment text and each word, and does not coerce offsets or language codes', () => {
+		for (const audioTranscription of [
+			null,
+			{},
+			{ text: null },
+			{ text: 'hello', languageCode: 1 },
+			{ text: 'hello', speakerLabel: false },
+			{ text: 'hello', words: [{ startOffset: '0s' }] },
+			{ text: 'hello', words: [{ word: 'hello', endOffset: 1 }] },
+		]) {
+			expect(GeminiPartSchema.safeParse({ audioTranscription }).success).toBe(false);
+		}
+	});
+
 	test('preserves media metadata as native optional part fields', () => {
 		const parts = [
 			{ fileData: { fileUri: 'files/audio-1' }, audioMetadata: { startOffset: '0.5s', providerField: null } },

@@ -5,6 +5,27 @@ const audio = { mimeType: 'audio/pcm;rate=16000', data: 'AAAA', providerAudioFie
 const voice = { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Kore' } } };
 
 describe('Gemini Live client frames', () => {
+	test('keeps generation, input and output transcription settings separate in setup', () => {
+		const setup = {
+			model: 'models/example',
+			generationConfig: { audioTranscriptionConfig: { diarization: false } },
+			inputAudioTranscription: { languageHints: { languageCodes: ['fr'] }, adaptationPhrases: ['Paris'] },
+			outputAudioTranscription: { sourceText: '', mode: 'FUTURE_MODE', wordTimestamp: false, providerField: null },
+		};
+		const parsed = GeminiLiveClientMessageSchema.parse({ setup });
+		expect(parsed).toStrictEqual({ setup });
+		const config = parsed.setup?.generationConfig?.audioTranscriptionConfig;
+		expectTypeOf(config?.diarization).toEqualTypeOf<boolean | undefined>();
+		expectTypeOf(parsed.setup?.inputAudioTranscription?.adaptationPhrases).toEqualTypeOf<string[] | undefined>();
+		for (const invalid of [{ languageHints: {} }, { languageAuto: false }, { adaptationPhrases: [1] }]) {
+			const generationConfig = { audioTranscriptionConfig: invalid };
+			expect(GeminiLiveClientMessageSchema.safeParse({ setup: { ...setup, generationConfig } }).success).toBe(false);
+			for (const field of ['inputAudioTranscription', 'outputAudioTranscription']) {
+				expect(GeminiLiveClientMessageSchema.safeParse({ setup: { ...setup, [field]: invalid } }).success).toBe(false);
+			}
+		}
+	});
+
 	test.each([
 		{ setup: { model: 'models/gemini-live-model' } },
 		{
@@ -68,6 +89,17 @@ describe('Gemini Live client frames', () => {
 });
 
 describe('Gemini Live server frames', () => {
+	test('accepts partial transcription frames without the text required on a complete audio part', () => {
+		const frame = {
+			serverContent: {
+				inputTranscription: {},
+				interimInputTranscription: { languageCode: 'zh', startOffset: '0s', future: null },
+				outputTranscription: { finished: false, endOffset: '1.000s' },
+			},
+		};
+		expect(GeminiLiveServerMessageSchema.parse(frame)).toStrictEqual(frame);
+	});
+
 	test.each([
 		{ setupComplete: {} },
 		{
