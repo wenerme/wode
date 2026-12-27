@@ -112,7 +112,9 @@ import { createServiceExtraCommands } from './commands/service-extra';
 import { APP_NAME, ENV, LEGACY_ENV } from './const';
 import { createBuiltinProviders, SystemCliDefinition, VERSION } from './core';
 import { createFetchCommand } from './services/fetch';
+import { createImageCommand, createVideoCommand } from './services/media';
 import { createSearchCommand } from './services/search';
+import { type VideoReceiptObserver, VideoReceiptPort, type VideoTask, VideoTaskSchema } from '@wener/common/service/video';
 import { createTtsCommand } from './services/tts';
 import { createVaultCommand, type CliVaultHost } from './services/vault';
 
@@ -249,6 +251,7 @@ export interface CliExecution extends CliContext {
 		options: CliOptions,
 		run: (runtime: ServiceRuntimeClient, context: ResolvedCliContext) => Promise<T>,
 		adHoc?: CliAdHocService,
+		videoReceipt?: { service: string; accept(task: VideoTask): void },
 	): Promise<T>;
 }
 
@@ -1066,6 +1069,8 @@ export function createCli(host: CliHost) {
 	for (const extension of hostExtensions) for (const command of extension.commands?.() ?? []) merge(command);
 	add(createSearchCommand());
 	add(createFetchCommand());
+	add(createImageCommand());
+	add(createVideoCommand());
 	add(createTtsCommand());
 	add(
 		createWoctlServiceCommand(OpenObserveCliDefinition, 'openobserve', (runtime, service, { readOnly, signal }) =>
@@ -1294,13 +1299,34 @@ export function createCli(host: CliHost) {
 				...serviceSelectors,
 				getServiceSelectionKey: (type) => providers.selectionKey(type),
 				getServiceOperation,
-				async withServices(options, run, adHoc) {
+				async withServices(options, run, adHoc, videoReceipt) {
 					io.signal.throwIfAborted();
 					const original = snapshot.getConfigContext(options);
 					const resolved = adHoc ? withAdHocService(original, adHoc) : original;
 					const remote = adHoc ? undefined : host.runtime;
 					const userContext = snapshot.getUserConfigContext(options);
 					const getEnv = host.getEnv ?? ((name: string) => host.env?.[name]);
+					let ports = adHoc || remote ? undefined : hostProviderPorts(hostExtensions, {
+						context: resolved.name,
+						revision: snapshot.configRevision,
+						config: snapshot.config,
+					});
+					if (videoReceipt) {
+						const configured = resolved.services[videoReceipt.service];
+						const entry = configured && providers.find(configured.provider);
+						if (remote || adHoc || !entry?.localRuntimeOnly || !entry.tools?.['generate-video']) {
+							throw new CliUsageError('Video acceptance requires a configured local video provider');
+						}
+						let accepted = false;
+						const capture: VideoReceiptObserver = (service, task) => {
+							if (accepted || service !== videoReceipt.service) return;
+							const receipt = VideoTaskSchema.parse(task);
+							if (receipt.ref.service !== service || receipt.ref.binding.provider !== entry.name) return;
+							accepted = true;
+							videoReceipt.accept(receipt);
+						};
+						ports = { ...ports, [entry.name]: { ...ports?.[entry.name], [VideoReceiptPort]: capture } };
+					}
 					const local = remote
 						? undefined
 						: createServiceRuntime({
@@ -1311,13 +1337,7 @@ export function createCli(host: CliHost) {
 								redisDriver: host.redisDriver,
 								edgeTtsSocketFactory: host.edgeTtsSocketFactory,
 								createLocalFileSystem: host.createLocalFileSystem,
-								providerPorts: adHoc
-									? undefined
-									: hostProviderPorts(hostExtensions, {
-											context: resolved.name,
-											revision: snapshot.configRevision,
-											config: snapshot.config,
-											}),
+								providerPorts: ports,
 								getEnv: adHoc?.getEnv ? (name) => adHoc.getEnv!(name) ?? getEnv(name) : getEnv,
 							});
 					const runtime = remote ?? local;
@@ -1352,6 +1372,13 @@ export function createCli(host: CliHost) {
 						},
 						async call(input, callOptions) {
 							const config = selected(input.params.service);
+							if (input.body.toolName === 'generate-video' || input.body.toolName === 'video-task') {
+								const userServices = userContext.configuredServices ?? userContext.services;
+								const original = Object.hasOwn(userServices, input.params.service) ? userServices[input.params.service] : undefined;
+								if (!original || !sameServiceConfig(original, config)) {
+									throw new CliUsageError('Video task services must come unchanged from trusted user configuration');
+								}
+							}
 							const schema = await runtime.getSchema({ params: input.params }, callOptions);
 							if (!Object.hasOwn(schema.tools, input.body.toolName))
 								throw new CliUsageError('Unknown service operation');

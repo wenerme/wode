@@ -15,10 +15,12 @@
 		".": "./src/index.ts",
 		"./api": "./src/api/index.ts",
 		"./api/anthropic": "./src/api/anthropic/index.ts",
+		"./api/ark": "./src/api/ark/index.ts",
 		"./api/bigmodel": "./src/api/bigmodel/index.ts",
 		"./api/deepseek": "./src/api/deepseek/index.ts",
 		"./api/gemini": "./src/api/gemini/index.ts",
 		"./api/jina": "./src/api/jina/index.ts",
+		"./api/kling": "./src/api/kling/index.ts",
 		"./api/openai": "./src/api/openai/index.ts",
 		"./api/openai/agents": "./src/api/openai/agents/index.ts",
 		"./api/openai/files": "./src/api/openai/files/index.ts",
@@ -29,6 +31,10 @@
 		"./api/tools/adapter": "./src/api/tools/adapter/index.ts",
 		"./api/tools/schema": "./src/api/tools/schema/index.ts",
 		"./api/schema": "./src/api/schema/index.ts",
+		"./api/generate-image/schema": "./src/api/generate-image/schema/index.ts",
+		"./api/generate-image/adapter": "./src/api/generate-image/adapter/index.ts",
+		"./api/generate-video/schema": "./src/api/generate-video/schema/index.ts",
+		"./api/generate-video/adapter": "./src/api/generate-video/adapter/index.ts",
 		"./api/generate-message/schema": "./src/api/generate-message/schema/index.ts",
 		"./api/generate-message/adapter": "./src/api/generate-message/adapter/index.ts",
 		"./api/generate-message/adapter/anthropic-messages": "./src/api/generate-message/adapter/anthropic-messages/index.ts",
@@ -216,6 +222,10 @@
 				"types": "./src/api/anthropic/index.ts",
 				"default": "./lib/api/anthropic/index.js"
 			},
+			"./api/ark": {
+				"types": "./src/api/ark/index.ts",
+				"default": "./lib/api/ark/index.js"
+			},
 			"./api/bigmodel": {
 				"types": "./src/api/bigmodel/index.ts",
 				"default": "./lib/api/bigmodel/index.js"
@@ -231,6 +241,10 @@
 			"./api/jina": {
 				"types": "./src/api/jina/index.ts",
 				"default": "./lib/api/jina/index.js"
+			},
+			"./api/kling": {
+				"types": "./src/api/kling/index.ts",
+				"default": "./lib/api/kling/index.js"
 			},
 			"./api/openai": {
 				"types": "./src/api/openai/index.ts",
@@ -275,6 +289,22 @@
 			"./api/generate-message/schema": {
 				"types": "./src/api/generate-message/schema/index.ts",
 				"default": "./lib/api/generate-message/schema/index.js"
+			},
+			"./api/generate-image/schema": {
+				"types": "./src/api/generate-image/schema/index.ts",
+				"default": "./lib/api/generate-image/schema/index.js"
+			},
+			"./api/generate-image/adapter": {
+				"types": "./src/api/generate-image/adapter/index.ts",
+				"default": "./lib/api/generate-image/adapter/index.js"
+			},
+			"./api/generate-video/schema": {
+				"types": "./src/api/generate-video/schema/index.ts",
+				"default": "./lib/api/generate-video/schema/index.js"
+			},
+			"./api/generate-video/adapter": {
+				"types": "./src/api/generate-video/adapter/index.ts",
+				"default": "./lib/api/generate-video/adapter/index.js"
 			},
 			"./api/generate-message/adapter": {
 				"types": "./src/api/generate-message/adapter/index.ts",
