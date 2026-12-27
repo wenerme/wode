@@ -78,13 +78,10 @@ export const ArkMediaServiceOptionsSchema = z.strictObject({
 	profile: z.enum(['ark-cn-beijing', 'modelark-ap-southeast']),
 	imageModel: configuredModel.optional().describe('Seedream 4.0 model or endpoint.'),
 	imageModelProfile: z.literal('seedream-4.0').optional(),
-	videoModel: configuredModel.optional().describe('Seedance 2.0 model or endpoint.'),
-	videoModelProfile: z.literal('seedance-2.0').optional(),
+	videoModel: configuredModel.optional().describe('Seedance 2.0 model or endpoint (creation only).'),
+	videoModelProfile: z.literal('seedance-2.0').optional().describe('Required with videoModel for creation, not for task queries.'),
 	taskScope: taskScope.optional(),
-}).refine(({ imageModel, imageModelProfile, videoModel, videoModelProfile }) => (
-	(imageModel === undefined) === (imageModelProfile === undefined) &&
-	(videoModel === undefined) === (videoModelProfile === undefined)
-));
+}).refine(({ imageModel, imageModelProfile }) => (imageModel === undefined) === (imageModelProfile === undefined));
 export const KlingVideoServiceOptionsSchema = z.strictObject({
 	...sharedOptions,
 	apiType: z.enum([ApiType.KlingTextToVideo, ApiType.KlingImageToVideo]),
@@ -168,7 +165,8 @@ function ensureVideoRef(value: VideoTaskRef, service: string, apiType: VideoCrea
 }
 
 function createVideoService(
-	provider: 'ark' | 'kling', profile: VideoWireProfile, apiType: VideoCreateApiType, connection: VideoConnection,
+	provider: 'ark' | 'kling', profile: VideoWireProfile, apiType: VideoCreateApiType,
+	connection: VideoConnection & Partial<FixedArkModel<'seedance-2.0'>>,
 ): VideoService {
 	// Bind the transport, write permission and task scope to one configuration snapshot.
 	const options = { ...connection };
@@ -182,6 +180,7 @@ function createVideoService(
 		readOnly: options.readOnly === true,
 		async generate(request, call) {
 			assertWrite(options, call?.signal);
+			if (provider === 'ark') verifyArkModel(options, 'seedance-2.0');
 			const binding = videoBinding(provider, profile, options);
 			const refContext = VideoTaskContextSchema.safeParse({ service: name, apiType, binding });
 			if (!refContext.success) throw new TypeError('Invalid configured video task reference context');
@@ -230,9 +229,8 @@ export function createKlingVideoService(options: VideoConnection & { apiType: ty
 	return createVideoService('kling', 'kling-4.0', options.apiType, options);
 }
 
-export function createArkVideoService(options: VideoConnection & { profile: ArkMediaProfile } & FixedArkModel<'seedance-2.0'>) {
+export function createArkVideoService(options: VideoConnection & { profile: ArkMediaProfile } & Partial<FixedArkModel<'seedance-2.0'>>) {
 	assertArkProfile(options.profile);
-	verifyArkModel(options, 'seedance-2.0');
 	return createVideoService('ark', options.profile, ApiType.ArkVideoGeneration, options);
 }
 
@@ -298,13 +296,10 @@ export const ArkMediaServiceProvider: ServiceProviderDefinition<ImageService | V
 			if (!imageModel || !imageModelProfile) throw new TypeError('Configure an Ark imageModel and imageModelProfile');
 			return image ??= createArkImageService({ ...conn, model: imageModel, modelProfile: imageModelProfile });
 		};
-		const configuredVideo = () => {
-			if (!videoModel || !videoModelProfile) throw new TypeError('Configure an Ark videoModel and videoModelProfile');
-			return video ??= createArkVideoService({
-				...conn, service: name, model: videoModel, modelProfile: videoModelProfile,
-				onAccepted: observer(hostPorts?.[VideoReceiptPort]),
-			});
-		};
+		const configuredVideo = () => video ??= createArkVideoService({
+			...conn, service: name, model: videoModel, modelProfile: videoModelProfile,
+			onAccepted: observer(hostPorts?.[VideoReceiptPort]),
+		});
 		return {
 			image: {
 				type: 'ark', readOnly,

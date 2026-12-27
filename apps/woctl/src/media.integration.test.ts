@@ -22,7 +22,7 @@ const cases = [
 ];
 
 type Setup = { type: string; options: Record<string, unknown> };
-type Scenario = 'success' | 'pending' | 'failed' | 'lost' | 'late-abort' | 'blocking-success';
+type Scenario = 'success' | 'pending' | 'failed' | 'lost' | 'late-abort' | 'blocking-success' | 'extra-artifact';
 
 const virtualPath = (value: string) => posix.resolve('/media-fixture', value);
 const virtualPaths: ServiceCliPaths = {
@@ -70,9 +70,10 @@ function fixture(setup: Setup, scenario: Scenario = 'success', originalReadOnly 
 		}
 		if (scenario === 'pending' || (scenario !== 'blocking-success' && pendingCount++ === 0)) return Response.json(kling
 			? { code: 0, data: [{ id: taskId, status: 'processing' }] } : { id: taskId, status: 'running' });
+		const extra = scenario === 'extra-artifact';
 		return Response.json(kling
-			? { code: 0, data: [{ id: taskId, status: 'succeeded', outputs: [{ type: 'video', url: cdn, duration: '5.0' }] }] }
-			: { id: taskId, status: 'succeeded', duration: 5, content: { video_url: cdn } });
+			? { code: 0, data: [{ id: taskId, status: 'succeeded', outputs: [{ type: 'video', url: cdn, duration: '5.0', ...(extra && { watermark_url: `${cdn}/watermarked` }) }] }] }
+			: { id: taskId, status: 'succeeded', duration: 5, content: { video_url: cdn, ...(extra && { last_frame_url: `${cdn}/last-frame` }) } });
 	});
 	const stdout = vi.fn();
 	const stderr = vi.fn();
@@ -80,13 +81,18 @@ function fixture(setup: Setup, scenario: Scenario = 'success', originalReadOnly 
 	const readText = vi.fn(async () => '{"prompt":"sky"}');
 	const writeBytes = vi.fn();
 	const io = { stdout, stderr, signal: controller.signal };
-	function cli(state: { readOnly?: boolean; key?: string; scope?: string; selectOther?: boolean; patch?: Record<string, unknown> } = {}) {
+	function cli(state: { readOnly?: boolean; key?: string; scope?: string; selectOther?: boolean; omitCreateModel?: boolean; patch?: Record<string, unknown> } = {}) {
+		const options: Record<string, unknown> = {
+			...setup.options, apiKey: state.key ?? 'env://FIXTURE_KEY', taskScope: state.scope ?? 'project-one', ...state.patch,
+		};
+		if (state.omitCreateModel) {
+			delete options.videoModel;
+			delete options.videoModelProfile;
+		}
 		const config = createMemoryCliConfigStore({
 			defaults: { video: state.selectOther ? 'other' : 'studio' },
 			services: [
-				{ ...setup, name: 'studio', readOnly: state.readOnly ?? originalReadOnly, options: {
-					...setup.options, apiKey: state.key ?? 'env://FIXTURE_KEY', taskScope: state.scope ?? 'project-one', ...state.patch,
-				} },
+				{ ...setup, name: 'studio', readOnly: state.readOnly ?? originalReadOnly, options },
 				{ ...KlingText, name: 'other', readOnly: true, options: { ...KlingText.options, apiKey: 'unused', taskScope: 'other-project' } },
 			],
 		});
@@ -119,16 +125,19 @@ describe.each(cases)('$name actual video CLI', ({ setup, path, options }) => {
 			{ type: 'prompt' }, { type: 'first_frame' }, { type: 'middle_frame' }, { type: 'last_frame' },
 		] });
 		const ref = `'${JSON.stringify(receipt.ref)}'`;
-		const next = f.cli({ selectOther: true, readOnly: true, key: 'rotated-fixture-key' });
+		const readOnly = { selectOther: true, readOnly: true, key: 'rotated-fixture-key', omitCreateModel: setup.type === 'ark' };
+		const next = f.cli(readOnly);
 		await next.executeLine(`video get --json ${ref}`, f.io);
 		expect(JSON.parse(f.io.stdout.mock.lastCall![0])).toMatchObject({ ref: receipt.ref, status: 'running' });
 		await next.executeLine(`video wait --wait-timeout-ms 1000 --poll-ms 1 --json ${ref}`, f.io);
 		expect(JSON.parse(f.io.stdout.mock.lastCall![0])).toMatchObject({ ref: receipt.ref, status: 'succeeded', artifacts: [{ kind: 'video', source: { url: cdn } }] });
 		expect(f.calls.map(({ method }) => method)).toEqual(['POST', 'GET', 'GET']);
 		expect(f.calls.slice(1).map(({ auth }) => auth)).toEqual(['Bearer rotated-fixture-key', 'Bearer rotated-fixture-key']);
-		await expect(f.cli({ scope: 'other-account' }).executeLine(`video get --json ${ref}`, f.io)).rejects.toThrow(/does not match/u);
+		await expect(f.cli({ ...readOnly, scope: 'other-account' }).executeLine(`video get --json ${ref}`, f.io)).rejects.toThrow(/does not match/u);
 		if (setup.type === 'ark') {
-			await expect(f.cli({ patch: { profile: 'ark-cn-beijing' } }).executeLine(`video get --json ${ref}`, f.io)).rejects.toThrow(/does not match/u);
+			const wrongRef = `'${JSON.stringify({ ...receipt.ref, apiType: ApiType.KlingTextToVideo })}'`;
+			await expect(next.executeLine(`video get --json ${wrongRef}`, f.io)).rejects.toThrow(/does not match/u);
+			await expect(f.cli({ ...readOnly, patch: { profile: 'ark-cn-beijing' } }).executeLine(`video wait --json ${ref}`, f.io)).rejects.toThrow(/does not match/u);
 		} else {
 			const apiType = path.startsWith('/image-to-video') ? ApiType.KlingTextToVideo : ApiType.KlingImageToVideo;
 			await expect(f.cli({ patch: { apiType } }).executeLine(`video get --json ${ref}`, f.io)).rejects.toThrow(/does not match/u);
@@ -146,7 +155,7 @@ describe.each(cases)('$name actual video CLI', ({ setup, path, options }) => {
 		expect(f.calls.map(({ method }) => method)).toEqual(['POST']);
 		expect(f.writeBytes).not.toHaveBeenCalled();
 		const nextIo = { signal: new AbortController().signal, stdout: vi.fn() };
-		await f.cli({ selectOther: true, readOnly: true }).executeLine(
+		await f.cli({ selectOther: true, readOnly: true, omitCreateModel: setup.type === 'ark' }).executeLine(
 			`video wait --poll-ms 1 --wait-timeout-ms 1000 --json '${JSON.stringify(receipt.ref)}'`, nextIo,
 		);
 		expect(JSON.parse(nextIo.stdout.mock.lastCall![0])).toMatchObject({ ref: receipt.ref, status: 'succeeded' });
@@ -178,7 +187,55 @@ it('refuses missing write confirmation, read-only services, and unsupported fram
 	expect(f.readText).not.toHaveBeenCalled();
 	expect(f.getEnv).not.toHaveBeenCalled();
 	await expect(f.run(`video gen --service studio --yes ${frames} sky`)).rejects.toThrow(/middle frame/u);
+	await expect(f.cli({ omitCreateModel: true }).executeLine(
+		'video gen --service studio --yes --model fixture sky', f.io,
+	)).rejects.toThrow(/capability profile/u);
 	expect(f.fetch).not.toHaveBeenCalled();
+});
+
+it.each([
+	{
+		name: 'a single video with extra targets', setup: KlingText, scenario: 'success', flags: '',
+		targets: '--output-file one.mp4 --output-file two.mp4',
+		artifacts: [{ kind: 'video', variant: 'original', source: { url: cdn }, durationSeconds: 5 }],
+	},
+	{
+		name: 'a Kling video and its watermarked variant with too few targets', setup: KlingText, scenario: 'extra-artifact', flags: '--watermark',
+		targets: '--output-file one.mp4', artifacts: [
+			{ kind: 'video', variant: 'original', source: { url: cdn }, durationSeconds: 5 },
+			{ kind: 'video', variant: 'watermarked', source: { url: `${cdn}/watermarked` }, durationSeconds: 5 },
+		],
+	},
+	{
+		name: 'an Ark video and last frame with too few targets', setup: Ark, scenario: 'extra-artifact', flags: '--last-frame-output',
+		targets: '--output-file one.mp4', artifacts: [
+			{ kind: 'video', source: { url: cdn }, durationSeconds: 5 },
+			{ kind: 'last-frame', source: { url: `${cdn}/last-frame` } },
+		],
+	},
+] as const)('keeps the final task and saves nothing for $name', async ({ setup, scenario, flags, targets, artifacts }) => {
+	const f = fixture(setup, scenario);
+	function unsavedTask() {
+		expect(f.io.stdout).toHaveBeenCalledOnce();
+		expect(f.io.stderr).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('one explicit --output-file for each final artifact'));
+		const task = JSON.parse(f.io.stdout.mock.lastCall![0]);
+		expect(task).toMatchObject({ ref: { taskId, service: 'studio' }, status: 'succeeded', nativeStatus: 'succeeded' });
+		expect(task.artifacts).toEqual(artifacts);
+		expect(task).not.toHaveProperty('stop');
+		expect(task).not.toHaveProperty('files');
+		return task;
+	}
+	await expect(f.run(`video gen --yes --json --poll-ms 1 --wait-timeout-ms 1000 ${flags} ${targets} sky`)).resolves.toMatchObject({ exitCode: 1 });
+	const task = unsavedTask();
+	for (const verb of ['get', 'wait']) {
+		f.io.stdout.mockClear();
+		f.io.stderr.mockClear();
+		await expect(f.run(`video ${verb} --json ${targets} '${JSON.stringify(task.ref)}'`)).resolves.toMatchObject({ exitCode: 1 });
+		expect(unsavedTask()).toEqual(task);
+	}
+	expect(f.calls.map(({ method }) => method)).toEqual(['POST', 'GET', 'GET', 'GET', 'GET']);
+	expect(f.calls.every(({ target }) => target.origin === new URL(task.ref.binding.endpoint).origin)).toBe(true);
+	expect(f.writeBytes).not.toHaveBeenCalled();
 });
 
 it('does not accept a success or save a file after a synchronously blocking query crosses the deadline', async () => {

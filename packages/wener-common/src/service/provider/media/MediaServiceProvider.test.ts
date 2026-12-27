@@ -89,7 +89,10 @@ describe('image service SDK transport', () => {
 		const fetch = vi.fn<typeof globalThis.fetch>();
 		const connection = { profile: 'modelark-ap-southeast' as const, fetch, ...conn };
 		expect(() => createArkImageService({ ...connection, model: 'fixture', modelProfile: 'new-unknown' as never })).toThrow(/capability profile/u);
-		expect(() => createArkVideoService({ ...connection, model: 'fixture', modelProfile: undefined as never })).toThrow(/capability profile/u);
+		for (const fields of [{}, { model: 'fixture' }, { modelProfile: seedance.modelProfile }, { ...seedance, modelProfile: 'new-unknown' as never }]) {
+			const service = createArkVideoService({ ...connection, ...fields });
+			await expect(service.generate({ prompt: 'sky', model: 'fixture' })).rejects.toThrow(/capability profile/u);
+		}
 		const image = createArkImageService({ ...connection, ...seedream });
 		const video = createArkVideoService({ ...connection, ...seedance });
 		await expect(image.generate({ prompt: 'sky', model: 'override' })).rejects.toThrow(/^model:/u);
@@ -153,6 +156,33 @@ describe.each(profiles)('$name SDK video service', (profile) => {
 		await expect(profile.create(emit, { service }).generate(profile.request)).resolves.toMatchObject({ ref: { service } });
 		expect(emit).toHaveBeenCalledOnce();
 	});
+});
+
+it('queries and waits for the original Ark task with no creation model, still requiring its authenticated domain', async () => {
+	const profile = 'modelark-ap-southeast';
+	const fetch = vi.fn<typeof globalThis.fetch>(async (_url, init) => Response.json(init?.method === 'POST'
+		? { id: taskId } : { id: taskId, status: 'succeeded', content: { video_url: asset } }));
+	const { ref } = await createArkVideoService({ ...conn, profile, ...seedance, fetch }).generate({ prompt: 'sky' });
+	const options = { ...conn, profile, apiKey: 'rotated-fixture', readOnly: true, fetch } as const;
+	const reader = createArkVideoService(options);
+	await expect(reader.generate({ prompt: 'sky' })).rejects.toThrow(/read-only/u);
+	await expect(createArkVideoService({ ...options, profile: 'ark-cn-beijing' }).getTask(ref)).rejects.toThrow(/does not match/u);
+	await expect(createArkVideoService({ ...options, taskScope: 'other-project' }).getTask(ref)).rejects.toThrow(/does not match/u);
+	await expect(createArkVideoService({ ...options, service: 'other' }).getTask(ref)).rejects.toThrow(/does not match/u);
+	await expect(reader.getTask({ ...ref, apiType: ApiType.KlingTextToVideo })).rejects.toThrow(/does not match/u);
+	await expect(reader.getTask({ ...ref, binding: { ...ref.binding, endpoint: 'https://example.test/' } })).rejects.toThrow(/does not match/u);
+	expect(() => createArkVideoService({ ...options, apiKey: undefined })).toThrow(/authentication/u);
+	expect(() => createArkVideoService({ ...options, baseUrl: 'https://example.test/' })).toThrow(/regional profile/u);
+	expect(fetch).toHaveBeenCalledOnce();
+	const expected = { ref, status: 'succeeded', artifacts: [{ kind: 'video', source: { url: asset } }] };
+	await expect(reader.getTask(ref)).resolves.toMatchObject(expected);
+	await expect(waitForVideoTask((current, call) => reader.getTask(current, call), ref)).resolves.toMatchObject(expected);
+	expect(fetch.mock.calls.map(([, init]) => init?.method)).toEqual(['POST', 'GET', 'GET']);
+	for (const [url, init] of fetch.mock.calls.slice(1)) {
+		expect(str(url)).toBe(`https://ark.ap-southeast.bytepluses.com/api/v3/contents/generations/tasks/${taskId}`);
+		expect(new Headers(init?.headers).get('authorization')).toBe('Bearer rotated-fixture');
+		expect(init?.body).toBeUndefined();
+	}
 });
 
 it('rejects Ark region switches before query and bounds waits even when a supplied query ignores cancellation', async () => {

@@ -139,6 +139,21 @@ function failureCode(task: VideoTask): number {
 	return task.status === 'failed' || task.status === 'cancelled' || task.status === 'expired' ? 1 : 0;
 }
 
+async function writeVideoTask(task: VideoTask, paths: readonly string[], output: CliOptions, context: CliExecution) {
+	if (task.status === 'succeeded' && paths.length) {
+		const count = task.artifacts.filter(({ kind }) => kind !== 'preview').length;
+		if (count !== paths.length) {
+			context.signal.throwIfAborted();
+			context.stderr?.(`Specify one explicit --output-file for each final artifact; expected ${count}, received ${paths.length}. No files were saved.`);
+			writeCommandOutput(task, output, context);
+			return { exitCode: 1 };
+		}
+	}
+	const files = task.status === 'succeeded' ? await saveArtifacts(task.artifacts, paths, context) : undefined;
+	writeCommandOutput(files ? { ...task, files } : task, output, context);
+	return { exitCode: failureCode(task) };
+}
+
 /** Only called for an already validated receipt, at most once; regular output still checks cancellation. */
 function interruptedReceipt(task: VideoTask, error: unknown, context: CliExecution) {
 	const stop = context.signal.aborted ? 'aborted' : error instanceof VideoWaitInterrupted ? error.reason : 'query-or-output-failed';
@@ -237,10 +252,9 @@ async function generateVideo(args: readonly string[], options: CliOptions, conte
 			const task = noWait || isTerminalVideoTask(created) ? created : await waitForVideoTask(
 				(ref, { signal }) => videoTask(runtime, ref, signal), created.ref, { ...limits, signal: context.signal },
 			);
-			const files = task.status === 'succeeded' ? await saveArtifacts(task.artifacts, paths, context) : undefined;
-			writeCommandOutput(files ? { ...task, files } : task, output, context);
+			const result = await writeVideoTask(task, paths, output, context);
 			published = true;
-			return { exitCode: failureCode(task) };
+			return result;
 		}, undefined, { service, accept: (task) => { receipt = task; } });
 	} catch (error) {
 		if (!receipt || published) throw error;
@@ -265,9 +279,7 @@ async function resumeVideo(wait: boolean, args: readonly string[], options: CliO
 		return await context.withServices(options, async (runtime) => {
 			const task = wait ? await waitForVideoTask((current, { signal }) => videoTask(runtime, current, signal), ref, { ...limits, signal: context.signal })
 				: await videoTask(runtime, ref, context.signal);
-			const files = task.status === 'succeeded' ? await saveArtifacts(task.artifacts, paths, context) : undefined;
-			writeCommandOutput(files ? { ...task, files } : task, output, context);
-			return { exitCode: failureCode(task) };
+			return writeVideoTask(task, paths, output, context);
 		});
 	} catch (error) {
 		if (!context.signal.aborted && !(error instanceof VideoWaitInterrupted)) throw error;
