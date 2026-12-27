@@ -485,6 +485,8 @@ describe('scoped native endpoint lookup', () => {
 			'/proxy/api/v3/images/generations',
 			'https://ark.cn-beijing.volces.com/api/v3/contents/generations/tasks/%72esponses',
 			'https://ark.cn-beijing.volces.com/api/v3/contents/generations/tasks/responses/',
+			'//ark.cn-beijing.volces.com/api/v3/./contents/generations/tasks/%72esponses',
+			'//ark.cn-beijing.volces.com/api/v3/./contents/generations/tasks/responses/',
 		]) {
 			expect(parseApiTypeFromEndpoint(path, 'POST')).toBeUndefined();
 		}

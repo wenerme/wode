@@ -511,11 +511,16 @@ export function parseApiEndpoint(
 	// Keep decoded slashes inside an opaque model parameter; do not split it again.
 	const raw = legacyPath(pathOrUrl.trim());
 	const parts = segments(raw);
-	if (!parts.length || overlapsArkNamespace(parts)) return undefined;
+	const knownArk = host !== undefined && arkHosts.has(host);
+	// A proven Ark authority may have a different canonical pathname from the legacy path
+	// (notably for a scheme-relative reference with URL dot segments).
+	if (!parts.length || overlapsArkNamespace(parts) || (knownArk && overlapsArkNamespace(segments(path)))) {
+		return undefined;
+	}
 	const parsed =
 		parseGoogleLive(parts, method) ?? parseBedrock(parts) ?? parseGoogle(parts) ?? parseGeneric(parts, method);
 	if (!parsed || (scope?.apiType && parsed.type !== scope.apiType)) return;
-	if (parsed.type === ApiType.OpenAIImageGenerations && host && arkHosts.has(host)) return undefined;
+	if (parsed.type === ApiType.OpenAIImageGenerations && knownArk) return undefined;
 	return { ...parsed, raw };
 }
 
