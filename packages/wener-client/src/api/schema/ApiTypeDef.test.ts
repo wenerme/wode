@@ -515,5 +515,18 @@ describe('scoped native endpoint lookup', () => {
 		expect(parseApiTypeFromEndpoint(proxied, 'POST', { apiType: ApiType.JinaReader })).toBeUndefined();
 		expect(parseApiTypeFromEndpoint(`https://r.jina.ai${path}`, 'GET')).toBe(ApiType.JinaReader);
 		expect(parseApiTypeFromEndpoint(`https://r.jina.ai${path}`, 'POST')).toBeUndefined();
+		const uppercase = 'https://r.jina.ai/HTTPS://api.openai.com/v1/chat/completions';
+		expect(parseApiTypeFromEndpoint(uppercase, 'GET')).toBe(ApiType.JinaReader);
+		expect(parseApiTypeFromEndpoint(uppercase, 'POST')).toBeUndefined();
+	});
+
+	it('keeps legacy leading slashes and opaque decoded model segments intact', () => {
+		expect(parseApiTypeFromEndpoint('//chat/completions', 'POST')).toBe(ApiType.OpenAIChatCompletions);
+		expect(parseApiTypeFromEndpoint('//messages/batches', 'POST')).toBe(ApiType.AnthropicMessagesBatches);
+		expect(parseApiTypeFromEndpoint('//api/v3/images/generations', 'POST')).toBeUndefined();
+		expect(parseApiEndpoint('/v1/models/api%2Fv3%2Fimages%2Fgenerations', 'GET')).toMatchObject({
+			type: ApiType.OpenAIModels,
+			model: 'api/v3/images/generations',
+		});
 	});
 });

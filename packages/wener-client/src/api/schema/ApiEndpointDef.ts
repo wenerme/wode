@@ -258,6 +258,29 @@ interface EndpointTarget {
 	invalidAuthority?: boolean;
 }
 
+// The legacy suffix parser treats repeated leading slashes as path separators, not an authority.
+function legacyPath(value: string): string {
+	if (!value) return '';
+	try {
+		const url = new URL(value);
+		if (url.protocol && url.hostname) return url.pathname || '/';
+	} catch {
+		// Non-URL input can still be a path or the legacy host-like shorthand below.
+	}
+	if (
+		!value.startsWith('/') &&
+		/^[^/?#]+\//.test(value) &&
+		/^[^/?#]+\.(?:[a-z0-9-]+|localhost)(?::\d+)?\//i.test(value)
+	) {
+		try {
+			return new URL(`https://${value}`).pathname || '/';
+		} catch {
+			// Treat malformed host-like input as a path below.
+		}
+	}
+	return value.split(/[?#]/, 1)[0] || '/';
+}
+
 function parseTarget(pathOrUrl: string): EndpointTarget {
 	const value = pathOrUrl.trim();
 	if (!value) return { path: '' };
@@ -268,11 +291,14 @@ function parseTarget(pathOrUrl: string): EndpointTarget {
 	try {
 		const url = new URL(candidate);
 		if (url.hostname) {
+			const host = url.hostname.replace(/\.+$/u, '');
+			// `//chat/completions` is an old pathname, not proof of a host named "chat".
+			if (relativeAuthority && !nativeHosts.has(host)) return { path: legacyPath(value) };
 			const valid =
 				/^https?:\/\/[^/\\\s?#]+/i.test(candidate) && !/[\\\s]/.test(candidate) && !url.username && !url.password;
 			return {
 				path: url.pathname || '/',
-				host: url.hostname.replace(/\.+$/u, ''),
+				host,
 				origin: valid && absolute ? url.origin : undefined,
 				invalidAuthority: !valid,
 			};
@@ -280,7 +306,7 @@ function parseTarget(pathOrUrl: string): EndpointTarget {
 	} catch {
 		// Preserve legacy path parsing when the input isn't a URL.
 	}
-	return { path: value.split(/[?#]/, 1)[0] || '/', invalidAuthority: absolute || relativeAuthority || implicitScheme };
+	return { path: legacyPath(value), invalidAuthority: absolute || relativeAuthority || implicitScheme };
 }
 
 function segments(path: string): string[] {
@@ -434,7 +460,7 @@ function parseGeneric(parts: readonly string[], method?: ApiHttpMethod): ApiEndp
 }
 
 function matchesScopedPath(definition: ApiEndpointDef, raw: string): boolean {
-	if (definition.type === ApiType.JinaReader) return /^\/https?:\/\/[^/?#\\\s]+/.test(raw);
+	if (definition.type === ApiType.JinaReader) return /^\/https?:\/\/[^/?#\\\s]+/i.test(raw);
 	const actual = raw.split('/');
 	const template = definition.path.split('/');
 	return (
@@ -445,18 +471,25 @@ function matchesScopedPath(definition: ApiEndpointDef, raw: string): boolean {
 	);
 }
 
+const reservedArkPaths = [
+	['api', 'v3', 'images', 'generations'],
+	['api', 'v3', 'contents', 'generations', 'tasks'],
+];
+
+function overlapsArkNamespace(parts: readonly string[]): boolean {
+	return reservedArkPaths.some((path) => parts.some((_, i) => path.every((segment, j) => parts[i + j] === segment)));
+}
+
 export function parseApiEndpoint(
 	pathOrUrl: string,
 	method?: ApiHttpMethod,
 	scope?: ApiEndpointScope,
 ): ApiEndpoint | undefined {
-	const { path: raw, host, origin, invalidAuthority } = parseTarget(pathOrUrl);
-	const parts = segments(raw);
-	if (!parts.length) return undefined;
+	const { path, host, origin, invalidAuthority } = parseTarget(pathOrUrl);
 	const knownHost = host !== undefined && nativeHosts.has(host);
 	const jinaContext = host === 'r.jina.ai' || scope?.apiType === ApiType.JinaReader || scope?.family === 'jina';
 	const matchingPath = scopedEndpoints.filter(
-		({ definition }) => (definition.type !== ApiType.JinaReader || jinaContext) && matchesScopedPath(definition, raw),
+		({ definition }) => (definition.type !== ApiType.JinaReader || jinaContext) && matchesScopedPath(definition, path),
 	);
 	if (matchingPath.length || scope?.family || scopedEndpoints.some((r) => r.definition.type === scope?.apiType)) {
 		if (!method || invalidAuthority) return undefined;
@@ -471,13 +504,14 @@ export function parseApiEndpoint(
 		const definition = routes.length === 1 ? routes[0].definition : undefined;
 		if (!definition?.methods?.includes(method)) return undefined;
 		const versionIndex = definition.path.split('/').findIndex((part) => versionPattern.test(part));
-		const { version, prefix } = splitVersion(versionIndex < 0 ? [] : parts.slice(0, versionIndex));
-		return { raw, type: definition.type, version, prefix, operation: definition.operation, model: '' };
+		const { version, prefix } = splitVersion(versionIndex < 0 ? [] : segments(path).slice(0, versionIndex));
+		return { raw: path, type: definition.type, version, prefix, operation: definition.operation, model: '' };
 	}
 	// Reserve Ark's namespace using the same decoded segments the legacy matcher sees.
-	// Strict native matching above must not leave a malformed or prefixed path to a shorter suffix.
-	const legacyPath = `/${parts.join('/')}`;
-	if (/\/api\/v3\/(?:images\/generations|contents\/generations\/tasks)(?:\/|$)/.test(legacyPath)) return undefined;
+	// Keep decoded slashes inside an opaque model parameter; do not split it again.
+	const raw = legacyPath(pathOrUrl.trim());
+	const parts = segments(raw);
+	if (!parts.length || overlapsArkNamespace(parts)) return undefined;
 	const parsed =
 		parseGoogleLive(parts, method) ?? parseBedrock(parts) ?? parseGoogle(parts) ?? parseGeneric(parts, method);
 	if (!parsed || (scope?.apiType && parsed.type !== scope.apiType)) return;
