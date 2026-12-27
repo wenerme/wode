@@ -1,6 +1,6 @@
-import { DuckDuckGoClient, type DuckDuckGoClientInit } from '@wener/client/duckduckgo';
 import { WebRequestError } from '@wener/client/api/tools/adapter';
 import type { WebFieldDiagnostic } from '@wener/client/api/tools/schema';
+import { DuckDuckGoClient, type DuckDuckGoClientInit, isDuckDuckGoSearchRange } from '@wener/client/duckduckgo';
 import { z } from 'zod';
 import type { CliServiceConfig } from '../../config';
 import type { ServiceProviderDefinition } from '../../registry';
@@ -41,14 +41,21 @@ function parseSearchRequest(input: unknown): SearchRequest {
 			throw new TypeError(`DuckDuckGo ${key} must be an integer >= ${key === 'limit' ? 1 : 0}`);
 		throw new TypeError('Unsupported DuckDuckGo search option');
 	}
+	const request = parsed.data;
+	if (request.range !== undefined && !isDuckDuckGoSearchRange(request.range)) {
+		throw new WebRequestError({ field: 'range', code: 'unsupported-constraint', reason: 'DuckDuckGo accepts d, w, m or y' });
+	}
+	if (request.content !== undefined && !Object.values(request.content).some((value) => value !== undefined)) {
+		throw new WebRequestError({ field: 'content', code: 'invalid-request', reason: 'Unsupported DuckDuckGo search option: empty preferences' });
+	}
 	// No silent ignore: reject valid search options DuckDuckGo cannot honor.
-	const unsupported = Object.entries(parsed.data).find(
-		([key, value]) => value !== undefined && !(Array.isArray(value) && !value.length) && !supportedSearchOptions.has(key),
+	const unsupported = Object.entries(request).find(([key, value]) =>
+		value !== undefined && !(Array.isArray(value) && !value.length) && !supportedSearchOptions.has(key),
 	);
-	if (unsupported) throw new WebRequestError({
-		field: unsupported[0], code: 'unsupported-constraint', reason: 'Unsupported DuckDuckGo search option',
-	});
-	return parsed.data;
+	if (unsupported) {
+		throw new WebRequestError({ field: unsupported[0], code: 'unsupported-constraint', reason: 'Unsupported DuckDuckGo search option' });
+	}
+	return request;
 }
 
 function diagnosticsFor(request: SearchRequest): WebFieldDiagnostic[] {

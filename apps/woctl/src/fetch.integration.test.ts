@@ -14,6 +14,23 @@ function fixture() {
 }
 
 describe('root fetch capability', () => {
+	it('appends direct redirect evidence after the original CSV columns and value rows', async () => {
+		const target = 'https://example.test/request';
+		const finalUrl = 'https://example.test/final';
+		const fetch = vi.fn<typeof globalThis.fetch>(async () => {
+			const response = new Response('Page', { headers: { 'content-type': 'text/plain' } });
+			Object.defineProperties(response, { redirected: { value: true }, url: { value: finalUrl } });
+			return response;
+		});
+		const config = createMemoryCliConfigStore({ services: [{ name: 'web', type: 'direct' }] });
+		const cli = createWebCli({ config, fetch });
+		const io = { stdout: vi.fn(), signal: new AbortController().signal };
+		await cli.executeLine(`fetch ${target} --output csv`, io);
+		expect(io.stdout.mock.lastCall![0]).toBe(`service,url,content,contentType,raw,finalUrl\nweb,${target},Page,text/plain,,${finalUrl}\n`);
+		await cli.executeLine(`fetch ${target} --output value`, io);
+		expect(io.stdout.mock.lastCall![0]).toBe(`web\n${target}\nPage\ntext/plain\n\n${finalUrl}\n`);
+	});
+
 	it('fetches Markdown with metadata and keeps full pages with --no-main', async () => {
 		const f = fixture();
 		const agent = { ...f.io, outputDefaults: { format: 'json', compact: true } as const };

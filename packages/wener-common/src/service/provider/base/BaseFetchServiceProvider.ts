@@ -69,7 +69,6 @@ export function createBaseFetchService(options: BaseFetchServiceOptions = {}): I
 						: undefined;
 					const result = {
 						url,
-						...(finalUrl === undefined ? {} : { finalUrl }),
 						content: normalizeFetchContent(
 							isHtml ? htmlToReadableMarkdown(body, request.main !== false) : body,
 							request,
@@ -81,6 +80,7 @@ export function createBaseFetchService(options: BaseFetchServiceOptions = {}): I
 						...(request.raw
 							? { raw: { url: response.url || url, status: response.status, contentType, content: body } }
 							: {}),
+						...(finalUrl === undefined ? {} : { finalUrl }),
 						...diagnostics,
 					};
 					return result;

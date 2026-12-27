@@ -83,19 +83,8 @@ function resolveUrl(baseUrl: string, path = ''): URL {
 	return new URL(path, baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`);
 }
 
-function mapDuckDuckGoDateFilter(range: string | undefined): string {
-	switch (range) {
-		case 'd':
-			return 'd';
-		case 'w':
-			return 'w';
-		case 'm':
-			return 'm';
-		case 'y':
-			return 't';
-		default:
-			return '';
-	}
+export function isDuckDuckGoSearchRange(value: string): value is 'd' | 'w' | 'm' | 'y' {
+	return value === 'd' || value === 'w' || value === 'm' || value === 'y';
 }
 
 function stripHtml(value: string): string {
@@ -307,7 +296,8 @@ export class DuckDuckGoClient {
 		const count = request.count && request.count > 0 ? request.count : 10;
 		const offset = request.offset && request.offset > 0 ? request.offset : 0;
 		const callOptions = { signal: request.signal };
-		if (offset > 0) return this.htmlSearch(request.query, count, request.range, offset, callOptions);
+		if (offset > 0 || request.range !== undefined)
+			return this.htmlSearch(request.query, count, request.range, offset, callOptions);
 		const instant = await this.instantAnswer(request.query, count, callOptions);
 		if (instant.results.length > 0) return instant;
 		return this.htmlSearch(request.query, count, request.range, 0, callOptions);
@@ -340,10 +330,12 @@ export class DuckDuckGoClient {
 		offset = 0,
 		options: { signal?: AbortSignal } = {},
 	): Promise<DuckDuckGoSearchResponse> {
+		if (range !== undefined && !isDuckDuckGoSearchRange(range)) {
+			throw new TypeError('range: DuckDuckGo HTML search accepts d, w, m or y');
+		}
 		const url = resolveUrl(this.options.htmlBaseUrl);
 		url.searchParams.set('q', query);
-		const dateFilter = mapDuckDuckGoDateFilter(range);
-		if (dateFilter) url.searchParams.set('df', dateFilter);
+		if (range !== undefined) url.searchParams.set('df', range);
 		if (offset > 0) url.searchParams.set('s', String(offset));
 		const data = await this.request<unknown>(url.toString(), options);
 		const html = typeof data === 'string' ? data : '';

@@ -89,6 +89,8 @@ describe('DuckDuckGo search capability', () => {
 		await expect(service.search({ query: 'example', limit: 0 })).rejects.toThrow('limit');
 		await expect(service.search({ query: 'example', raw: 'true' } as never)).rejects.toThrow('Unsupported');
 		await expect(service.search({ query: 'example', content: {} })).rejects.toThrow('Unsupported');
+		await expect(service.search({ query: 'example', content: { summary: undefined } })).rejects.toThrow(/^content:/u);
+		await expect(service.search({ query: 'example', range: 'past-year' })).rejects.toThrow(/^range:/u);
 		await expect(service.search({ query: 'example', count: 1 } as never)).rejects.toThrow('Unsupported');
 		await expect(service.search({ query: ' ' })).rejects.toThrow('non-empty query');
 		await expect(service.search(null as never)).rejects.toThrow(TypeError);
@@ -98,5 +100,25 @@ describe('DuckDuckGo search capability', () => {
 		controller.abort(reason);
 		await expect(service.search({ query: 'example' }, { signal: controller.signal })).rejects.toBe(reason);
 		expect(fetch).not.toHaveBeenCalled();
+	});
+
+	it('uses the actual filtered HTML path without dropping explicit soft preferences', async () => {
+		const fetch = vi.fn<typeof globalThis.fetch>(async (target) => {
+			const url = new URL(String(target));
+			expect(url.hostname).toBe('html.duckduckgo.com');
+			expect(url.searchParams.get('df')).toBe('y');
+			return new Response('<div class="result"><a class="result__a" href="https://example.test/page">Page</a></div>', {
+				headers: { 'content-type': 'text/html' },
+			});
+		});
+		const result = await createDuckDuckGoSearchService({ fetch }).search({
+			query: 'example', range: 'y', content: { text: false, summary: true },
+		});
+		expect(result).toMatchObject({
+			metadata: { source: 'html' },
+			items: [{ url: 'https://example.test/page' }],
+			diagnostics: [{ field: 'content.text' }, { field: 'content.summary' }],
+		});
+		expect(fetch).toHaveBeenCalledOnce();
 	});
 });

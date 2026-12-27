@@ -108,11 +108,11 @@ describe('DuckDuckGoClient', () => {
 			},
 		});
 
-		const response = await client.search('example', { count: 1, range: 'w' });
+		const response = await client.search('example', { count: 1 });
 
 		expect(calls).toHaveLength(2);
 		expect(calls[1]).toContain('html.duckduckgo.com');
-		expect(calls[1]).toContain('df=w');
+		expect(new URL(calls[1]).searchParams.has('df')).toBe(false);
 		expect(response.source).toBe('html');
 		expect(response.results).toEqual([
 			expect.objectContaining({
@@ -121,6 +121,27 @@ describe('DuckDuckGoClient', () => {
 				snippet: 'Example snippet & detail',
 			}),
 		]);
+	});
+
+	it.each(['d', 'w', 'm', 'y'])('routes an explicit %s date filter around Instant Answer', async (range) => {
+		const fetch = vi.fn<FetchLike>(async () => new Response('', { headers: { 'content-type': 'text/html' } }));
+		const client = new DuckDuckGoClient({ fetch });
+		await expect(client.search('example', { count: 1, range, offset: 2 })).resolves.toMatchObject({ source: 'html' });
+		expect(fetch).toHaveBeenCalledOnce();
+		const target = new URL(String(fetch.mock.calls[0][0]));
+		expect(target.hostname).toBe('html.duckduckgo.com');
+		expect(target.searchParams.get('df')).toBe(range);
+		expect(target.searchParams.get('s')).toBe('2');
+	});
+
+	it('does not fall back to an unfiltered request when an explicit range is unknown', async () => {
+		const fetch = vi.fn<FetchLike>();
+		const client = new DuckDuckGoClient({ fetch });
+		for (const range of ['past-year', '', 'W']) {
+			await expect(client.search({ query: 'example', range })).rejects.toThrow(/^range:/u);
+			await expect(client.htmlSearch('example', 1, range)).rejects.toThrow(/^range:/u);
+		}
+		expect(fetch).not.toHaveBeenCalled();
 	});
 
 	it('deduplicates html results by canonical URL', async () => {

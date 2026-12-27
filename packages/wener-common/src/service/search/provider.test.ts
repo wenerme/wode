@@ -33,6 +33,8 @@ describe('Search contract providers', () => {
 	it.each([
 		[ExaServiceProvider, { limit: 101 }, /at most 100/u],
 		[DuckDuckGoSearchServiceProvider, { safeSearch: 'strict' }, /^safeSearch:/u],
+		[DuckDuckGoSearchServiceProvider, { range: 'past-year' }, /^range:/u],
+		[DuckDuckGoSearchServiceProvider, { content: {} }, /^content:/u],
 	] as const)('rejects $0.name explicit constraints before loading the client', async (definition, request, message) => {
 		const emit = vi.fn<typeof globalThis.fetch>();
 		const create = vi.fn(definition.create);
