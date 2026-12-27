@@ -143,4 +143,30 @@ describe.each(profiles)('$definition.name web provider', (profile) => {
 			await registry.close();
 		}
 	});
+
+	it.each(['response-ready', 'during-cleanup'])('preserves caller cancellation racing HTTP 403 (%s)', async (timing) => {
+		const controller = new AbortController();
+		const reason = new DOMException('Fixture caller interrupted', 'AbortError');
+		const pull = vi.fn();
+		const cancel = vi.fn(async () => {
+			if (timing === 'during-cleanup') controller.abort(reason);
+			throw new Error('private cleanup detail');
+		});
+		const emit = vi.fn<typeof globalThis.fetch>(async (_, init) => {
+			expect(init?.signal).toBe(controller.signal);
+			const response = new Response(new ReadableStream({ pull, cancel }, { highWaterMark: 0 }), { status: 403 });
+			if (timing === 'response-ready') controller.abort(reason);
+			return response;
+		});
+		const config = { provider: profile.definition.name, readOnly: true, options: { apiKey: 'fixture' } };
+		const registry = new ServiceRegistry({ context: { services: { chosen: config } }, fetch: emit }).register(profile.definition);
+		try {
+			const fetch = await registry.load(FetchServiceCapability, 'chosen');
+			await expect(fetch.fetch({ url }, { signal: controller.signal })).rejects.toBe(reason);
+			expect(cancel).toHaveBeenCalledOnce();
+			expect(pull).not.toHaveBeenCalled();
+		} finally {
+			await registry.close();
+		}
+	});
 });

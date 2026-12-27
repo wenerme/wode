@@ -121,10 +121,10 @@ function createWebTools(profile: WebToolsProfile, options: WebToolsServiceOption
 			const deadline = timeout === undefined ? undefined : AbortSignal.timeout(timeout);
 			const requestSignal = signal && deadline ? AbortSignal.any([signal, deadline]) : (signal ?? deadline);
 			const failure = `${profile.name} web request failed`;
-			const fail = (error: unknown): never => {
+			const fail = (error: unknown, source: 'transport' | 'http' = 'transport'): never => {
 				signal?.throwIfAborted();
 				return sanitizeFetchError(
-					deadline?.aborted ? deadline.reason : error,
+					source === 'transport' && deadline?.aborted ? deadline.reason : error,
 					`${profile.name} web request aborted`,
 					failure,
 				);
@@ -148,7 +148,7 @@ function createWebTools(profile: WebToolsProfile, options: WebToolsServiceOption
 				} catch {
 					// Cleanup never replaces the HTTP error.
 				}
-				throw new Error(failure);
+				return fail(new Error(failure), 'http');
 			}
 			try {
 				requestSignal?.throwIfAborted();
