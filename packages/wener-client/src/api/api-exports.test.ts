@@ -1,5 +1,7 @@
 import * as api from '@wener/client/api';
 import * as anthropic from '@wener/client/api/anthropic';
+import * as bigmodel from '@wener/client/api/bigmodel';
+import * as deepseek from '@wener/client/api/deepseek';
 import * as gemini from '@wener/client/api/gemini';
 import * as generateMessage from '@wener/client/api/generate-message/schema';
 import * as jina from '@wener/client/api/jina';
@@ -11,7 +13,7 @@ import * as uploads from '@wener/client/api/openai/uploads';
 import * as schema from '@wener/client/api/schema';
 import * as sdapi from '@wener/client/api/sdapi';
 import * as systemone from '@wener/client/api/systemone';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, expectTypeOf, test } from 'vitest';
 import manifest from '../../package.json';
 
 const familyModules = { anthropic, gemini, jina, openai, sdapi, systemone };
@@ -34,8 +36,30 @@ describe('API protocol family exports', () => {
 	});
 
 	test('the neutral metadata and wire union remain independently accessible', () => {
-		expectSameExports(schema, api);
+		const { ApiServiceType, ServiceType, parseServiceType, getDefaultServiceType, ...legacy } = schema;
+		expectSameExports(legacy, api);
 		expectSameExports(generateMessage, api);
+		expect(ApiServiceType.OpenRouter).toBe('openrouter');
+		expect(schema.getDefaultServiceType(schema.ApiType.DeepSeekWebSearch)).toBe(ServiceType.WebSearch);
+		expect(parseServiceType(' WEB-SEARCH ')).toBeUndefined();
+		for (const key of ['ApiServiceType', 'ServiceType', 'parseServiceType', 'getDefaultServiceType']) {
+			expect(api).not.toHaveProperty(key);
+		}
+	});
+
+	test('standalone vendor wire does not leak into the root or OpenAI family', () => {
+		for (const vendor of [deepseek, bigmodel]) {
+			expect(Object.keys(vendor).length).toBeGreaterThan(0);
+			for (const key of Object.keys(vendor)) {
+				expect(api).not.toHaveProperty(key);
+				expect(openai).not.toHaveProperty(key);
+			}
+		}
+		expectTypeOf<api.ApiTypeDef>().toEqualTypeOf<schema.ApiTypeDef>();
+		// @ts-expect-error service identity is deliberately not a legacy protocol export.
+		expectTypeOf<api.ServiceType>();
+		// @ts-expect-error vendor wire types are deliberately not root exports.
+		expectTypeOf<api.DeepSeekWebSearchRequest>();
 	});
 
 	test('exports only the native Gemini Cached Contents PATCH schemas', () => {
@@ -48,6 +72,8 @@ describe('API protocol family exports', () => {
 	test('source and publish exports expose only the explicit protocol entry points', () => {
 		const entries = [
 			'./api',
+			'./api/bigmodel',
+			'./api/deepseek',
 			...Object.keys(familyModules).map((family) => `./api/${family}`),
 			...Object.keys(openaiResources).map((resource) => `./api/openai/${resource}`),
 			'./api/schema',

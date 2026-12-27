@@ -35,5 +35,21 @@ export const ApiType = Object.freeze({
 	GoogleVertexAnthropicMessagesCountTokens: 'google-vertex-anthropic-messages-count-tokens',
 	/** System One Decision 线协议；Jev 是使用该协议的模型。 */
 	SystemOneDecision: 'systemone-decision',
+	DeepSeekWebSearch: 'deepseek-web-search',
+	DeepSeekWebFetch: 'deepseek-web-fetch',
+	BigModelWebSearch: 'bigmodel-web-search',
+	BigModelReader: 'bigmodel-reader',
+	KimiWebSearch: 'kimi-web-search',
+	KimiWebSearchPro: 'kimi-web-search-pro',
+	KimiWebFetch: 'kimi-web-fetch',
+	ExaSearch: 'exa-search',
+	ExaContents: 'exa-contents',
+	JinaReader: 'jina-reader',
+	KlingTextToVideo: 'kling-text-to-video',
+	KlingImageToVideo: 'kling-image-to-video',
+	KlingTasks: 'kling-tasks',
+	ArkImageGeneration: 'ark-image-generation',
+	ArkVideoGeneration: 'ark-video-generation',
+	ArkVideoTask: 'ark-video-task',
 } as const);
 export type ApiType = EnumValues<typeof ApiType>;

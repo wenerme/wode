@@ -1,4 +1,5 @@
 import { ApiType } from './ApiType';
+import type { ApiFamily } from './ApiTypeDef';
 
 export const ApiHttpMethod = Object.freeze({
 	GET: 'GET',
@@ -17,6 +18,13 @@ export interface ApiEndpointDef {
 	readonly methods?: readonly ApiHttpMethod[];
 	/** WebSocket endpoints use HTTP GET only for the upgrade handshake. */
 	readonly transport?: 'websocket';
+}
+
+/** Explicit protocol context from the caller's configuration, not a destination or authorization rule. */
+export interface ApiEndpointScope {
+	readonly apiType?: ApiType;
+	/** Restricts the scoped native routes; legacy compatibility paths can be restricted by apiType. */
+	readonly family?: ApiFamily;
 }
 
 export interface ApiEndpoint {
@@ -51,6 +59,57 @@ function endpoint(
 		...(transport ? { transport } : {}),
 	});
 }
+
+function scoped(
+	type: ApiType,
+	family: ApiFamily,
+	path: string,
+	operation: string,
+	method: ApiHttpMethod,
+	...origins: string[]
+) {
+	return { definition: endpoint(type, path, operation, [method]), family, origins };
+}
+
+// Native routes match a full path, never a compatibility suffix. An origin is identification evidence only.
+const arkOrigins = ['https://ark.cn-beijing.volces.com', 'https://ark.ap-southeast.bytepluses.com'];
+const klingOrigin = 'https://api-singapore.klingai.com';
+const kimiOrigin = 'https://api.moonshot.cn';
+const bigModelOrigin = 'https://open.bigmodel.cn';
+const scopedEndpoints = [
+	scoped(ApiType.DeepSeekWebSearch, 'deepseek', '/v1/tools/search', 'tools/search', 'POST', 'https://api.deepseek.com'),
+	scoped(ApiType.DeepSeekWebFetch, 'deepseek', '/v1/tools/fetch', 'tools/fetch', 'POST', 'https://api.deepseek.com'),
+	scoped(ApiType.KimiWebSearch, 'kimi', '/v1/tools/search', 'tools/search', 'POST', kimiOrigin),
+	scoped(ApiType.KimiWebSearchPro, 'kimi', '/v1/tools/search_pro', 'tools/search_pro', 'POST', kimiOrigin),
+	scoped(ApiType.KimiWebFetch, 'kimi', '/v1/tools/fetch', 'tools/fetch', 'POST', kimiOrigin),
+	scoped(ApiType.BigModelWebSearch, 'bigmodel', '/api/paas/v4/web_search', 'web_search', 'POST', bigModelOrigin),
+	scoped(ApiType.BigModelReader, 'bigmodel', '/api/paas/v4/reader', 'reader', 'POST', bigModelOrigin),
+	scoped(ApiType.ExaSearch, 'exa', '/search', 'search', 'POST', 'https://api.exa.ai'),
+	scoped(ApiType.ExaContents, 'exa', '/contents', 'contents', 'POST', 'https://api.exa.ai'),
+	scoped(ApiType.JinaReader, 'jina', '/{url}', 'reader', 'GET', 'https://r.jina.ai'),
+	scoped(ApiType.KlingTextToVideo, 'kling', '/text-to-video/kling-4.0', 'text-to-video', 'POST', klingOrigin),
+	scoped(ApiType.KlingImageToVideo, 'kling', '/image-to-video/kling-4.0', 'image-to-video', 'POST', klingOrigin),
+	scoped(ApiType.KlingTasks, 'kling', '/tasks', 'tasks', 'GET', klingOrigin),
+	scoped(ApiType.ArkImageGeneration, 'ark', '/api/v3/images/generations', 'images/generations', 'POST', ...arkOrigins),
+	scoped(
+		ApiType.ArkVideoGeneration,
+		'ark',
+		'/api/v3/contents/generations/tasks',
+		'contents/generations/tasks',
+		'POST',
+		...arkOrigins,
+	),
+	scoped(
+		ApiType.ArkVideoTask,
+		'ark',
+		'/api/v3/contents/generations/tasks/{id}',
+		'contents/generations/tasks/detail',
+		'GET',
+		...arkOrigins,
+	),
+];
+const scopedDefs = new Set(scopedEndpoints.map(({ definition }) => definition));
+const nativeOrigins = new Set(scopedEndpoints.flatMap(({ origins }) => origins));
 
 export const ApiEndpointDefs: readonly ApiEndpointDef[] = Object.freeze([
 	endpoint(ApiType.OpenAIAgents, '/{version}/agents', 'agents', ['GET', 'POST']),
@@ -174,6 +233,7 @@ export const ApiEndpointDefs: readonly ApiEndpointDef[] = Object.freeze([
 	]),
 	endpoint(ApiType.SDAPITxt2Img, '/sdapi/{version}/txt2img', 'txt2img', [ApiHttpMethod.POST]),
 	endpoint(ApiType.SDAPIImg2Img, '/sdapi/{version}/img2img', 'img2img', [ApiHttpMethod.POST]),
+	...scopedDefs,
 ]);
 
 const endpointDefsByType: ReadonlyMap<ApiType, readonly ApiEndpointDef[]> = new Map(
@@ -294,7 +354,12 @@ function isPathParameter(segment: string): boolean {
 }
 
 const genericEndpointCandidates = ApiEndpointDefs.flatMap((definition) => {
-	if (definition.transport === 'websocket' || definition.path.includes(':') || definition.path.startsWith('/model/')) {
+	if (
+		scopedDefs.has(definition) ||
+		definition.transport === 'websocket' ||
+		definition.path.includes(':') ||
+		definition.path.startsWith('/model/')
+	) {
 		return [];
 	}
 	const templateParts = definition.path.split('/').filter(Boolean);
@@ -354,15 +419,66 @@ function parseGeneric(parts: readonly string[], method?: ApiHttpMethod): ApiEndp
 	return undefined;
 }
 
-export function parseApiEndpoint(pathOrUrl: string, method?: ApiHttpMethod): ApiEndpoint | undefined {
+function getOrigin(value: string): string | undefined {
+	if (!/^https?:\/\/[^/\\\s?#]+/i.test(value) || /[\\\s]/.test(value)) return;
+	try {
+		const url = new URL(value);
+		if (!url.username && !url.password) return url.origin;
+	} catch {
+		// Not a full URL with authority.
+	}
+	return undefined;
+}
+
+function matchesScopedPath(definition: ApiEndpointDef, raw: string): boolean {
+	if (definition.type === ApiType.JinaReader) return /^\/https?:\/\/[^/?#\\\s]+/.test(raw);
+	const actual = raw.split('/');
+	const template = definition.path.split('/');
+	return (
+		actual.length === template.length &&
+		template.every((field, i) =>
+			isPathParameter(field) ? /^[A-Za-z0-9_-][A-Za-z0-9._~-]*$/.test(actual[i]) : actual[i] === field,
+		)
+	);
+}
+
+export function parseApiEndpoint(
+	pathOrUrl: string,
+	method?: ApiHttpMethod,
+	scope?: ApiEndpointScope,
+): ApiEndpoint | undefined {
 	const raw = normalizePath(pathOrUrl);
 	const parts = segments(raw);
 	if (!parts.length) return undefined;
+	const origin = getOrigin(pathOrUrl.trim());
+	const matchingPath = scopedEndpoints.filter(({ definition }) => matchesScopedPath(definition, raw));
+	if (matchingPath.length || scope?.family || scopedEndpoints.some((r) => r.definition.type === scope?.apiType)) {
+		if (!method || (!origin && /^(?:[\w+.-]+:|\/\/)/.test(pathOrUrl.trim()))) return undefined;
+		const routes = matchingPath.filter(
+			({ definition, family, origins }) =>
+				(!scope?.apiType || scope.apiType === definition.type) &&
+				(!scope?.family || scope.family === family) &&
+				(origin && nativeOrigins.has(origin) ? origins.includes(origin) : Boolean(scope?.apiType || scope?.family)),
+		);
+		const definition = routes.length === 1 ? routes[0].definition : undefined;
+		if (!definition?.methods?.includes(method)) return undefined;
+		const versionIndex = definition.path.split('/').findIndex((part) => versionPattern.test(part));
+		const { version, prefix } = splitVersion(versionIndex < 0 ? [] : parts.slice(0, versionIndex));
+		return { raw, type: definition.type, version, prefix, operation: definition.operation, model: '' };
+	}
+	// A malformed variant of the native Ark image path must not use the legacy image suffix.
+	if (parts.join('/') === 'api/v3/images/generations') return;
 	const parsed =
 		parseGoogleLive(parts, method) ?? parseBedrock(parts) ?? parseGoogle(parts) ?? parseGeneric(parts, method);
-	return parsed ? { ...parsed, raw } : undefined;
+	if (!parsed || (scope?.apiType && parsed.type !== scope.apiType)) return;
+	if (parsed.type === ApiType.OpenAIImageGenerations && origin && arkOrigins.includes(origin)) return;
+	return { ...parsed, raw };
 }
 
-export function parseApiTypeFromEndpoint(pathOrUrl: string, method?: ApiHttpMethod): ApiType | undefined {
-	return parseApiEndpoint(pathOrUrl, method)?.type;
+export function parseApiTypeFromEndpoint(
+	pathOrUrl: string,
+	method?: ApiHttpMethod,
+	scope?: ApiEndpointScope,
+): ApiType | undefined {
+	return parseApiEndpoint(pathOrUrl, method, scope)?.type;
 }

@@ -15,6 +15,8 @@
 		".": "./src/index.ts",
 		"./api": "./src/api/index.ts",
 		"./api/anthropic": "./src/api/anthropic/index.ts",
+		"./api/bigmodel": "./src/api/bigmodel/index.ts",
+		"./api/deepseek": "./src/api/deepseek/index.ts",
 		"./api/gemini": "./src/api/gemini/index.ts",
 		"./api/jina": "./src/api/jina/index.ts",
 		"./api/openai": "./src/api/openai/index.ts",
@@ -211,6 +213,14 @@
 			"./api/anthropic": {
 				"types": "./src/api/anthropic/index.ts",
 				"default": "./lib/api/anthropic/index.js"
+			},
+			"./api/bigmodel": {
+				"types": "./src/api/bigmodel/index.ts",
+				"default": "./lib/api/bigmodel/index.js"
+			},
+			"./api/deepseek": {
+				"types": "./src/api/deepseek/index.ts",
+				"default": "./lib/api/deepseek/index.js"
 			},
 			"./api/gemini": {
 				"types": "./src/api/gemini/index.ts",

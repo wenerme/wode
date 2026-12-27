@@ -1,7 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import { ApiHttpMethod, getApiEndpointDefs, parseApiEndpoint, parseApiTypeFromEndpoint } from './ApiEndpointDef';
 import { ApiType } from './ApiType';
-import { ApiFamily, ApiTypeDefs, getApiTypeDef, ModelCapability } from './ApiTypeDef';
+import {
+	ApiFamily,
+	type ApiTypeDef,
+	ApiTypeDefs,
+	getApiTypeDef,
+	getDefaultServiceType,
+	ModelCapability,
+} from './ApiTypeDef';
+import { parseServiceType, ServiceType } from './ServiceType';
 
 const mappings = [
 	['openai-agents', 'openai', null],
@@ -36,6 +44,22 @@ const mappings = [
 	['google-vertex-anthropic-messages', 'anthropic', 'message-generation'],
 	['google-vertex-anthropic-messages-count-tokens', 'anthropic', 'token-counting'],
 	['systemone-decision', 'systemone', 'decision'],
+	['deepseek-web-search', 'deepseek', null],
+	['deepseek-web-fetch', 'deepseek', null],
+	['bigmodel-web-search', 'bigmodel', null],
+	['bigmodel-reader', 'bigmodel', null],
+	['kimi-web-search', 'kimi', null],
+	['kimi-web-search-pro', 'kimi', null],
+	['kimi-web-fetch', 'kimi', null],
+	['exa-search', 'exa', null],
+	['exa-contents', 'exa', null],
+	['jina-reader', 'jina', null],
+	['kling-text-to-video', 'kling', null],
+	['kling-image-to-video', 'kling', null],
+	['kling-tasks', 'kling', null],
+	['ark-image-generation', 'ark', 'image-generation'],
+	['ark-video-generation', 'ark', null],
+	['ark-video-task', 'ark', null],
 ] as const;
 
 describe('ApiTypeDef', () => {
@@ -125,6 +149,12 @@ describe('ApiTypeDef', () => {
 			'jina',
 			'systemone',
 			'sdapi',
+			'deepseek',
+			'bigmodel',
+			'kimi',
+			'exa',
+			'kling',
+			'ark',
 		]);
 		expect(Object.values(ModelCapability)).toEqual([
 			'message-generation',
@@ -295,5 +325,157 @@ describe('ApiTypeDef', () => {
 	it('拒绝未登记或 method 不匹配的 endpoint', () => {
 		expect(parseApiEndpoint('/v1/unknown', ApiHttpMethod.POST)).toBeUndefined();
 		expect(parseApiEndpoint('/v1/responses', ApiHttpMethod.GET)).toBeUndefined();
+	});
+});
+
+describe('service classification', () => {
+	it('recognizes exactly the eighteen canonical service strings', () => {
+		const expected = [
+			'message-generation',
+			'text-completion',
+			'embedding',
+			'reranking',
+			'token-counting',
+			'decision',
+			'image-generation',
+			'image-editing',
+			'video-generation',
+			'text-to-speech',
+			'speech-to-text',
+			'audio-translation',
+			'audio-generation',
+			'music-generation',
+			'voice-cloning',
+			'web-search',
+			'web-fetch',
+			'content-moderation',
+		];
+		expect(Object.values(ServiceType)).toEqual(expected);
+		expect(new Set(Object.values(ServiceType)).size).toBe(18);
+		expect(Object.isFrozen(ServiceType)).toBe(true);
+		for (const value of expected) {
+			expect(parseServiceType(value)).toBe(value);
+			for (const invalid of [value.toUpperCase(), ` ${value}`, `${value} `])
+				expect(parseServiceType(invalid)).toBeUndefined();
+		}
+		for (const invalid of ['', 'search', 'tasks', 'constructor', '__proto__'])
+			expect(parseServiceType(invalid)).toBeUndefined();
+	});
+
+	it('assigns one explicit classification to every registered API, independently of capability', () => {
+		const groups = {
+			'message-generation': [
+				'openai-chat-completions',
+				'openai-responses',
+				'anthropic-messages',
+				'bedrock-converse',
+				'google-generative-ai',
+				'google-vertex',
+				'google-vertex-anthropic-messages',
+			],
+			'text-completion': ['openai-completions'],
+			embedding: ['openai-embeddings', 'google-generative-ai-embeddings'],
+			reranking: ['jina-rerank'],
+			'token-counting': [
+				'openai-responses-input-tokens',
+				'anthropic-messages-count-tokens',
+				'google-generative-ai-count-tokens',
+				'google-vertex-anthropic-messages-count-tokens',
+			],
+			decision: ['systemone-decision'],
+			'image-generation': ['openai-image-generations', 'sdapi-txt2img', 'ark-image-generation'],
+			'image-editing': ['openai-image-edits', 'sdapi-img2img'],
+			'video-generation': ['kling-text-to-video', 'kling-image-to-video', 'ark-video-generation'],
+			'text-to-speech': ['openai-audio-speech'],
+			'speech-to-text': ['openai-audio-transcriptions'],
+			'web-search': [
+				'deepseek-web-search',
+				'bigmodel-web-search',
+				'exa-search',
+				'kimi-web-search',
+				'kimi-web-search-pro',
+			],
+			'web-fetch': ['deepseek-web-fetch', 'bigmodel-reader', 'exa-contents', 'jina-reader', 'kimi-web-fetch'],
+		};
+		const neither = [
+			'openai-agents',
+			'openai-response-compact',
+			'openai-models',
+			'openai-files',
+			'openai-uploads',
+			'openai-batches',
+			'anthropic-messages-batches',
+			'bedrock-invoke',
+			'google-generative-ai-live',
+			'google-generative-ai-cached-contents',
+			'kling-tasks',
+			'ark-video-task',
+		];
+		expect([...Object.values(groups).flat(), ...neither].sort()).toEqual(Object.values(ApiType).sort());
+		for (const [type, values] of Object.entries(groups)) {
+			for (const value of values) expect(getDefaultServiceType(value)).toBe(type);
+		}
+		for (const value of neither) expect(getDefaultServiceType(value)).toBeNull();
+		expect(getDefaultServiceType('unknown')).toBeUndefined();
+		const old: ApiTypeDef = {
+			type: ApiType.OpenAIModels,
+			title: 'Models',
+			family: ApiFamily.OpenAI,
+			capability: null,
+			endpoints: [],
+		};
+		expect(old.serviceType).toBeUndefined();
+		expectTypeOf(ApiTypeDefs[ApiType.OpenAIModels].serviceType).toEqualTypeOf<ServiceType | null>();
+		expectTypeOf(getApiTypeDef(ApiType.OpenAIModels)?.serviceType).toEqualTypeOf<ServiceType | null | undefined>();
+	});
+});
+
+describe('scoped native endpoint lookup', () => {
+	it.each([
+		['https://api.deepseek.com/v1/tools/search', 'POST', ApiType.DeepSeekWebSearch],
+		['https://api.deepseek.com/v1/tools/fetch', 'POST', ApiType.DeepSeekWebFetch],
+		['https://api.moonshot.cn/v1/tools/search', 'POST', ApiType.KimiWebSearch],
+		['https://api.moonshot.cn/v1/tools/search_pro', 'POST', ApiType.KimiWebSearchPro],
+		['https://api.moonshot.cn/v1/tools/fetch', 'POST', ApiType.KimiWebFetch],
+		['https://open.bigmodel.cn/api/paas/v4/web_search', 'POST', ApiType.BigModelWebSearch],
+		['https://open.bigmodel.cn/api/paas/v4/reader', 'POST', ApiType.BigModelReader],
+		['https://api.exa.ai/search', 'POST', ApiType.ExaSearch],
+		['https://api.exa.ai/contents', 'POST', ApiType.ExaContents],
+		['https://r.jina.ai/https://site.example/path', 'GET', ApiType.JinaReader],
+		['https://api-singapore.klingai.com/tasks?task_ids=1', 'GET', ApiType.KlingTasks],
+		['https://api-singapore.klingai.com/text-to-video/kling-4.0', 'POST', ApiType.KlingTextToVideo],
+		['https://api-singapore.klingai.com/image-to-video/kling-4.0', 'POST', ApiType.KlingImageToVideo],
+		['https://ark.cn-beijing.volces.com/api/v3/images/generations', 'POST', ApiType.ArkImageGeneration],
+		['https://ark.ap-southeast.bytepluses.com/api/v3/contents/generations/tasks', 'POST', ApiType.ArkVideoGeneration],
+		['https://ark.cn-beijing.volces.com/api/v3/contents/generations/tasks/cgt-1', 'GET', ApiType.ArkVideoTask],
+	] as const)('identifies %s only for the documented method', (url, method, type) => {
+		expect(parseApiTypeFromEndpoint(url, method)).toBe(type);
+		expect(parseApiTypeFromEndpoint(url, method === 'GET' ? 'POST' : 'GET')).toBeUndefined();
+		expect(parseApiTypeFromEndpoint(url)).toBeUndefined();
+	});
+
+	it('does not guess a vendor from a pathname or use a legacy OpenAI suffix for Ark', () => {
+		for (const path of [
+			'/tools/search',
+			'/v1/tools/search',
+			'https://example.test/v1/tools/search',
+			'/api/v3/images/generations/',
+			'/api/v3/images/generations',
+		]) {
+			expect(parseApiTypeFromEndpoint(path, 'POST')).toBeUndefined();
+		}
+		expect(parseApiTypeFromEndpoint('/tasks', 'GET')).toBeUndefined();
+		expect(parseApiTypeFromEndpoint('/tasks', 'GET', { family: ApiFamily.Kling })).toBe(ApiType.KlingTasks);
+		const deepseek = { apiType: ApiType.DeepSeekWebSearch };
+		const kimi = { family: ApiFamily.Kimi };
+		expect(parseApiTypeFromEndpoint('/v1/tools/search', 'POST', kimi)).toBe(ApiType.KimiWebSearch);
+		expect(parseApiTypeFromEndpoint('/v1/tools/search', 'POST', deepseek)).toBe(ApiType.DeepSeekWebSearch);
+		expect(parseApiTypeFromEndpoint('https://api.moonshot.cn/v1/tools/search', 'POST', deepseek)).toBeUndefined();
+		expect(parseApiTypeFromEndpoint('https://x@api.deepseek.com/v1/tools/search', 'POST', deepseek)).toBeUndefined();
+		expect(parseApiTypeFromEndpoint('/v1/images/generations', 'POST', { family: ApiFamily.Ark })).toBeUndefined();
+		expect(parseApiTypeFromEndpoint('/proxy/v1/images/generations', 'POST')).toBe(ApiType.OpenAIImageGenerations);
+		expect(parseApiTypeFromEndpoint('https://api.deepseek.com/v1/chat/completions', 'POST')).toBe(
+			ApiType.OpenAIChatCompletions,
+		);
 	});
 });
