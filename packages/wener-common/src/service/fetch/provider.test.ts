@@ -30,9 +30,8 @@ const providers = [
 describe.each(providers)('Fetch contract with $name provider', ({ definition, create, response }) => {
 	it('publishes the canonical fetch operation and matching tool keys', () => {
 		const provider = createServiceProviderAdapter(definition);
-		expect(definition.operations?.fetch?.input).toBe(FetchOperations.fetch.input);
-		expect(definition.operations?.fetch?.execute).toBe(FetchOperations.fetch.execute);
-		expect(definition.operations?.fetch?.tool).toBe(FetchOperations.fetch.tool);
+		expect(definition.operations?.fetch?.input.safeParse({ url })).toEqual(FetchOperations.fetch.input.safeParse({ url }));
+		expect(definition.operations?.fetch?.tool).toEqual(FetchOperations.fetch.tool);
 		expect(Object.entries(definition.operations ?? {})
 			.filter(([, operation]) => operation.capability === FetchServiceCapability)
 			.map(([key]) => key)).toEqual(Object.keys(FetchServiceContract));
@@ -78,6 +77,49 @@ describe.each(providers)('Fetch contract with $name provider', ({ definition, cr
 		controller.abort(reason);
 		await expect(service.fetch({ url }, { signal: controller.signal })).rejects.toBe(reason);
 		expect(fetch).not.toHaveBeenCalled();
+	});
+
+	it('enforces the profile before loading the configured instance', async () => {
+		const emit = vi.fn<typeof globalThis.fetch>();
+		const createProvider = vi.fn(definition.create);
+		const registry = new ServiceRegistry({ context: { services: { chosen: { provider: definition.name, readOnly: true } } }, fetch: emit });
+		registry.register({ ...definition, create: createProvider });
+		const load = vi.spyOn(registry, 'load');
+		try {
+			await expect(definition.operations!.fetch.execute(registry, 'chosen', { url, maxAgeSeconds: 3 })).rejects.toThrow(/^maxAgeSeconds:/u);
+			expect(load).not.toHaveBeenCalled();
+			expect(createProvider).not.toHaveBeenCalled();
+			expect(emit).not.toHaveBeenCalled();
+		} finally {
+			await registry.close();
+		}
+	});
+});
+
+describe('legacy fetch transport URL evidence', () => {
+	const other = 'https://elsewhere.test/other';
+
+	it.each([true, false])('keeps the original URL when a direct response has redirected=%s', async (redirected) => {
+		const response = new Response('Body');
+		Object.defineProperties(response, { url: { value: other }, redirected: { value: redirected } });
+		const service = createBaseFetchService({ fetch: vi.fn(async () => response) });
+		const result = await service.fetch({ url, raw: true });
+		expect(result).toMatchObject({ url, raw: { url: other } });
+		if (redirected) expect(result.finalUrl).toBe(other);
+		else expect(result).not.toHaveProperty('finalUrl');
+	});
+
+	it('does not mistake a Jina or Exa result URL for redirect evidence', async () => {
+		const jina = createJinaFetchService({ fetch: vi.fn(async () => Response.json({ data: { url: other, content: 'Page' } })) });
+		const exa = createExaService({ apiKey: 'fixture', fetch: vi.fn(async () => Response.json({ results: [{ id: url, url: other, text: 'Page' }] })) }).fetch;
+		const page = await jina.fetch({ url, raw: true });
+		const item = await exa.fetch({ url, raw: true });
+		expect(page).toMatchObject({ url, raw: { data: { url: other } } });
+		expect(item).toMatchObject({ url, raw: { results: [{ url: other }] } });
+		for (const result of [page, item]) {
+			expect(result).not.toHaveProperty('finalUrl');
+			expect(result).not.toHaveProperty('canonicalUrl');
+		}
 	});
 });
 

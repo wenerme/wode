@@ -8,15 +8,19 @@ import {
 	encodeBigModelWebSearch,
 	encodeDeepSeekWebFetch,
 	encodeDeepSeekWebSearch,
+	snapshotWebFetchRequest,
+	snapshotWebSearchRequest,
 } from '@wener/client/api/tools/adapter';
 import type { WebFieldDiagnostic } from '@wener/client/api/tools/schema';
 import { z } from 'zod';
 import type { CliServiceConfig } from '../../config';
-import { FetchOperations, FetchServiceCapability, type FetchRequest, type FetchResponse, type IFetchService } from '../../fetch';
+import { type FetchRequest, type FetchResponse, FetchServiceCapability, type IFetchService } from '../../fetch';
 import { getCallSignal, sanitizeFetchError, validateHttpUrl } from '../../fetch/fetch-utils';
+import { defineFetchOperation } from '../../fetch/operations';
 import type { ServiceProviderDefinition } from '../../registry';
-import { type ISearchService, type SearchRequest, type SearchResponse, SearchOperations } from '../../search';
+import type { ISearchService, SearchRequest, SearchResponse } from '../../search';
 import { SearchServiceCapability } from '../../search/ISearchService';
+import { defineSearchOperation } from '../../search/operations';
 
 const optionsSchema = z.strictObject({
 	apiKey: z.string().trim().min(1).optional().describe('Bearer API key; can be an environment reference.'),
@@ -33,6 +37,7 @@ export interface WebToolsServiceOptions {
 
 interface Codec<I, O> {
 	apiType: ApiType;
+	snapshot(input: unknown): I;
 	encode(input: I): { body: object; diagnostics: WebFieldDiagnostic[] };
 	decode(input: I, data: unknown, diagnostics: WebFieldDiagnostic[]): O;
 }
@@ -47,14 +52,34 @@ interface WebToolsProfile {
 const deepseek: WebToolsProfile = {
 	name: 'deepseek',
 	origin: 'https://api.deepseek.com',
-	search: { apiType: ApiType.DeepSeekWebSearch, encode: encodeDeepSeekWebSearch, decode: decodeDeepSeekWebSearch },
-	fetch: { apiType: ApiType.DeepSeekWebFetch, encode: encodeDeepSeekWebFetch, decode: decodeDeepSeekWebFetch },
+	search: {
+		apiType: ApiType.DeepSeekWebSearch,
+		snapshot: snapshotWebSearchRequest,
+		encode: encodeDeepSeekWebSearch,
+		decode: decodeDeepSeekWebSearch,
+	},
+	fetch: {
+		apiType: ApiType.DeepSeekWebFetch,
+		snapshot: snapshotWebFetchRequest,
+		encode: encodeDeepSeekWebFetch,
+		decode: decodeDeepSeekWebFetch,
+	},
 };
 const bigmodel: WebToolsProfile = {
 	name: 'bigmodel',
 	origin: 'https://open.bigmodel.cn',
-	search: { apiType: ApiType.BigModelWebSearch, encode: encodeBigModelWebSearch, decode: decodeBigModelWebSearch },
-	fetch: { apiType: ApiType.BigModelReader, encode: encodeBigModelWebFetch, decode: decodeBigModelWebFetch },
+	search: {
+		apiType: ApiType.BigModelWebSearch,
+		snapshot: snapshotWebSearchRequest,
+		encode: encodeBigModelWebSearch,
+		decode: decodeBigModelWebSearch,
+	},
+	fetch: {
+		apiType: ApiType.BigModelReader,
+		snapshot: snapshotWebFetchRequest,
+		encode: encodeBigModelWebFetch,
+		decode: decodeBigModelWebFetch,
+	},
 };
 
 function createWebTools(profile: WebToolsProfile, options: WebToolsServiceOptions) {
@@ -79,32 +104,73 @@ function createWebTools(profile: WebToolsProfile, options: WebToolsServiceOption
 
 	function operation<I, O>(codec: Codec<I, O>, serviceType: ServiceType) {
 		const [endpoint, other] = getApiEndpointDefs(codec.apiType);
-		if (!endpoint || other || getDefaultServiceType(codec.apiType) !== serviceType || !endpoint.methods?.includes('POST')) {
+		if (
+			!endpoint ||
+			other ||
+			getDefaultServiceType(codec.apiType) !== serviceType ||
+			!endpoint.methods?.includes('POST')
+		) {
 			throw new Error('Invalid web service route declaration');
 		}
 		const url = new URL(endpoint.path.slice(1), base).href;
 		return async (input: I, options: unknown): Promise<O> => {
 			const signal = getCallSignal(options);
 			signal?.throwIfAborted();
-			const { body, diagnostics } = codec.encode(input);
+			const request = codec.snapshot(input);
+			const { body, diagnostics } = codec.encode(request);
 			const deadline = timeout === undefined ? undefined : AbortSignal.timeout(timeout);
-			const requestSignal = signal && deadline ? AbortSignal.any([signal, deadline]) : signal ?? deadline;
+			const requestSignal = signal && deadline ? AbortSignal.any([signal, deadline]) : (signal ?? deadline);
+			const failure = `${profile.name} web request failed`;
+			const fail = (error: unknown): never => {
+				signal?.throwIfAborted();
+				return sanitizeFetchError(
+					deadline?.aborted ? deadline.reason : error,
+					`${profile.name} web request aborted`,
+					failure,
+				);
+			};
+			let response: Response;
 			try {
-				const response = await emit(url, { method: 'POST', headers, body: JSON.stringify(body), signal: requestSignal, redirect: 'error' });
+				response = await emit(url, {
+					method: 'POST',
+					headers,
+					body: JSON.stringify(body),
+					signal: requestSignal,
+					redirect: 'error',
+				});
+			} catch (error) {
+				return fail(error);
+			}
+			if (!response.ok) {
+				// Do not read a potentially unbounded error body or wait for cleanup before reporting HTTP failure.
+				try {
+					void response.body?.cancel().catch(() => {});
+				} catch {
+					// Cleanup never replaces the HTTP error.
+				}
+				throw new Error(failure);
+			}
+			try {
 				requestSignal?.throwIfAborted();
-				if (!response.ok) throw new Error('Unsuccessful web tool response');
 				const data: unknown = await response.json();
 				requestSignal?.throwIfAborted();
 				if (data && typeof data === 'object' && Object.hasOwn(data, 'error')) throw new Error('Web tool error');
-				return codec.decode(input, data, diagnostics);
+				return codec.decode(request, data, diagnostics);
 			} catch (error) {
-				signal?.throwIfAborted();
-				sanitizeFetchError(deadline?.aborted ? deadline.reason : error, `${profile.name} web request aborted`, `${profile.name} web request failed`);
+				return fail(error);
 			}
 		};
 	}
-	const search: ISearchService = { type: profile.name, readOnly: true, search: operation(profile.search, ServiceType.WebSearch) };
-	const fetch: IFetchService = { type: profile.name, readOnly: true, fetch: operation(profile.fetch, ServiceType.WebFetch) };
+	const search: ISearchService = {
+		type: profile.name,
+		readOnly: true,
+		search: operation(profile.search, ServiceType.WebSearch),
+	};
+	const fetch: IFetchService = {
+		type: profile.name,
+		readOnly: true,
+		fetch: operation(profile.fetch, ServiceType.WebFetch),
+	};
 	return { search, fetch };
 }
 
@@ -128,8 +194,16 @@ function provider(profile: WebToolsProfile): ServiceProviderDefinition<ISearchSe
 		provides: [SearchServiceCapability, FetchServiceCapability],
 		optionsSchema,
 		operations: {
-			search: { ...SearchOperations.search, policy: { preflight: (input) => { profile.search.encode(input as SearchRequest); } } },
-			fetch: { ...FetchOperations.fetch, policy: { preflight: (input) => { profile.fetch.encode(input as FetchRequest); } } },
+			search: defineSearchOperation({
+				preflight: (input) => {
+					profile.search.encode(input as SearchRequest);
+				},
+			}),
+			fetch: defineFetchOperation({
+				preflight: (input) => {
+					profile.fetch.encode(input as FetchRequest);
+				},
+			}),
 		},
 		create({ config, fetch }) {
 			return createWebTools(profile, { ...configOptions(config, profile.name), fetch });

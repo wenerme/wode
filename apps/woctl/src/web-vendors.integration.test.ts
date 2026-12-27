@@ -1,3 +1,4 @@
+import type { ServiceProvider } from '@wener/common/service';
 import { createExaService } from '@wener/common/service/provider/exa';
 import { createMemoryCliConfigStore } from 'common/context';
 import { describe, expect, it, vi } from 'vitest';
@@ -40,6 +41,55 @@ function fixture(cancelFirstFetch = false) {
 }
 
 describe('actual web CLI with registered vendors', () => {
+	it('preserves the existing CSV/value service-first output even with a supplier extension', async () => {
+		const url = targets[0];
+		const provider: ServiceProvider = {
+			name: 'format-fixture', capabilities: ['fetch'], create: () => ({
+				async getSchema() { return { tools: { fetch: { inputSchema: {}, annotations: { readOnlyHint: true } } } }; },
+				async call() { return { content: 'Page', url, service: 'spoof', raw: 'opaque' }; },
+			}),
+		};
+		const cli = createWebCli({ providers: [provider], config: createMemoryCliConfigStore({ services: [{ name: 'reader', type: provider.name }] }) });
+		const io = { signal: new AbortController().signal, stdout: vi.fn() };
+		await cli.executeLine(`fetch '${url}' --output csv`, io);
+		expect(io.stdout.mock.lastCall![0]).toBe(`service,url,content,raw\nreader,${url},Page,\n`);
+		await cli.executeLine(`fetch '${url}' --output value`, io);
+		expect(io.stdout.mock.lastCall![0].split('\n').slice(0, 3)).toEqual(['reader', url, 'Page']);
+	});
+
+	it('reports explicit legacy unsupported preferences on stderr without turning them into failures', async () => {
+		const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
+			const { host } = new URL(String(input));
+			if (host === 'r.jina.ai') return Response.json({ data: { url: targets[1], content: 'Jina content' } });
+			if (host === 'example.test') return new Response('Direct content');
+			return Response.json({ Heading: 'DDG', AbstractURL: targets[0], AbstractText: 'Summary' });
+		});
+		const config = createMemoryCliConfigStore({ services: [
+			{ name: 'local', type: 'direct' }, { name: 'jina', type: 'jina' }, { name: 'ddg', type: 'ddg' },
+		] });
+		const cli = createWebCli({ fetch, config });
+		const io = { signal: new AbortController().signal, stdout: vi.fn(), stderr: vi.fn() };
+		for (const service of ['local', 'jina']) {
+			io.stdout.mockClear();
+			io.stderr.mockClear();
+			await cli.executeLine(`fetch '${targets[0]}' --service ${service} --no-text --summary --highlights --json`, io);
+			expect(io.stdout).toHaveBeenCalledOnce();
+			const output = JSON.parse(io.stdout.mock.lastCall![0]);
+			expect(output.url).toBe(targets[0]);
+			expect(output.diagnostics.map(({ field }: { field: string }) => field)).toEqual(['text', 'summary', 'highlights']);
+			expect(io.stderr.mock.calls.flat().join('\n')).toMatch(/text:.*\n.*summary:.*\n.*highlights:/u);
+		}
+		io.stdout.mockClear();
+		io.stderr.mockClear();
+		await cli.executeLine('search cats --service ddg --summary --no-text --json', io);
+		expect(io.stdout).toHaveBeenCalledOnce();
+		expect(io.stderr.mock.calls.flat().join('\n')).toContain('content.summary');
+		expect(JSON.parse(io.stdout.mock.lastCall![0]).diagnostics).toHaveLength(2);
+		const seen = fetch.mock.calls.length;
+		await expect(cli.executeLine('search cats --service ddg --safe-search strict --json', io)).rejects.toThrow(/^safeSearch:/u);
+		expect(fetch).toHaveBeenCalledTimes(seen);
+	});
+
 	it('preserves the legacy Exa CLI profile without putting it in the SDK input defaults', async () => {
 		const emit = vi.fn<typeof globalThis.fetch>(async () => Response.json({ results: [] }));
 		const options = { apiKey: 'fixture', baseUrl: 'https://exa.test' };

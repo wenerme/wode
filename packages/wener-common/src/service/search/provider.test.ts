@@ -21,12 +21,35 @@ describe('Search contract providers', () => {
 			expect(service).not.toHaveProperty('close');
 			expect(Symbol.asyncDispose in service).toBe(false);
 		}
-		expect(DuckDuckGoSearchServiceProvider.operations).toBe(SearchOperations);
-		const exa = ExaServiceProvider.operations?.search;
-		expect(exa?.input).toBe(SearchOperations.search.input);
-		expect(exa?.execute).toBe(SearchOperations.search.execute);
-		expect(exa?.tool).toBe(SearchOperations.search.tool);
-		expect(exa?.policy?.prepareCliInput).toBeTypeOf('function');
+		for (const definition of [DuckDuckGoSearchServiceProvider, ExaServiceProvider]) {
+			const operation = definition.operations?.search;
+			expect(operation?.input.safeParse({ query: 'cats' })).toEqual(SearchOperations.search.input.safeParse({ query: 'cats' }));
+			expect(operation?.tool).toEqual(SearchOperations.search.tool);
+			expect(operation?.policy?.preflight).toBeTypeOf('function');
+		}
+		expect(ExaServiceProvider.operations?.search.policy?.prepareCliInput).toBeTypeOf('function');
+	});
+
+	it.each([
+		[ExaServiceProvider, { limit: 101 }, /at most 100/u],
+		[DuckDuckGoSearchServiceProvider, { safeSearch: 'strict' }, /^safeSearch:/u],
+	] as const)('rejects $0.name explicit constraints before loading the client', async (definition, request, message) => {
+		const emit = vi.fn<typeof globalThis.fetch>();
+		const create = vi.fn(definition.create);
+		const getEnv = vi.fn();
+		const registered = { ...definition, create };
+		const runtime = createServiceRuntime({
+			context: { services: { chosen: { provider: definition.name, readOnly: true, options: { apiKey: 'env:FIXTURE' } } } },
+			providers: new ServiceProviderRegistry([createServiceProviderAdapter(registered)]), fetch: emit, getEnv,
+		});
+		try {
+			await expect(runtime.call({ params: { service: 'chosen' }, body: { toolName: 'search', input: { query: 'cats', ...request } } })).rejects.toThrow(message);
+			expect(getEnv).not.toHaveBeenCalled();
+			expect(create).not.toHaveBeenCalled();
+			expect(emit).not.toHaveBeenCalled();
+		} finally {
+			await runtime.close();
+		}
 	});
 
 	it('invokes the service with parsed input and caller options as separate arguments', async () => {

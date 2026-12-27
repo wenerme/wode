@@ -1,10 +1,13 @@
 import { DuckDuckGoClient, type DuckDuckGoClientInit } from '@wener/client/duckduckgo';
+import { WebRequestError } from '@wener/client/api/tools/adapter';
+import type { WebFieldDiagnostic } from '@wener/client/api/tools/schema';
 import { z } from 'zod';
 import type { CliServiceConfig } from '../../config';
 import type { ServiceProviderDefinition } from '../../registry';
 import type { ISearchService, SearchRequest } from '../../search';
-import { SearchOperations, SearchRequestSchema } from '../../search';
+import { SearchRequestSchema } from '../../search';
 import { SearchServiceCapability } from '../../search/ISearchService';
+import { defineSearchOperation } from '../../search/operations';
 
 const httpUrl = z
 	.string()
@@ -26,7 +29,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 	return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-const supportedSearchOptions = new Set(['query', 'limit', 'offset', 'range', 'raw']);
+const supportedSearchOptions = new Set(['query', 'limit', 'offset', 'range', 'raw', 'content', 'originalQuery']);
 
 function parseSearchRequest(input: unknown): SearchRequest {
 	const parsed = SearchRequestSchema.safeParse(input);
@@ -39,11 +42,23 @@ function parseSearchRequest(input: unknown): SearchRequest {
 		throw new TypeError('Unsupported DuckDuckGo search option');
 	}
 	// No silent ignore: reject valid search options DuckDuckGo cannot honor.
-	const unsupported = Object.entries(parsed.data).filter(
-		([key, value]) => value !== undefined && !supportedSearchOptions.has(key),
+	const unsupported = Object.entries(parsed.data).find(
+		([key, value]) => value !== undefined && !(Array.isArray(value) && !value.length) && !supportedSearchOptions.has(key),
 	);
-	if (unsupported.length) throw new TypeError('Unsupported DuckDuckGo search option');
+	if (unsupported) throw new WebRequestError({
+		field: unsupported[0], code: 'unsupported-constraint', reason: 'Unsupported DuckDuckGo search option',
+	});
 	return parsed.data;
+}
+
+function diagnosticsFor(request: SearchRequest): WebFieldDiagnostic[] {
+	const fields = Object.entries(request.content ?? {})
+		.filter(([, value]) => value !== undefined)
+		.map(([key]) => `content.${key}`);
+	if (request.originalQuery !== undefined) fields.push('originalQuery');
+	return fields.map((field) => ({
+		field, code: 'unsupported-preference', reason: 'DuckDuckGo does not control this content preference',
+	}));
 }
 
 export function parseDuckDuckGoClientOptions(config: CliServiceConfig): DuckDuckGoClientInit {
@@ -79,7 +94,9 @@ export function createDuckDuckGoSearchService(options: DuckDuckGoClientInit = {}
 		readOnly: true,
 		async search(input, { signal } = {}) {
 			signal?.throwIfAborted();
-			const { query, limit, offset, range, raw } = parseSearchRequest(input);
+			const request = parseSearchRequest(input);
+			const { query, limit, offset, range, raw } = request;
+			const diagnostics = diagnosticsFor(request);
 			client ??= new DuckDuckGoClient(options);
 			try {
 				const response = await client.search({ query, count: limit, offset, range, signal });
@@ -87,6 +104,7 @@ export function createDuckDuckGoSearchService(options: DuckDuckGoClientInit = {}
 				const result = {
 					items: response.results.map(({ url, title, snippet }) => ({ url, title, summary: snippet })),
 					metadata: { query: response.query, source: response.source },
+					...(diagnostics.length ? { diagnostics } : {}),
 					// Raw is the client's supplier JSON/HTML, or its search response when no supplier body exists.
 					...(raw
 						? { raw: response.raw ?? { query: response.query, results: response.results, source: response.source } }
@@ -108,7 +126,7 @@ export const DuckDuckGoSearchServiceProvider: ServiceProviderDefinition<ISearchS
 	aliases: ['ddg'],
 	provides: [SearchServiceCapability],
 	optionsSchema: DuckDuckGoServiceOptionsSchema,
-	operations: SearchOperations,
+	operations: { search: defineSearchOperation({ preflight: parseSearchRequest }) },
 	create({ config, fetch }) {
 		return { search: createDuckDuckGoSearchService({ ...parseDuckDuckGoClientOptions(config), fetch }) };
 	},

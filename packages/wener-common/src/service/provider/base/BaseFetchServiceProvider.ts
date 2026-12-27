@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { CliServiceConfig } from '../../config';
-import { FetchOperations, type IFetchService } from '../../fetch';
+import type { IFetchService } from '../../fetch';
 import { extractHtmlTitle, htmlToReadableMarkdown, normalizeFetchContent } from '../../fetch/content';
 import {
 	assertSupportedKeys,
@@ -9,9 +9,11 @@ import {
 	normalizeHeaders,
 	sanitizeFetchError,
 	throwIfAborted,
+	validateHttpUrl,
 } from '../../fetch/fetch-utils';
 import { FetchServiceCapability } from '../../fetch/IFetchService';
 import { prepareLegacyFetch } from '../../fetch/legacy-web-profile';
+import { defineFetchOperation } from '../../fetch/operations';
 import type { ServiceProviderDefinition } from '../../registry';
 
 export const BaseFetchServiceOptionsSchema = z.strictObject({});
@@ -62,8 +64,12 @@ export function createBaseFetchService(options: BaseFetchServiceOptions = {}): I
 					const contentType = response.headers.get('content-type') ?? undefined;
 					const isHtml = Boolean(contentType?.toLowerCase().includes('html')) || /<html[\s>]/iu.test(body);
 					const title = isHtml ? extractHtmlTitle(body) : undefined;
+					const finalUrl = response.redirected && response.url && response.url !== url
+						? validateHttpUrl(response.url)
+						: undefined;
 					const result = {
-						url: response.url || url,
+						url,
+						...(finalUrl === undefined ? {} : { finalUrl }),
 						content: normalizeFetchContent(
 							isHtml ? htmlToReadableMarkdown(body, request.main !== false) : body,
 							request,
@@ -96,7 +102,7 @@ export const BaseFetchServiceProvider: ServiceProviderDefinition<IFetchService> 
 	aliases: ['direct'],
 	provides: [FetchServiceCapability],
 	optionsSchema: BaseFetchServiceOptionsSchema,
-	operations: { fetch: { ...FetchOperations.fetch, policy: { preflight: prepareLegacyFetch } } },
+	operations: { fetch: defineFetchOperation({ preflight: prepareLegacyFetch }) },
 	create({ config, fetch }) {
 		return { fetch: createBaseFetchService({ ...createBaseFetchOptions(config), fetch }) };
 	},

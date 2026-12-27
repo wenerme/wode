@@ -75,4 +75,16 @@ describe('pure web adapters', () => {
 			expect(encode({ url, highlights: false }).diagnostics[0]).toMatchObject({ field: 'highlights' });
 		}
 	});
+
+	it('rejects malformed raw wire URLs rather than repairing them as URL() would', () => {
+		const invalid = [' https://example.test/a', 'https:///example.test/a', 'https:example.test/a'];
+		for (const url of invalid) {
+			for (const encode of [encodeDeepSeekWebFetch, encodeBigModelWebFetch]) expect(() => encode({ url })).toThrow(/^url:/u);
+		}
+		const body = { title: '', snippet: '', content: '', summary: '', rerank_score: 0, authority: 0, date: null, site_name: null, site_icon: null };
+		expect(decodeDeepSeekWebSearch(request, { results: invalid.map((url) => ({ ...body, url })) }).items).toEqual([]);
+		expect(decodeBigModelWebSearch(request, { search_result: invalid.map((link) => ({ link })) }).items).toEqual([]);
+		expect(encodeDeepSeekWebFetch({ url, metadata: true }).diagnostics).toMatchObject([{ field: 'metadata', code: 'unsupported-preference' }]);
+		expect(encodeDeepSeekWebFetch({ url, metadata: false }).diagnostics).toEqual([]);
+	});
 });

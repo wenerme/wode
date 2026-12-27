@@ -113,11 +113,11 @@ function renderFetchResponse(
 	mode = capabilityOutputMode(options),
 ): void {
 	if (mode === 'md' || mode === 'markdown') context.stdout(fetchMarkdown(response, service, options.metadata === true));
-	else
-		capabilityDataOutput(
-			options.raw ? (response.raw ?? response) : { ...response, service, raw: undefined },
-			mode,
-			context,
-			options,
-		);
+	else {
+		const { url, raw, ...fields } = response;
+		const result = { service, url, ...fields, raw: undefined };
+		// Keep insertion order for CSV/value without trusting any extension's service field.
+		result.service = service;
+		capabilityDataOutput(options.raw ? (raw ?? response) : result, mode, context, options);
+	}
 }

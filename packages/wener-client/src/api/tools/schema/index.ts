@@ -27,7 +27,6 @@ export type WebFieldDiagnostic = z.infer<typeof WebFieldDiagnosticSchema>;
 
 export const WebHttpUrlSchema = z
 	.string()
-	.url()
 	.refine((value) => {
 		try {
 			const url = new URL(value);
@@ -35,7 +34,8 @@ export const WebHttpUrlSchema = z
 		} catch {
 			return false;
 		}
-	});
+	})
+	.meta({ format: 'uri' });
 
 // Preserve readonly array inputs and Date for direct SDK callers.
 const urls: z.ZodType<string[], readonly string[]> = z.array(z.string().url());
@@ -62,11 +62,13 @@ export const WebSearchRequestSchema = z.strictObject({
 	locationHint: z.string().min(1).optional(),
 	searchIntent: z.boolean().optional(),
 	safeSearch: z.enum(['off', 'moderate', 'strict']).optional(),
-	providerOptions: z.strictObject({
-		'bigmodel-web-search': z.strictObject({
-			searchEngine: z.enum(['search_std', 'search_pro', 'search_pro_sogou', 'search_pro_quark']),
-		}).optional(),
-	}).optional(),
+	providerOptions: z
+		.strictObject({
+			'bigmodel-web-search': z
+				.strictObject({ searchEngine: z.enum(['search_std', 'search_pro', 'search_pro_sogou', 'search_pro_quark']) })
+				.optional(),
+		})
+		.optional(),
 });
 
 export const WebSearchResultItemSchema = z.looseObject({
@@ -107,7 +109,7 @@ export const WebFetchRequestSchema = z.strictObject({
 });
 
 const resource = z.object({ url: z.string(), title: z.string().optional() });
-export const WebFetchResponseSchema = z.looseObject({
+const FetchResponseObject = z.object({
 	url: z.string(),
 	content: z.string(),
 	contentType: z.string().optional(),
@@ -129,6 +131,10 @@ export const WebFetchResponseSchema = z.looseObject({
 	diagnostics: z.array(WebFieldDiagnosticSchema).optional(),
 	raw,
 });
+
+// The runtime preserves supplier extensions. Keep the old structural output shape:
+// a named interface with the required fields need not declare an index signature.
+export const WebFetchResponseSchema = FetchResponseObject.loose() as unknown as typeof FetchResponseObject;
 
 export type WebContentOptions = z.input<typeof WebContentOptionsSchema>;
 export type WebSearchRequest = z.input<typeof WebSearchRequestSchema>;

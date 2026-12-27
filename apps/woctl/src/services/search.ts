@@ -207,7 +207,12 @@ export function createSearchCommand(): WoctlCommand {
 						{ signal: context.signal },
 					)) as FetchResponse;
 					reportWebDiagnostics(context, result.diagnostics);
-					fetched.push({ ...result, rank: targets[index].rank, service: fetchService!, raw: undefined });
+					const { raw: _raw, ...data } = result;
+					const rank = targets[index].rank;
+					const row = { rank, service: fetchService!, ...data, raw: undefined };
+					row.rank = rank;
+					row.service = fetchService!;
+					fetched.push(row);
 				}
 				if (mode === 'md' || mode === 'markdown') {
 					const markdown = fetched.length

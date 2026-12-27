@@ -24,6 +24,12 @@ import { FetchOperations } from './operations';
 
 describe('Fetch service contract', () => {
 	it('derives the contract client and preserves the public request/response types', () => {
+		interface Page { url: string; content: string }
+		const legacy: IFetchServiceContract = {
+			async fetch({ url }): Promise<Page> { return { url, content: '' }; },
+		};
+		expectTypeOf<Page>().toExtend<FetchResponse>();
+		expectTypeOf(legacy.fetch).toEqualTypeOf<IFetchServiceContract['fetch']>();
 		expectTypeOf<IFetchServiceContract>().toEqualTypeOf<
 			ContractRouterClient<typeof FetchServiceContract, FetchServiceClientContext>
 		>();
@@ -77,6 +83,9 @@ describe('Fetch service contract', () => {
 			raw: { arbitrary: { nested: ['value', 1, false, null] } },
 		};
 		expect(FetchResponseSchema.parse(result)).toEqual(result);
+		expect(FetchResponseSchema.parse({ ...result, supplierExtension: { keep: true } })).toEqual({
+			...result, supplierExtension: { keep: true },
+		});
 		for (const raw of [null, true, 1, 'text', [], { vendor: true }]) {
 			expect(FetchResponseSchema.parse({ url: '', content: '', raw }).raw).toEqual(raw);
 		}

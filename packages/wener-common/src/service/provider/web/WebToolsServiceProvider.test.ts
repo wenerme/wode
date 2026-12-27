@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { FetchServiceCapability } from '../../fetch';
+import { type FetchRequest, FetchServiceCapability } from '../../fetch';
 import { ServiceRegistry } from '../../registry';
-import { SearchServiceCapability } from '../../search/ISearchService';
+import { createServiceRuntime, ServiceProviderRegistry } from '../../runtime';
 import { createServiceProviderAdapter } from '../../runtime/createServiceProviderAdapter';
+import { SearchServiceCapability } from '../../search/ISearchService';
 import { BigModelWebServiceProvider, DeepSeekWebServiceProvider } from './index';
 
 const url = 'https://example.test/forest';
@@ -17,7 +18,7 @@ const profiles = [
 		definition: BigModelWebServiceProvider, searchPath: '/api/paas/v4/web_search', fetchPath: '/api/paas/v4/reader',
 		searchBody: { search_query: 'trees', search_engine: 'search_std', search_intent: false, count: 5 },
 		results: { search_result: [{ title: 'Trees', link: url, content: 'Excerpt' }] },
-		page: { reader_result: { title: 'Trees', content: '# Trees', url: 'https://unrelated.test/' } },
+		page: { reader_result: { title: 'Trees', content: '# Trees', url: 'https://unrelated.test/', metadata: { keywords: 'trees' } } },
 	},
 ];
 
@@ -65,6 +66,79 @@ describe.each(profiles)('$definition.name web provider', (profile) => {
 			controller.abort();
 			await expect(service.fetch({ url }, { signal: controller.signal })).rejects.toThrow(/aborted/iu);
 			expect(fetch).toHaveBeenCalledTimes(1);
+		} finally {
+			await registry.close();
+		}
+	});
+
+	it('rejects dispatch before provider construction or secret lookup', async () => {
+		const emit = vi.fn<typeof globalThis.fetch>();
+		const create = vi.fn(profile.definition.create);
+		const getEnv = vi.fn();
+		const runtime = createServiceRuntime({
+			context: { services: { chosen: { provider: profile.definition.name, readOnly: true, options: { apiKey: 'env:FIXTURE' } } } },
+			providers: new ServiceProviderRegistry([createServiceProviderAdapter({ ...profile.definition, create })]),
+			fetch: emit, getEnv,
+		});
+		try {
+			for (const request of [{ query: 'trees', offset: 1 }, { query: 'trees', safeSearch: 'strict' }]) {
+				await expect(runtime.call({ params: { service: 'chosen' }, body: { toolName: 'search', input: request } }))
+					.rejects.toThrow(request.offset ? /^offset:/u : /^safeSearch:/u);
+			}
+			expect(create).not.toHaveBeenCalled();
+			expect(getEnv).not.toHaveBeenCalled();
+			expect(emit).not.toHaveBeenCalled();
+		} finally {
+			await runtime.close();
+		}
+	});
+
+	it('decodes against the same validated intent sent on the wire, not mutable caller state', async () => {
+		let resolve = (_response: Response) => {};
+		const emit = vi.fn<typeof globalThis.fetch>(() => new Promise((done) => { resolve = done; }));
+		const config = { provider: profile.definition.name, readOnly: true, options: { apiKey: 'fixture' } };
+		const registry = new ServiceRegistry({ context: { services: { chosen: config } }, fetch: emit }).register(profile.definition);
+		try {
+			const search = await registry.load(SearchServiceCapability, 'chosen');
+			const fetch = await registry.load(FetchServiceCapability, 'chosen');
+			const query = { query: 'trees', raw: false, limit: 5, content: { text: false } };
+			const pending = search.search(query);
+			query.query = 'mutable';
+			query.raw = true;
+			query.content.text = true;
+			resolve(Response.json(profile.results));
+			expect(JSON.parse(String(emit.mock.lastCall?.[1]?.body))).toStrictEqual(profile.searchBody);
+			expect(await pending).not.toHaveProperty('raw');
+			const request: FetchRequest = { url, raw: false, metadata: false, format: 'markdown' };
+			const page = fetch.fetch(request);
+			request.url = 'https://mutated.test';
+			request.raw = true;
+			request.metadata = true;
+			request.format = 'text';
+			resolve(Response.json(profile.page));
+			expect(JSON.parse(String(emit.mock.lastCall?.[1]?.body))).toMatchObject({ url });
+			const result = await page;
+			expect(result).toMatchObject({ url, format: 'markdown' });
+			expect(result).not.toHaveProperty('raw');
+			expect(result).not.toHaveProperty('metadata');
+		} finally {
+			await registry.close();
+		}
+	});
+
+	it('cancels an HTTP error response without pulling its body or exposing cleanup failure', async () => {
+		const cancel = vi.fn(async () => { throw new Error('private cleanup detail'); });
+		const pull = vi.fn();
+		const emit = vi.fn<typeof globalThis.fetch>(async () => new Response(
+			new ReadableStream({ pull, cancel }, { highWaterMark: 0 }), { status: 403 },
+		));
+		const config = { provider: profile.definition.name, readOnly: true, options: { apiKey: 'fixture' } };
+		const registry = new ServiceRegistry({ context: { services: { chosen: config } }, fetch: emit }).register(profile.definition);
+		try {
+			const fetch = await registry.load(FetchServiceCapability, 'chosen');
+			await expect(fetch.fetch({ url })).rejects.toThrow(`${profile.definition.name} web request failed`);
+			expect(cancel).toHaveBeenCalledOnce();
+			expect(pull).not.toHaveBeenCalled();
 		} finally {
 			await registry.close();
 		}

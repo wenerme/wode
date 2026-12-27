@@ -3,12 +3,7 @@ import { CliUsageError } from '@wener/common/cli';
 import { preflightConfiguredServiceOperation } from '../commands/configured-service-operation';
 import type { CliExecution } from '../createCli';
 
-export function prepareWebOperation<I>(
-	context: CliExecution,
-	provider: string,
-	tool: 'search' | 'fetch',
-	input: I,
-): I {
+export function prepareWebOperation<I>(context: CliExecution, provider: string, tool: 'search' | 'fetch', input: I): I {
 	const operation = context.getServiceOperation?.(provider, tool);
 	const profile = operation?.policy?.prepareCliInput;
 	let prepared = input;

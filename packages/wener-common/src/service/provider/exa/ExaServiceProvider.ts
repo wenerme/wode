@@ -10,7 +10,7 @@ import {
 import type { WebFieldDiagnostic } from '@wener/client/api/tools/schema';
 import { z } from 'zod';
 import type { CliServiceConfig } from '../../config';
-import { FetchOperations, type IFetchService } from '../../fetch';
+import type { IFetchService } from '../../fetch';
 import { normalizeFetchContent } from '../../fetch/content';
 import {
 	getCallSignal,
@@ -21,9 +21,11 @@ import {
 } from '../../fetch/fetch-utils';
 import { FetchServiceCapability } from '../../fetch/IFetchService';
 import { prepareLegacyFetch } from '../../fetch/legacy-web-profile';
+import { defineFetchOperation } from '../../fetch/operations';
 import type { ServiceProviderDefinition } from '../../registry';
-import { type ISearchService, type SearchContentOptions, type SearchRequest, SearchOperations, SearchRequestSchema } from '../../search';
+import { type ISearchService, type SearchContentOptions, type SearchRequest, SearchRequestSchema } from '../../search';
 import { SearchServiceCapability } from '../../search/ISearchService';
+import { defineSearchOperation } from '../../search/operations';
 
 export const ExaServiceOptionsSchema = z.strictObject({
 	apiKey: z
@@ -183,7 +185,7 @@ export function createExaService(options: ExaServiceOptions): { search: ISearchS
 			async fetch(input, callOptions) {
 				const signal = getCallSignal(callOptions);
 				throwIfAborted(signal);
-				const { request, diagnostics } = prepareLegacyFetch(input);
+				const { request, diagnostics } = prepareLegacyFetch(input, true);
 				const body: ExaContentsRequest = { urls: [request.url], ...contentOptions(request, true) };
 				try {
 					const response = await client.request<ExaContentsResponse, ExaContentsRequest>({
@@ -203,7 +205,7 @@ export function createExaService(options: ExaServiceOptions): { search: ISearchS
 						item?.highlights?.find((value) => value.trim()) ||
 						'';
 					return {
-						url: item?.url ?? request.url,
+						url: request.url,
 						title: item?.title,
 						content: normalizeFetchContent(content, request, item?.title),
 						summary: item?.summary,
@@ -242,8 +244,8 @@ export const ExaServiceProvider: ServiceProviderDefinition<ISearchService | IFet
 	provides: [SearchServiceCapability, FetchServiceCapability],
 	optionsSchema: ExaServiceOptionsSchema,
 	operations: {
-		search: { ...SearchOperations.search, policy: { prepareCliInput: exaCliSearch, preflight: prepareSearch } },
-		fetch: { ...FetchOperations.fetch, policy: { preflight: prepareLegacyFetch } },
+		search: defineSearchOperation({ prepareCliInput: exaCliSearch, preflight: prepareSearch }),
+		fetch: defineFetchOperation({ preflight: (input) => { prepareLegacyFetch(input, true); } }),
 	},
 	create({ config, fetch }) {
 		return createExaService({ ...configOptions(config), fetch });

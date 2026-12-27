@@ -1,7 +1,7 @@
 import { JinaReaderClient } from '@wener/client/jina';
 import { z } from 'zod';
 import type { CliServiceConfig } from '../../config';
-import { FetchOperations, type IFetchService } from '../../fetch';
+import type { IFetchService } from '../../fetch';
 import { normalizeFetchContent } from '../../fetch/content';
 import {
 	assertSupportedKeys,
@@ -16,6 +16,7 @@ import {
 } from '../../fetch/fetch-utils';
 import { FetchServiceCapability } from '../../fetch/IFetchService';
 import { prepareLegacyFetch } from '../../fetch/legacy-web-profile';
+import { defineFetchOperation } from '../../fetch/operations';
 import type { ServiceProviderDefinition } from '../../registry';
 
 export interface JinaFetchServiceOptions {
@@ -107,10 +108,9 @@ export function createJinaFetchService(options: JinaFetchServiceOptions = {}): I
 				const data = isPlainRecord(response.data) ? response.data : {};
 				const content = typeof data.content === 'string' ? data.content : '';
 				const title = typeof data.title === 'string' ? data.title : undefined;
-				const responseUrl = typeof data.url === 'string' && data.url ? data.url : url;
 				const metadata = isPlainRecord(data.metadata) ? data.metadata : undefined;
 				const result = {
-					url: responseUrl,
+					url,
 					content: normalizeFetchContent(content, request, title),
 					...(title === undefined ? {} : { title }),
 					...(typeof data.description === 'string' ? { description: data.description } : {}),
@@ -132,7 +132,7 @@ export const JinaFetchServiceProvider: ServiceProviderDefinition<IFetchService> 
 	name: 'jina',
 	provides: [FetchServiceCapability],
 	optionsSchema: JinaFetchServiceOptionsSchema,
-	operations: { fetch: { ...FetchOperations.fetch, policy: { preflight: prepareLegacyFetch } } },
+	operations: { fetch: defineFetchOperation({ preflight: prepareLegacyFetch }) },
 	create({ config, fetch }) {
 		return { fetch: createJinaFetchService({ ...parseJinaConfig(config), fetch }) };
 	},
