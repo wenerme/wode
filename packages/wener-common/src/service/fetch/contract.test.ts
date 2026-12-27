@@ -1,3 +1,4 @@
+import { WebFetchRequestSchema, WebFetchResponseSchema } from '@wener/client/api/tools/schema';
 import type { ContractRouterClient } from '@orpc/contract';
 import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
@@ -52,6 +53,10 @@ describe('Fetch service contract', () => {
 	});
 
 	it('requires input and URL without introducing defaults for optional flags', () => {
+		expect(FetchRequestSchema).toBe(WebFetchRequestSchema);
+		expect(FetchResponseSchema).toBe(WebFetchResponseSchema);
+		expect(FetchServiceContract.fetch['~orpc'].inputSchema).toBe(WebFetchRequestSchema);
+		expect(FetchServiceContract.fetch['~orpc'].outputSchema).toBe(WebFetchResponseSchema);
 		expect(FetchRequestSchema.safeParse(undefined).success).toBe(false);
 		expect(FetchRequestSchema.safeParse({}).success).toBe(false);
 		expect(FetchOperations.fetch.input.safeParse(undefined).success).toBe(false);

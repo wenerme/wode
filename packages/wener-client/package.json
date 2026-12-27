@@ -26,6 +26,8 @@
 		"./api/openai/uploads": "./src/api/openai/uploads/index.ts",
 		"./api/sdapi": "./src/api/sdapi/index.ts",
 		"./api/systemone": "./src/api/systemone/index.ts",
+		"./api/tools/adapter": "./src/api/tools/adapter/index.ts",
+		"./api/tools/schema": "./src/api/tools/schema/index.ts",
 		"./api/schema": "./src/api/schema/index.ts",
 		"./api/generate-message/schema": "./src/api/generate-message/schema/index.ts",
 		"./api/generate-message/adapter": "./src/api/generate-message/adapter/index.ts",
@@ -257,6 +259,14 @@
 			"./api/systemone": {
 				"types": "./src/api/systemone/index.ts",
 				"default": "./lib/api/systemone/index.js"
+			},
+			"./api/tools/adapter": {
+				"types": "./src/api/tools/adapter/index.ts",
+				"default": "./lib/api/tools/adapter/index.js"
+			},
+			"./api/tools/schema": {
+				"types": "./src/api/tools/schema/index.ts",
+				"default": "./lib/api/tools/schema/index.js"
 			},
 			"./api/schema": {
 				"types": "./src/api/schema/index.ts",

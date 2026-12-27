@@ -7,9 +7,10 @@ import {
 	type ExaSearchRequest,
 	type ExaSearchResponse,
 } from '@wener/client/exa';
+import type { WebFieldDiagnostic } from '@wener/client/api/tools/schema';
 import { z } from 'zod';
 import type { CliServiceConfig } from '../../config';
-import { FetchOperations, type IFetchService, parseFetchRequest } from '../../fetch';
+import { FetchOperations, type IFetchService } from '../../fetch';
 import { normalizeFetchContent } from '../../fetch/content';
 import {
 	getCallSignal,
@@ -19,8 +20,9 @@ import {
 	validateHttpUrl,
 } from '../../fetch/fetch-utils';
 import { FetchServiceCapability } from '../../fetch/IFetchService';
+import { prepareLegacyFetch } from '../../fetch/legacy-web-profile';
 import type { ServiceProviderDefinition } from '../../registry';
-import { type ISearchService, type SearchContentOptions, SearchOperations, SearchRequestSchema } from '../../search';
+import { type ISearchService, type SearchContentOptions, type SearchRequest, SearchOperations, SearchRequestSchema } from '../../search';
 import { SearchServiceCapability } from '../../search/ISearchService';
 
 export const ExaServiceOptionsSchema = z.strictObject({
@@ -77,6 +79,60 @@ function contentOptions(input: SearchContentOptions = {}, textDefault = false): 
 	};
 }
 
+function prepareSearch(input: unknown) {
+	const parsed = SearchRequestSchema.safeParse(input);
+	if (!parsed.success) throw new TypeError('Invalid Exa search request');
+	const request = parsed.data;
+	if (request.cursor !== undefined || request.range !== undefined)
+		throw new TypeError('Unsupported Exa search option: cursor/range; use from/to and offset');
+	for (const field of ['language', 'region', 'locationHint', 'searchIntent', 'safeSearch', 'providerOptions'] as const) {
+		if (request[field] !== undefined) throw new TypeError(`${field}: Exa cannot enforce this constraint`);
+	}
+	const offset = request.offset ?? 0;
+	const limit = request.limit ?? 10;
+	if (limit + offset > 100) throw new TypeError('Exa search limit plus offset must be at most 100');
+	const domains = [
+		...new Set([
+			...(request.includeDomains ?? []),
+			...(request.urls ?? []).map((url) => new URL(validateHttpUrl(url, 'Invalid Exa search URL')).hostname),
+		]),
+	];
+	const date = (value: string | Date | undefined) => (value instanceof Date ? value.toISOString() : value);
+	const body: ExaSearchRequest = {
+		query: request.query,
+		type: request.searchType,
+		category: request.category,
+		numResults: limit + offset,
+		includeDomains: domains.length ? domains : undefined,
+		excludeDomains: request.excludeDomains,
+		startPublishedDate: date(request.from),
+		endPublishedDate: date(request.to),
+		contents: contentOptions(request.content),
+	};
+	return { request, offset, limit, body };
+}
+
+function exaCliSearch(input: unknown) {
+	const request = SearchRequestSchema.parse(input);
+	return {
+		...request,
+		searchType: request.searchType ?? 'auto',
+		content: { highlights: true, maxCharacters: 260, ...request.content },
+	};
+}
+
+function searchDiagnostics(request: SearchRequest): { diagnostics?: WebFieldDiagnostic[] } {
+	const fields = [
+		...(request.originalQuery !== undefined ? ['originalQuery'] : []),
+		...(['format', 'includeImages', 'includeLinks'] as const)
+			.filter((field) => request.content?.[field] !== undefined)
+			.map((field) => `content.${field}`),
+	];
+	return fields.length ? { diagnostics: fields.map((field) => ({
+		field, code: 'unsupported-preference', reason: 'The Exa search profile does not control this preference',
+	})) } : {};
+}
+
 /** Both capabilities share one client; transport and protocol stay in @wener/client/exa. */
 export function createExaService(options: ExaServiceOptions): { search: ISearchService; fetch: IFetchService } {
 	const clientOptions = parseOptions(options);
@@ -88,32 +144,7 @@ export function createExaService(options: ExaServiceOptions): { search: ISearchS
 			async search(input, callOptions) {
 				const signal = getCallSignal(callOptions);
 				throwIfAborted(signal);
-				const parsed = SearchRequestSchema.safeParse(input);
-				if (!parsed.success) throw new TypeError('Invalid Exa search request');
-				const request = parsed.data;
-				if (request.cursor !== undefined || request.range !== undefined)
-					throw new TypeError('Unsupported Exa search option: cursor/range; use from/to and offset');
-				const offset = request.offset ?? 0;
-				const limit = request.limit ?? 10;
-				if (limit + offset > 100) throw new TypeError('Exa search limit plus offset must be at most 100');
-				const domains = [
-					...new Set([
-						...(request.includeDomains ?? []),
-						...(request.urls ?? []).map((url) => new URL(validateHttpUrl(url, 'Invalid Exa search URL')).hostname),
-					]),
-				];
-				const date = (value: string | Date | undefined) => (value instanceof Date ? value.toISOString() : value);
-				const body: ExaSearchRequest = {
-					query: request.query,
-					type: request.searchType,
-					category: request.category,
-					numResults: limit + offset,
-					includeDomains: domains.length ? domains : undefined,
-					excludeDomains: request.excludeDomains,
-					startPublishedDate: date(request.from),
-					endPublishedDate: date(request.to),
-					contents: contentOptions(request.content),
-				};
+				const { request, offset, limit, body } = prepareSearch(input);
 				try {
 					const response = await client.request<ExaSearchResponse, ExaSearchRequest>({
 						method: 'POST',
@@ -138,6 +169,7 @@ export function createExaService(options: ExaServiceOptions): { search: ISearchS
 							costDollars: response.costDollars,
 						},
 						...(request.raw ? { raw: response } : {}),
+						...searchDiagnostics(request),
 					};
 				} catch (error) {
 					throwIfAborted(signal);
@@ -151,7 +183,7 @@ export function createExaService(options: ExaServiceOptions): { search: ISearchS
 			async fetch(input, callOptions) {
 				const signal = getCallSignal(callOptions);
 				throwIfAborted(signal);
-				const request = parseFetchRequest(input);
+				const { request, diagnostics } = prepareLegacyFetch(input);
 				const body: ExaContentsRequest = { urls: [request.url], ...contentOptions(request, true) };
 				try {
 					const response = await client.request<ExaContentsResponse, ExaContentsRequest>({
@@ -188,6 +220,7 @@ export function createExaService(options: ExaServiceOptions): { search: ISearchS
 								}
 							: {}),
 						...(request.raw ? { raw: response } : {}),
+						...diagnostics,
 					};
 				} catch (error) {
 					throwIfAborted(signal);
@@ -208,7 +241,10 @@ export const ExaServiceProvider: ServiceProviderDefinition<ISearchService | IFet
 	name: 'exa',
 	provides: [SearchServiceCapability, FetchServiceCapability],
 	optionsSchema: ExaServiceOptionsSchema,
-	operations: { ...SearchOperations, ...FetchOperations },
+	operations: {
+		search: { ...SearchOperations.search, policy: { prepareCliInput: exaCliSearch, preflight: prepareSearch } },
+		fetch: { ...FetchOperations.fetch, policy: { preflight: prepareLegacyFetch } },
+	},
 	create({ config, fetch }) {
 		return createExaService({ ...configOptions(config), fetch });
 	},

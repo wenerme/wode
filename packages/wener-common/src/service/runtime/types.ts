@@ -35,6 +35,8 @@ export interface ServiceOperationPolicy {
 	requiresHighRiskConfirmation?(config: Readonly<CliServiceConfig>): boolean;
 	/** Reject unsafe input with a fixed, non-sensitive error before loading a client. */
 	preflight?(input: unknown): void;
+	/** CLI-only compatibility profile. No I/O, configuration resolution, or mutation. */
+	prepareCliInput?(input: unknown): unknown;
 }
 
 /** A finer-grained selector for a provider alias that identifies a backend variant. */

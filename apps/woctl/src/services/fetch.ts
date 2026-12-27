@@ -1,6 +1,6 @@
 import { type CliOptions, CliUsageError } from '@wener/common/cli';
 import { type FetchRequest, FetchRequestSchema, type FetchResponse } from '@wener/common/service/fetch';
-import { optionNumber } from '../command-utils';
+import { optionNumber, optionString } from '../command-utils';
 import {
 	booleanOption,
 	capabilityDataOutput,
@@ -11,6 +11,7 @@ import {
 	selectCapabilityService,
 } from '../commands/service-capability';
 import type { WoctlCommand, CliExecution } from '../createCli';
+import { prepareWebOperation, reportWebDiagnostics } from './web-options';
 
 export function validateFetchUrl(value: string): string {
 	try {
@@ -23,19 +24,25 @@ export function validateFetchUrl(value: string): string {
 }
 
 export function fetchRequest(url: string, options: CliOptions): FetchRequest {
-	const request: FetchRequest = {
+	const request = {
 		url: validateFetchUrl(url),
-		text: booleanOption(options, 'text', true),
+		text: booleanOption(options, 'text'),
 		summary: booleanOption(options, 'summary'),
 		highlights: booleanOption(options, 'highlights'),
 		live: booleanOption(options, 'live'),
-		main: booleanOption(options, 'main', true),
+		main: booleanOption(options, 'main'),
 		maxCharacters: optionNumber(options, 'max-characters', { min: 1, integer: true }),
 		metadata: booleanOption(options, 'metadata'),
 		raw: booleanOption(options, 'raw'),
+		format: optionString(options, 'content-format'),
+		includeImages: booleanOption(options, 'include-images'),
+		includeLinks: booleanOption(options, 'include-links'),
+		retainImages: booleanOption(options, 'retain-images'),
+		maxAgeSeconds: optionNumber(options, 'max-age-seconds', { min: 0, integer: true }),
 	};
-	if (!FetchRequestSchema.safeParse(request).success) throw new CliUsageError('Invalid fetch request');
-	return request;
+	const parsed = FetchRequestSchema.safeParse(Object.fromEntries(Object.entries(request).filter(([, value]) => value !== undefined)));
+	if (!parsed.success) throw new CliUsageError(`Invalid fetch request: ${parsed.error.issues[0]?.path.join('.') || 'input'}`);
+	return parsed.data;
 }
 
 export function fetchMarkdown(response: FetchResponse, service: string, metadata = false): string {
@@ -72,19 +79,26 @@ export function createFetchCommand(): WoctlCommand {
 			},
 			{ name: 'metadata', type: 'boolean', description: 'Prepend title, source and service in Markdown' },
 			{ name: 'max-characters', aliases: ['maxcharacters'], description: 'Maximum extracted characters' },
+			{ name: 'content-format', description: 'Fetched content format: markdown, text or html' },
+			{ name: 'include-images', type: 'boolean', negatable: true, description: 'Request image links' },
+			{ name: 'include-links', type: 'boolean', negatable: true, description: 'Request page links' },
+			{ name: 'retain-images', type: 'boolean', negatable: true, description: 'Control images in page content' },
+			{ name: 'max-age-seconds', description: 'Maximum acceptable cache age; 0 bypasses caching' },
 		],
 		async run({ args, options }, context) {
 			if (options['list-services']) return listCapabilityServices(context, options, 'fetch');
 			const mode = capabilityOutputMode(options);
 			capabilityType(options, context);
 			if (args.length !== 1) throw new CliUsageError('Provide one URL to fetch');
-			const request = fetchRequest(args[0], options);
-			const service = selectCapabilityService(context, context.getConfigContext(options), 'fetch', options);
+			const resolved = context.getConfigContext(options);
+			const service = selectCapabilityService(context, resolved, 'fetch', options);
+			const request = prepareWebOperation(context, resolved.services[service].provider, 'fetch', fetchRequest(args[0], options));
 			await context.withServices(options, async (runtime) => {
 				const response = (await runtime.call(
 					{ params: { service }, body: { toolName: 'fetch', input: request } },
 					{ signal: context.signal },
 				)) as FetchResponse;
+				reportWebDiagnostics(context, response.diagnostics);
 				renderFetchResponse(response, service, options, context, mode);
 			});
 		},
@@ -101,7 +115,7 @@ function renderFetchResponse(
 	if (mode === 'md' || mode === 'markdown') context.stdout(fetchMarkdown(response, service, options.metadata === true));
 	else
 		capabilityDataOutput(
-			options.raw ? (response.raw ?? response) : { service, ...response, raw: undefined },
+			options.raw ? (response.raw ?? response) : { ...response, service, raw: undefined },
 			mode,
 			context,
 			options,

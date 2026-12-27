@@ -13,6 +13,8 @@ import * as uploads from '@wener/client/api/openai/uploads';
 import * as schema from '@wener/client/api/schema';
 import * as sdapi from '@wener/client/api/sdapi';
 import * as systemone from '@wener/client/api/systemone';
+import * as webAdapter from '@wener/client/api/tools/adapter';
+import * as web from '@wener/client/api/tools/schema';
 import { describe, expect, expectTypeOf, test } from 'vitest';
 import manifest from '../../package.json';
 
@@ -29,6 +31,16 @@ function expectSameExports(module: Record<string, unknown>, root: Record<string,
 describe('API protocol family exports', () => {
 	test.each(Object.entries(familyModules))('%s exports the same schema instances as the root', (_family, module) => {
 		expectSameExports(module, api);
+	});
+
+	test('keeps neutral web contracts and codecs in separate entry points', () => {
+		expect(web.WebSearchRequestSchema.parse({ query: 'cats', offset: 0 })).toStrictEqual({ query: 'cats', offset: 0 });
+		expect(webAdapter.encodeDeepSeekWebSearch({ query: 'cats' }).body).toStrictEqual({ query: 'cats' });
+		for (const name of Object.keys(webAdapter)) {
+			expect(web).not.toHaveProperty(name);
+			expect(api).not.toHaveProperty(name);
+		}
+		expect(api).not.toHaveProperty('WebSearchRequestSchema');
 	});
 
 	test.each(Object.entries(openaiResources))('%s exports the same schema instances as OpenAI', (_resource, module) => {
@@ -84,6 +96,8 @@ describe('API protocol family exports', () => {
 			'./api/generate-message/adapter/openai-chat-completions',
 			'./api/generate-message/adapter/openai-responses',
 			'./api/server',
+			'./api/tools/adapter',
+			'./api/tools/schema',
 		];
 		const apiKeys = (exports: object) =>
 			Object.keys(exports).filter((key) => key === './api' || key.startsWith('./api/'));

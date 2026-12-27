@@ -1,3 +1,4 @@
+import { WebSearchRequestSchema, WebSearchResponseSchema } from '@wener/client/api/tools/schema';
 import type { ContractRouterClient } from '@orpc/contract';
 import Ajv2020 from 'ajv/dist/2020.js';
 import { describe, expect, expectTypeOf, it } from 'vitest';
@@ -70,6 +71,10 @@ describe('Search oRPC contract', () => {
 
 	it('re-exports the canonical contract from the barrel', () => {
 		expect(barrel.SearchServiceContract).toBe(SearchServiceContract);
+		expect(SearchRequestSchema).toBe(WebSearchRequestSchema);
+		expect(SearchResponseSchema).toBe(WebSearchResponseSchema);
+		expect(SearchServiceContract.search['~orpc'].inputSchema).toBe(WebSearchRequestSchema);
+		expect(SearchServiceContract.search['~orpc'].outputSchema).toBe(WebSearchResponseSchema);
 		expect(Object.keys(SearchServiceContract)).toEqual(['search']);
 		expect(Object.keys(SearchOperations)).toEqual(Object.keys(SearchServiceContract));
 	});

@@ -18,6 +18,7 @@ import {
 } from '../commands/service-capability';
 import type { WoctlCommand } from '../createCli';
 import { fetchRequest } from './fetch';
+import { prepareWebOperation, reportWebDiagnostics } from './web-options';
 
 const positive = { min: 1, integer: true };
 const nonnegative = { min: 0, integer: true };
@@ -40,11 +41,11 @@ function buildSearchRequest(query: string, options: CliOptions): SearchRequest {
 	const hasContent = ['content', 'text', 'summary', 'highlights', 'live', 'max-characters'].some(
 		(key) => options[key] !== undefined,
 	);
-	const request: SearchRequest = {
+	const request = {
 		query,
 		raw: booleanOption(options, 'raw'),
-		limit: optionNumber(options, 'limit', positive) ?? 10,
-		offset: optionNumber(options, 'offset', nonnegative) ?? 0,
+		limit: optionNumber(options, 'limit', positive),
+		offset: optionNumber(options, 'offset', nonnegative),
 		searchType: optionString(options, 'type'),
 		category: optionString(options, 'category'),
 		includeDomains: includeDomains.length ? includeDomains : undefined,
@@ -52,20 +53,25 @@ function buildSearchRequest(query: string, options: CliOptions): SearchRequest {
 		range,
 		from,
 		to,
+		originalQuery: optionString(options, 'original-query'),
+		language: optionString(options, 'language'),
+		region: optionString(options, 'region'),
+		locationHint: optionString(options, 'location-hint'),
+		searchIntent: booleanOption(options, 'search-intent'),
+		safeSearch: optionString(options, 'safe-search'),
 		content: hasContent
-			? {
+			? Object.fromEntries(Object.entries({
 					text: booleanOption(options, 'text', content),
 					summary: booleanOption(options, 'summary'),
-					highlights: booleanOption(options, 'highlights', true),
+					highlights: booleanOption(options, 'highlights'),
 					live: booleanOption(options, 'live'),
-					maxCharacters: optionNumber(options, 'max-characters', positive) ?? 260,
-				}
+					maxCharacters: optionNumber(options, 'max-characters', positive),
+				}).filter(([, value]) => value !== undefined))
 			: undefined,
 	};
-	// Omit unspecified keys for providers with a narrower request contract.
-	return Object.fromEntries(
-		Object.entries(request).filter(([, value]) => value !== undefined),
-	) as unknown as SearchRequest;
+	const parsed = SearchRequestSchema.safeParse(Object.fromEntries(Object.entries(request).filter(([, value]) => value !== undefined)));
+	if (!parsed.success) throw new CliUsageError(`Invalid search request: ${parsed.error.issues[0]?.path.join('.') || 'input'}`);
+	return parsed.data;
 }
 
 function escapeMarkdown(value: string): string {
@@ -74,7 +80,7 @@ function escapeMarkdown(value: string): string {
 function snippet(item: SearchResultItem): string {
 	const highlights = item.highlights ?? item.metadata?.highlights;
 	const first = Array.isArray(highlights) ? highlights.find((value) => typeof value === 'string') : undefined;
-	return (item.summary || first || item.text || '').replace(/\s+/gu, ' ').trim();
+	return (item.summary || first || item.snippet || item.text || '').replace(/\s+/gu, ' ').trim();
 }
 
 export function createSearchCommand(): WoctlCommand {
@@ -95,6 +101,12 @@ export function createSearchCommand(): WoctlCommand {
 			{ name: 'time-range', aliases: ['range'], description: 'Time range: d, w, m or y' },
 			{ name: 'from', aliases: ['start-published-date'], description: 'Publication start ISO date' },
 			{ name: 'to', aliases: ['end-published-date'], description: 'Publication end ISO date' },
+			{ name: 'original-query', description: 'Original query before caller-side rewriting' },
+			{ name: 'language', description: 'Search language constraint' },
+			{ name: 'region', description: 'Search region constraint' },
+			{ name: 'location-hint', description: 'Explicit locality or IP hint' },
+			{ name: 'search-intent', type: 'boolean', negatable: true, description: 'Use engine-side search intent detection' },
+			{ name: 'safe-search', description: 'Safety filter: off, moderate or strict' },
 			{ name: 'content', type: 'boolean', negatable: true, description: 'Request full page text when supported' },
 			{ name: 'text', type: 'boolean', negatable: true, description: 'Request full page text when supported' },
 			{ name: 'summary', type: 'boolean', description: 'Request summaries when supported' },
@@ -114,7 +126,7 @@ export function createSearchCommand(): WoctlCommand {
 			if (options['list-services']) return listCapabilityServices(context, options, 'search');
 			capabilityType(options, context);
 			// Validate all flags before reading stdin or creating any provider client.
-			const request = buildSearchRequest('', options);
+			const pending = buildSearchRequest('query', options);
 			const fetchRank = optionNumber(options, 'fetch-rank', positive);
 			const fetchLimit = optionNumber(options, 'fetch-limit', positive);
 			const fetchOffset = optionNumber(options, 'fetch-offset', nonnegative) ?? 0;
@@ -141,38 +153,39 @@ export function createSearchCommand(): WoctlCommand {
 			if (options.raw && fetchEnabled) throw new CliUsageError('--raw cannot be combined with search fetching');
 			const resolved = context.getConfigContext(options);
 			const service = selectCapabilityService(context, resolved, 'search', options);
-			if (context.resolveServiceProvider?.(resolved.services[service].provider) === 'exa') {
-				if ((request.limit ?? 10) + (request.offset ?? 0) > 100)
-					throw new CliUsageError('Exa search limit plus offset must be at most 100');
-				if (request.range) throw new CliUsageError('Exa search uses --from/--to instead of --time-range');
-				request.searchType ??= 'auto';
-				request.content ??= { highlights: true, maxCharacters: 260 };
-			}
+			const searchProvider = resolved.services[service].provider;
+			// The stand-in query is checked with flags before stdin is read. It is never sent.
+			prepareWebOperation(context, searchProvider, 'search', pending);
 			const fetchOptions: CliOptions = {
 				service: optionString(options, 'fetch-service'),
 				provider: optionString(options, 'fetch-provider'),
 				'max-characters': (fetchMaxCharacters ?? optionNumber(options, 'max-characters', positive))?.toString(),
-				main: options['fetch-no-main'] !== true,
+				main: options['fetch-no-main'] === true ? false : undefined,
 			};
 			const fetchService = fetchEnabled ? selectCapabilityService(context, resolved, 'fetch', fetchOptions) : undefined;
+			const fetchProvider = fetchService ? resolved.services[fetchService].provider : undefined;
+			if (fetchProvider) {
+				prepareWebOperation(context, fetchProvider, 'fetch', fetchRequest('https://example.invalid/', fetchOptions));
+			}
 			const query =
 				args.join(' ').trim() ||
 				(!context.host.term?.stdinIsTTY && context.host.readText ? (await readCommandText('-', context)).trim() : '');
 			if (!query) throw new CliUsageError('Missing search query');
-			request.query = query;
-			if (!SearchRequestSchema.safeParse(request).success) throw new CliUsageError('Invalid search request');
+			const request = prepareWebOperation(context, searchProvider, 'search', { ...pending, query });
 			await context.withServices(options, async (runtime) => {
 				const response = (await runtime.call(
 					{ params: { service }, body: { toolName: 'search', input: request } },
 					{ signal: context.signal },
 				)) as SearchResponse;
+				context.signal.throwIfAborted();
+				reportWebDiagnostics(context, response.diagnostics);
 				const rows = response.items.map((item, index) => ({
 					...item,
 					rank: (request.offset ?? 0) + index + 1,
 					title: item.title ?? '',
 					url: item.url,
 					publishedDate: item.publishedAt ?? '',
-					author: typeof item.metadata?.author === 'string' ? item.metadata.author : '',
+					author: item.author ?? (typeof item.metadata?.author === 'string' ? item.metadata.author : ''),
 					highlight: snippet(item),
 					summary: item.summary ?? '',
 				}));
@@ -185,7 +198,7 @@ export function createSearchCommand(): WoctlCommand {
 				if (fetchRank !== undefined && !targets.length)
 					throw new CliUsageError('--fetch-rank is outside the displayed results');
 				// Prepare every fetch URL before invoking the first fetch operation.
-				const requests = targets.map((row) => fetchRequest(row.url, fetchOptions));
+				const requests = targets.map((row) => prepareWebOperation(context, fetchProvider!, 'fetch', fetchRequest(row.url, fetchOptions)));
 				const fetched: Array<FetchResponse & { rank: number; service: string; raw: undefined }> = [];
 				for (const [index, input] of requests.entries()) {
 					context.signal.throwIfAborted();
@@ -193,7 +206,8 @@ export function createSearchCommand(): WoctlCommand {
 						{ params: { service: fetchService! }, body: { toolName: 'fetch', input } },
 						{ signal: context.signal },
 					)) as FetchResponse;
-					fetched.push({ rank: targets[index].rank, service: fetchService!, ...result, raw: undefined });
+					reportWebDiagnostics(context, result.diagnostics);
+					fetched.push({ ...result, rank: targets[index].rank, service: fetchService!, raw: undefined });
 				}
 				if (mode === 'md' || mode === 'markdown') {
 					const markdown = fetched.length
@@ -230,11 +244,15 @@ export function createSearchCommand(): WoctlCommand {
 									context.resolveServiceProvider?.(resolved.services[service].provider) ??
 									resolved.services[service].provider,
 								query,
-								limit: request.limit,
-								offset: request.offset,
+								limit: request.limit ?? 10,
+								offset: request.offset ?? 0,
 								results: rows,
 								nextCursor: response.nextCursor,
 								metadata: response.metadata,
+								...(response.requestId !== undefined ? { requestId: response.requestId } : {}),
+								...(response.usage !== undefined ? { usage: response.usage } : {}),
+								...(response.total !== undefined ? { total: response.total } : {}),
+								...(response.diagnostics ? { diagnostics: response.diagnostics } : {}),
 								...(fetchService ? { fetched } : {}),
 							}
 						: fetched.length

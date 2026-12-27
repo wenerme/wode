@@ -22,7 +22,11 @@ describe('Search contract providers', () => {
 			expect(Symbol.asyncDispose in service).toBe(false);
 		}
 		expect(DuckDuckGoSearchServiceProvider.operations).toBe(SearchOperations);
-		expect(ExaServiceProvider.operations?.search).toBe(SearchOperations.search);
+		const exa = ExaServiceProvider.operations?.search;
+		expect(exa?.input).toBe(SearchOperations.search.input);
+		expect(exa?.execute).toBe(SearchOperations.search.execute);
+		expect(exa?.tool).toBe(SearchOperations.search.tool);
+		expect(exa?.policy?.prepareCliInput).toBeTypeOf('function');
 	});
 
 	it('invokes the service with parsed input and caller options as separate arguments', async () => {

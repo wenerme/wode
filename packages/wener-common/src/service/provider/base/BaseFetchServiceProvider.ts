@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { CliServiceConfig } from '../../config';
-import { FetchOperations, type IFetchService, parseFetchRequest } from '../../fetch';
+import { FetchOperations, type IFetchService } from '../../fetch';
 import { extractHtmlTitle, htmlToReadableMarkdown, normalizeFetchContent } from '../../fetch/content';
 import {
 	assertSupportedKeys,
@@ -11,6 +11,7 @@ import {
 	throwIfAborted,
 } from '../../fetch/fetch-utils';
 import { FetchServiceCapability } from '../../fetch/IFetchService';
+import { prepareLegacyFetch } from '../../fetch/legacy-web-profile';
 import type { ServiceProviderDefinition } from '../../registry';
 
 export const BaseFetchServiceOptionsSchema = z.strictObject({});
@@ -46,7 +47,7 @@ export function createBaseFetchService(options: BaseFetchServiceOptions = {}): I
 			async fetch(input, callOptions) {
 				const signal = getCallSignal(callOptions);
 				throwIfAborted(signal);
-				const request = parseFetchRequest(input);
+				const { request, diagnostics } = prepareLegacyFetch(input);
 				const { url } = request;
 				try {
 					const response = await fetcher(url, {
@@ -74,6 +75,7 @@ export function createBaseFetchService(options: BaseFetchServiceOptions = {}): I
 						...(request.raw
 							? { raw: { url: response.url || url, status: response.status, contentType, content: body } }
 							: {}),
+						...diagnostics,
 					};
 					return result;
 				} catch (error) {
@@ -94,7 +96,7 @@ export const BaseFetchServiceProvider: ServiceProviderDefinition<IFetchService> 
 	aliases: ['direct'],
 	provides: [FetchServiceCapability],
 	optionsSchema: BaseFetchServiceOptionsSchema,
-	operations: FetchOperations,
+	operations: { fetch: { ...FetchOperations.fetch, policy: { preflight: prepareLegacyFetch } } },
 	create({ config, fetch }) {
 		return { fetch: createBaseFetchService({ ...createBaseFetchOptions(config), fetch }) };
 	},

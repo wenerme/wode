@@ -30,7 +30,9 @@ const providers = [
 describe.each(providers)('Fetch contract with $name provider', ({ definition, create, response }) => {
 	it('publishes the canonical fetch operation and matching tool keys', () => {
 		const provider = createServiceProviderAdapter(definition);
-		expect(definition.operations?.fetch).toBe(FetchOperations.fetch);
+		expect(definition.operations?.fetch?.input).toBe(FetchOperations.fetch.input);
+		expect(definition.operations?.fetch?.execute).toBe(FetchOperations.fetch.execute);
+		expect(definition.operations?.fetch?.tool).toBe(FetchOperations.fetch.tool);
 		expect(Object.entries(definition.operations ?? {})
 			.filter(([, operation]) => operation.capability === FetchServiceCapability)
 			.map(([key]) => key)).toEqual(Object.keys(FetchServiceContract));
@@ -56,11 +58,21 @@ describe.each(providers)('Fetch contract with $name provider', ({ definition, cr
 		expect(fetch).toHaveBeenCalledOnce();
 	});
 
+	it('uses the legacy bypass-cache behavior for an explicit zero max age', async () => {
+		const fetch = vi.fn<typeof globalThis.fetch>(async () => response());
+		await create(fetch).fetch({ url, maxAgeSeconds: 0 });
+		const init = fetch.mock.lastCall?.[1];
+		if (definition.name === 'jina') expect(new Headers(init?.headers).get('x-no-cache')).toBe('true');
+		else if (definition.name === 'exa') expect(JSON.parse(String(init?.body)).maxAgeHours).toBe(0);
+		else expect(init?.cache).toBe('no-store');
+	});
+
 	it('keeps required input, unsupported options and caller cancellation ahead of network calls', async () => {
 		const fetch = vi.fn<typeof globalThis.fetch>(async () => response());
 		const service = create(fetch);
 		await expect(service.fetch(undefined as never)).rejects.toThrow('Invalid fetch request');
 		await expect(service.fetch({ url }, { timeout: 1 } as never)).rejects.toThrow('Unsupported fetch call option');
+		await expect(service.fetch({ url, maxAgeSeconds: 15 })).rejects.toThrow(/^maxAgeSeconds:/u);
 		const controller = new AbortController();
 		const reason = new Error('fixture cancellation');
 		controller.abort(reason);

@@ -1,7 +1,7 @@
 import { JinaReaderClient } from '@wener/client/jina';
 import { z } from 'zod';
 import type { CliServiceConfig } from '../../config';
-import { FetchOperations, type IFetchService, parseFetchRequest } from '../../fetch';
+import { FetchOperations, type IFetchService } from '../../fetch';
 import { normalizeFetchContent } from '../../fetch/content';
 import {
 	assertSupportedKeys,
@@ -15,6 +15,7 @@ import {
 	validatePositiveSafeInteger,
 } from '../../fetch/fetch-utils';
 import { FetchServiceCapability } from '../../fetch/IFetchService';
+import { prepareLegacyFetch } from '../../fetch/legacy-web-profile';
 import type { ServiceProviderDefinition } from '../../registry';
 
 export interface JinaFetchServiceOptions {
@@ -94,7 +95,7 @@ export function createJinaFetchService(options: JinaFetchServiceOptions = {}): I
 		async fetch(input, callOptions) {
 			const signal = getCallSignal(callOptions);
 			throwIfAborted(signal);
-			const request = parseFetchRequest(input);
+			const { request, diagnostics } = prepareLegacyFetch(input);
 			const { url } = request;
 			client ??= new JinaReaderClient(clientOptions);
 			try {
@@ -116,6 +117,7 @@ export function createJinaFetchService(options: JinaFetchServiceOptions = {}): I
 					...(typeof data.publishedTime === 'string' ? { publishedDate: data.publishedTime } : {}),
 					...(request.metadata === false || metadata === undefined ? {} : { metadata }),
 					...(request.raw ? { raw: response } : {}),
+					...diagnostics,
 				};
 				return result;
 			} catch (error) {
@@ -130,7 +132,7 @@ export const JinaFetchServiceProvider: ServiceProviderDefinition<IFetchService> 
 	name: 'jina',
 	provides: [FetchServiceCapability],
 	optionsSchema: JinaFetchServiceOptionsSchema,
-	operations: FetchOperations,
+	operations: { fetch: { ...FetchOperations.fetch, policy: { preflight: prepareLegacyFetch } } },
 	create({ config, fetch }) {
 		return { fetch: createJinaFetchService({ ...parseJinaConfig(config), fetch }) };
 	},

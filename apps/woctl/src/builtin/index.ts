@@ -13,6 +13,7 @@ import { BaseFetchServiceProvider } from '@wener/common/service/provider/base';
 import { DuckDuckGoSearchServiceProvider } from '@wener/common/service/provider/duckduckgo';
 import { ExaServiceProvider } from '@wener/common/service/provider/exa';
 import { JinaFetchServiceProvider } from '@wener/common/service/provider/jina';
+import { BigModelWebServiceProvider, DeepSeekWebServiceProvider } from '@wener/common/service/provider/web';
 import { ClickHouseServiceProvider, SqlServiceProvider } from '@wener/common/service/sql';
 import { RedisServiceProvider } from '@wener/common/service/redis';
 import { LinearServiceProvider } from '@wener/common/service/linear';
@@ -29,6 +30,8 @@ import { createServiceProviderAdapter } from '@wener/common/service/runtime';
 export const BuiltinServiceProviders = Object.freeze([
 	DuckDuckGoSearchServiceProvider,
 	ExaServiceProvider,
+	DeepSeekWebServiceProvider,
+	BigModelWebServiceProvider,
 	JinaFetchServiceProvider,
 	BaseFetchServiceProvider,
 	SqlServiceProvider,
