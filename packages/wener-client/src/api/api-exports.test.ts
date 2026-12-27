@@ -1,15 +1,18 @@
 import * as api from '@wener/client/api';
 import * as anthropic from '@wener/client/api/anthropic';
+import * as bailian from '@wener/client/api/bailian';
 import * as bigmodel from '@wener/client/api/bigmodel';
 import * as deepseek from '@wener/client/api/deepseek';
 import * as gemini from '@wener/client/api/gemini';
 import * as generateMessage from '@wener/client/api/generate-message/schema';
 import * as jina from '@wener/client/api/jina';
+import * as kimi from '@wener/client/api/kimi';
 import * as openai from '@wener/client/api/openai';
 import * as agents from '@wener/client/api/openai/agents';
 import * as files from '@wener/client/api/openai/files';
 import * as responses from '@wener/client/api/openai/responses';
 import * as uploads from '@wener/client/api/openai/uploads';
+import * as openrouter from '@wener/client/api/openrouter';
 import * as schema from '@wener/client/api/schema';
 import * as sdapi from '@wener/client/api/sdapi';
 import * as systemone from '@wener/client/api/systemone';
@@ -19,6 +22,7 @@ import { describe, expect, expectTypeOf, test } from 'vitest';
 import manifest from '../../package.json';
 
 const familyModules = { anthropic, gemini, jina, openai, sdapi, systemone };
+const vendorModules = { bailian, bigmodel, deepseek, kimi, openrouter };
 const openaiResources = { agents, files, responses, uploads };
 
 function expectSameExports(module: Record<string, unknown>, root: Record<string, unknown>) {
@@ -50,6 +54,7 @@ describe('API protocol family exports', () => {
 	test('the neutral metadata and wire union remain independently accessible', () => {
 		const { ApiServiceType, ServiceType, parseServiceType, getDefaultServiceType, ...legacy } = schema;
 		expectSameExports(legacy, api);
+		expectTypeOf<api.ApiEndpointDef>().toEqualTypeOf<schema.ApiEndpointDef>();
 		expectSameExports(generateMessage, api);
 		expect(ApiServiceType.OpenRouter).toBe('openrouter');
 		expect(schema.getDefaultServiceType(schema.ApiType.DeepSeekWebSearch)).toBe(ServiceType.WebSearch);
@@ -59,19 +64,61 @@ describe('API protocol family exports', () => {
 		}
 	});
 
-	test('standalone vendor wire does not leak into the root or OpenAI family', () => {
-		for (const vendor of [deepseek, bigmodel]) {
-			expect(Object.keys(vendor).length).toBeGreaterThan(0);
-			for (const key of Object.keys(vendor)) {
+	test.each(Object.entries(vendorModules))(
+		'%s wire schemas stay out of the root and base families',
+		(_vendor, module) => {
+			expect(Object.keys(module).length).toBeGreaterThan(0);
+			for (const key of Object.keys(module)) {
 				expect(api).not.toHaveProperty(key);
-				expect(openai).not.toHaveProperty(key);
+				for (const family of Object.values(familyModules)) expect(family).not.toHaveProperty(key);
 			}
-		}
+		},
+	);
+
+	test('vendor wire types and service metadata are subpath-only, including type-only imports', () => {
 		expectTypeOf<api.ApiTypeDef>().toEqualTypeOf<schema.ApiTypeDef>();
 		// @ts-expect-error service identity is deliberately not a legacy protocol export.
 		expectTypeOf<api.ServiceType>();
+		// @ts-expect-error hosted service identity belongs to the metadata entry only.
+		expectTypeOf<api.ApiServiceType>();
 		// @ts-expect-error vendor wire types are deliberately not root exports.
 		expectTypeOf<api.DeepSeekWebSearchRequest>();
+		// @ts-expect-error BigModel types belong to /api/bigmodel.
+		expectTypeOf<api.BigModelReaderResponse>();
+		// @ts-expect-error Kimi types belong to /api/kimi.
+		expectTypeOf<api.KimiWebFetchResponse>();
+		// @ts-expect-error Bailian types belong to /api/bailian.
+		expectTypeOf<api.BailianResponsesWebTool>();
+		// @ts-expect-error OpenRouter types belong to /api/openrouter.
+		expectTypeOf<api.OpenRouterChatCompletionsRequest>();
+		// @ts-expect-error OpenRouter types do not belong to the OpenAI family.
+		expectTypeOf<openai.OpenRouterChatCompletionsRequest>();
+		expectTypeOf<schema.ApiServiceType>().toEqualTypeOf<'bailian' | 'bigmodel' | 'deepseek' | 'kimi' | 'openrouter'>();
+		expectTypeOf<deepseek.DeepSeekWebSearchRequest>().toHaveProperty('query').toEqualTypeOf<string>();
+		expectTypeOf<bigmodel.BigModelReaderResponse>().toHaveProperty('reader_result');
+		expectTypeOf<kimi.KimiWebFetchResponse>().toHaveProperty('markdown').toEqualTypeOf<string>();
+		expectTypeOf<bailian.BailianResponsesWebTool>()
+			.toHaveProperty('type')
+			.toEqualTypeOf<'web_search' | 'web_extractor'>();
+		expectTypeOf<openrouter.OpenRouterChatCompletionsRequest['models']>().toEqualTypeOf<string[] | undefined>();
+	});
+
+	test('identifies a hosted service independently of a wire protocol or path', () => {
+		expect(Object.values(schema.ApiServiceType).sort()).toEqual(Object.keys(vendorModules).sort());
+		expect(Object.isFrozen(schema.ApiServiceType)).toBe(true);
+		expect(schema.parseApiTypeFromEndpoint('/v1/chat/completions', 'POST')).toBe(schema.ApiType.OpenAIChatCompletions);
+		expect(schema.parseApiTypeFromEndpoint('/v1/tools/search', 'POST')).toBeUndefined();
+		expect(deepseek.DeepSeekWebSearchRequestSchema.safeParse({ text_query: 'test' }).success).toBe(false);
+		expect(kimi.KimiWebSearchRequestSchema.safeParse({ query: 'test' }).success).toBe(false);
+	});
+
+	test('OpenRouter uses the Chat protocol but has its own model selection contract', () => {
+		expect(schema.ApiServiceType.OpenRouter).toBe('openrouter');
+		const path = 'https://openrouter.ai/api/v1/chat/completions';
+		expect(schema.parseApiTypeFromEndpoint(path, 'POST')).toBe(schema.ApiType.OpenAIChatCompletions);
+		const request = { messages: [{ role: 'user', content: 'Hello' }] };
+		expect(openrouter.OpenRouterChatCompletionsRequestSchema.parse(request)).toStrictEqual(request);
+		expect(openai.OpenAIChatCompletionsRequestSchema.safeParse(request).success).toBe(false);
 	});
 
 	test('exports only the native Gemini Cached Contents PATCH schemas', () => {
@@ -84,8 +131,6 @@ describe('API protocol family exports', () => {
 	test('source and publish exports expose only the explicit protocol entry points', () => {
 		const entries = [
 			'./api',
-			'./api/bigmodel',
-			'./api/deepseek',
 			'./api/ark',
 			'./api/kling',
 			'./api/generate-image/schema',
@@ -93,6 +138,7 @@ describe('API protocol family exports', () => {
 			'./api/generate-video/schema',
 			'./api/generate-video/adapter',
 			...Object.keys(familyModules).map((family) => `./api/${family}`),
+			...Object.keys(vendorModules).map((vendor) => `./api/${vendor}`),
 			...Object.keys(openaiResources).map((resource) => `./api/openai/${resource}`),
 			'./api/schema',
 			'./api/generate-message/schema',

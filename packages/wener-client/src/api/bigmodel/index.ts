@@ -1,4 +1,6 @@
+export * from './BigModelChatWebSearchSchema';
 export * from './BigModelReaderSchema';
+export * from './BigModelResponsesWebSearchSchema';
 export {
 	type BigModelWebSearchRequest,
 	BigModelWebSearchRequestSchema,

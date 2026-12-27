@@ -101,6 +101,29 @@ const query = GeminiCachedContentPatchQuerySchema.parse({ updateMask: 'ttl' });
 
 Do not send the old `{ cachedContent, updateMask }` wrapper as the body. The body schema preserves unknown fields; it does not recognize or unwrap `cachedContent`.
 
+### Vendor web tools
+
+Vendor-specific schemas are available only from their vendor subpaths, not from the `@wener/client/api` barrel.
+
+| Entry point | Direct HTTP schemas | Model tool extensions |
+| --- | --- | --- |
+| `@wener/client/api/deepseek` | `/v1/tools/search` and `/v1/tools/fetch` | Chat Completions, Messages, and Responses web search and link reading |
+| `@wener/client/api/bigmodel` | `/api/paas/v4/web_search` and `/api/paas/v4/reader` | Chat Completions and Responses web search |
+| `@wener/client/api/kimi` | `/v1/tools/search`, `/v1/tools/search_pro`, and `/v1/tools/fetch` | Responses web search, including image results |
+| `@wener/client/api/bailian` | No standalone Search/Fetch HTTP contract | DashScope and Chat Completions search options, plus Responses `web_search` and `web_extractor` |
+
+Use `ApiServiceType` from `@wener/client/api/schema` to identify the service explicitly. `ApiType` still identifies the wire protocol; a model hosted by Bailian is a Bailian service even if the model comes from another vendor. DeepSeek and Kimi share the `/v1/tools/search` path but expect `query` and `text_query`, respectively.
+
+```ts
+import { DeepSeekWebSearchRequestSchema } from '@wener/client/api/deepseek';
+import { ApiServiceType } from '@wener/client/api/schema';
+
+const service = ApiServiceType.DeepSeek;
+const body = DeepSeekWebSearchRequestSchema.parse({ query: 'JSON Schema' });
+```
+
+Model tool schemas cover only the vendor-specific fields, items and events. For Bailian's compatible Messages API, use the Anthropic tool schemas. Bailian requires `web_search` when requesting `web_extractor`; parsing a tool declaration does not enable other tools. These modules do not route requests or execute tools. Bailian MCP and Aliyun IQS are outside these schemas.
+
 ## OpenAI
 
 ```ts

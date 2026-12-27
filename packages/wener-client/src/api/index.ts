@@ -3,6 +3,7 @@ export * from './gemini';
 export * from './generate-message/schema';
 export * from './jina';
 export * from './openai';
+// Keep the original protocol metadata here; hosted services are opt-in via ./api/schema.
 export {
 	type ApiEndpoint,
 	type ApiEndpointDef,

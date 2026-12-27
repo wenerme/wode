@@ -16,16 +16,19 @@
 		"./api": "./src/api/index.ts",
 		"./api/anthropic": "./src/api/anthropic/index.ts",
 		"./api/ark": "./src/api/ark/index.ts",
+		"./api/bailian": "./src/api/bailian/index.ts",
 		"./api/bigmodel": "./src/api/bigmodel/index.ts",
 		"./api/deepseek": "./src/api/deepseek/index.ts",
 		"./api/gemini": "./src/api/gemini/index.ts",
 		"./api/jina": "./src/api/jina/index.ts",
+		"./api/kimi": "./src/api/kimi/index.ts",
 		"./api/kling": "./src/api/kling/index.ts",
 		"./api/openai": "./src/api/openai/index.ts",
 		"./api/openai/agents": "./src/api/openai/agents/index.ts",
 		"./api/openai/files": "./src/api/openai/files/index.ts",
 		"./api/openai/responses": "./src/api/openai/responses/index.ts",
 		"./api/openai/uploads": "./src/api/openai/uploads/index.ts",
+		"./api/openrouter": "./src/api/openrouter/index.ts",
 		"./api/sdapi": "./src/api/sdapi/index.ts",
 		"./api/systemone": "./src/api/systemone/index.ts",
 		"./api/tools/adapter": "./src/api/tools/adapter/index.ts",
@@ -226,6 +229,10 @@
 				"types": "./src/api/ark/index.ts",
 				"default": "./lib/api/ark/index.js"
 			},
+			"./api/bailian": {
+				"types": "./src/api/bailian/index.ts",
+				"default": "./lib/api/bailian/index.js"
+			},
 			"./api/bigmodel": {
 				"types": "./src/api/bigmodel/index.ts",
 				"default": "./lib/api/bigmodel/index.js"
@@ -241,6 +248,10 @@
 			"./api/jina": {
 				"types": "./src/api/jina/index.ts",
 				"default": "./lib/api/jina/index.js"
+			},
+			"./api/kimi": {
+				"types": "./src/api/kimi/index.ts",
+				"default": "./lib/api/kimi/index.js"
 			},
 			"./api/kling": {
 				"types": "./src/api/kling/index.ts",
@@ -265,6 +276,10 @@
 			"./api/openai/uploads": {
 				"types": "./src/api/openai/uploads/index.ts",
 				"default": "./lib/api/openai/uploads/index.js"
+			},
+			"./api/openrouter": {
+				"types": "./src/api/openrouter/index.ts",
+				"default": "./lib/api/openrouter/index.js"
 			},
 			"./api/sdapi": {
 				"types": "./src/api/sdapi/index.ts",
