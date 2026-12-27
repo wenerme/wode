@@ -68,11 +68,15 @@ function scoped(
 	method: ApiHttpMethod,
 	...origins: string[]
 ) {
-	return { definition: endpoint(type, path, operation, [method]), family, origins };
+	return { definition: endpoint(type, path, operation, [method]), family, origins, hosts: origins.map(originHost) };
 }
 
 // Native routes match a full path, never a compatibility suffix. An origin is identification evidence only.
+function originHost(origin: string): string {
+	return new URL(origin).hostname;
+}
 const arkOrigins = ['https://ark.cn-beijing.volces.com', 'https://ark.ap-southeast.bytepluses.com'];
+const arkHosts = new Set(arkOrigins.map(originHost));
 const klingOrigin = 'https://api-singapore.klingai.com';
 const kimiOrigin = 'https://api.moonshot.cn';
 const bigModelOrigin = 'https://open.bigmodel.cn';
@@ -109,7 +113,7 @@ const scopedEndpoints = [
 	),
 ];
 const scopedDefs = new Set(scopedEndpoints.map(({ definition }) => definition));
-const nativeOrigins = new Set(scopedEndpoints.flatMap(({ origins }) => origins));
+const nativeHosts = new Set(scopedEndpoints.flatMap(({ hosts }) => hosts));
 
 export const ApiEndpointDefs: readonly ApiEndpointDef[] = Object.freeze([
 	endpoint(ApiType.OpenAIAgents, '/{version}/agents', 'agents', ['GET', 'POST']),
@@ -246,27 +250,37 @@ export function getApiEndpointDefs(type: ApiType): readonly ApiEndpointDef[] {
 	return endpointDefsByType.get(type) ?? [];
 }
 
-function normalizePath(pathOrUrl: string): string {
+interface EndpointTarget {
+	path: string;
+	host?: string;
+	/** An origin is positive evidence only for an explicit, well-formed absolute HTTP(S) URL. */
+	origin?: string;
+	invalidAuthority?: boolean;
+}
+
+function parseTarget(pathOrUrl: string): EndpointTarget {
 	const value = pathOrUrl.trim();
-	if (!value) return '';
+	if (!value) return { path: '' };
+	const relativeAuthority = /^\/\/[^/]/.test(value);
+	const implicitScheme = !value.startsWith('/') && /^[^/?#]+\.[a-z0-9-]+\.?(?::\d+)?\//i.test(value);
+	const absolute = /^[a-z][a-z0-9+.-]*:\/\//i.test(value);
+	const candidate = relativeAuthority ? `https:${value}` : !absolute && implicitScheme ? `https://${value}` : value;
 	try {
-		const url = new URL(value);
-		if (url.protocol && url.hostname) return url.pathname || '/';
-	} catch {
-		// Treat non-URL input as a path below.
-	}
-	if (
-		!value.startsWith('/') &&
-		/^[^/?#]+\//.test(value) &&
-		/^[^/?#]+\.(?:[a-z0-9-]+|localhost)(?::\d+)?\//i.test(value)
-	) {
-		try {
-			return new URL(`https://${value}`).pathname || '/';
-		} catch {
-			// Treat malformed host-like input as a path below.
+		const url = new URL(candidate);
+		if (url.hostname) {
+			const valid =
+				/^https?:\/\/[^/\\\s?#]+/i.test(candidate) && !/[\\\s]/.test(candidate) && !url.username && !url.password;
+			return {
+				path: url.pathname || '/',
+				host: url.hostname.replace(/\.+$/u, ''),
+				origin: valid && absolute ? url.origin : undefined,
+				invalidAuthority: !valid,
+			};
 		}
+	} catch {
+		// Preserve legacy path parsing when the input isn't a URL.
 	}
-	return value.split(/[?#]/, 1)[0] || '/';
+	return { path: value.split(/[?#]/, 1)[0] || '/', invalidAuthority: absolute || relativeAuthority || implicitScheme };
 }
 
 function segments(path: string): string[] {
@@ -419,17 +433,6 @@ function parseGeneric(parts: readonly string[], method?: ApiHttpMethod): ApiEndp
 	return undefined;
 }
 
-function getOrigin(value: string): string | undefined {
-	if (!/^https?:\/\/[^/\\\s?#]+/i.test(value) || /[\\\s]/.test(value)) return;
-	try {
-		const url = new URL(value);
-		if (!url.username && !url.password) return url.origin;
-	} catch {
-		// Not a full URL with authority.
-	}
-	return undefined;
-}
-
 function matchesScopedPath(definition: ApiEndpointDef, raw: string): boolean {
 	if (definition.type === ApiType.JinaReader) return /^\/https?:\/\/[^/?#\\\s]+/.test(raw);
 	const actual = raw.split('/');
@@ -447,31 +450,38 @@ export function parseApiEndpoint(
 	method?: ApiHttpMethod,
 	scope?: ApiEndpointScope,
 ): ApiEndpoint | undefined {
-	const raw = normalizePath(pathOrUrl);
+	const { path: raw, host, origin, invalidAuthority } = parseTarget(pathOrUrl);
 	const parts = segments(raw);
 	if (!parts.length) return undefined;
-	const origin = getOrigin(pathOrUrl.trim());
-	const matchingPath = scopedEndpoints.filter(({ definition }) => matchesScopedPath(definition, raw));
+	const knownHost = host !== undefined && nativeHosts.has(host);
+	const jinaContext = host === 'r.jina.ai' || scope?.apiType === ApiType.JinaReader || scope?.family === 'jina';
+	const matchingPath = scopedEndpoints.filter(
+		({ definition }) => (definition.type !== ApiType.JinaReader || jinaContext) && matchesScopedPath(definition, raw),
+	);
 	if (matchingPath.length || scope?.family || scopedEndpoints.some((r) => r.definition.type === scope?.apiType)) {
-		if (!method || (!origin && /^(?:[\w+.-]+:|\/\/)/.test(pathOrUrl.trim()))) return undefined;
-		const routes = matchingPath.filter(
-			({ definition, family, origins }) =>
-				(!scope?.apiType || scope.apiType === definition.type) &&
-				(!scope?.family || scope.family === family) &&
-				(origin && nativeOrigins.has(origin) ? origins.includes(origin) : Boolean(scope?.apiType || scope?.family)),
-		);
+		if (!method || invalidAuthority) return undefined;
+		const routes = matchingPath.filter(({ definition, family, origins, hosts }) => {
+			if (scope?.apiType && scope.apiType !== definition.type) return false;
+			if (scope?.family && scope.family !== family) return false;
+			if (origin && origins.includes(origin)) return true;
+			// A variant of a known host remains negative evidence against a different vendor's scope.
+			if (knownHost && !hosts.includes(host)) return false;
+			return Boolean(scope?.apiType || scope?.family);
+		});
 		const definition = routes.length === 1 ? routes[0].definition : undefined;
 		if (!definition?.methods?.includes(method)) return undefined;
 		const versionIndex = definition.path.split('/').findIndex((part) => versionPattern.test(part));
 		const { version, prefix } = splitVersion(versionIndex < 0 ? [] : parts.slice(0, versionIndex));
 		return { raw, type: definition.type, version, prefix, operation: definition.operation, model: '' };
 	}
-	// A malformed variant of the native Ark image path must not use the legacy image suffix.
-	if (parts.join('/') === 'api/v3/images/generations') return;
+	// Reserve Ark's namespace using the same decoded segments the legacy matcher sees.
+	// Strict native matching above must not leave a malformed or prefixed path to a shorter suffix.
+	const legacyPath = `/${parts.join('/')}`;
+	if (/\/api\/v3\/(?:images\/generations|contents\/generations\/tasks)(?:\/|$)/.test(legacyPath)) return undefined;
 	const parsed =
 		parseGoogleLive(parts, method) ?? parseBedrock(parts) ?? parseGoogle(parts) ?? parseGeneric(parts, method);
 	if (!parsed || (scope?.apiType && parsed.type !== scope.apiType)) return;
-	if (parsed.type === ApiType.OpenAIImageGenerations && origin && arkOrigins.includes(origin)) return;
+	if (parsed.type === ApiType.OpenAIImageGenerations && host && arkHosts.has(host)) return undefined;
 	return { ...parsed, raw };
 }
 

@@ -478,4 +478,42 @@ describe('scoped native endpoint lookup', () => {
 			ApiType.OpenAIChatCompletions,
 		);
 	});
+
+	it('reserves Ark collisions before legacy suffix matching even when native matching is strict', () => {
+		for (const path of [
+			'//ark.cn-beijing.volces.com/api/v3/images/generations',
+			'/proxy/api/v3/images/generations',
+			'https://ark.cn-beijing.volces.com/api/v3/contents/generations/tasks/%72esponses',
+			'https://ark.cn-beijing.volces.com/api/v3/contents/generations/tasks/responses/',
+		]) {
+			expect(parseApiTypeFromEndpoint(path, 'POST')).toBeUndefined();
+		}
+		expect(parseApiTypeFromEndpoint('/proxy/v1/images/generations', 'POST')).toBe(ApiType.OpenAIImageGenerations);
+	});
+
+	it('never treats a variant of a known provider authority as a proxy for another provider', () => {
+		for (const [host, apiType] of [
+			['api.moonshot.cn', ApiType.DeepSeekWebSearch],
+			['api.deepseek.com', ApiType.KimiWebSearch],
+		] as const) {
+			for (const authority of [host, `https://${host}`, `https://${host}.`, `//${host}.`, `https://${host}:8443`]) {
+				expect(parseApiTypeFromEndpoint(`${authority}/v1/tools/search`, 'POST', { apiType })).toBeUndefined();
+			}
+		}
+		expect(parseApiTypeFromEndpoint('api.deepseek.com/v1/tools/search', 'POST')).toBeUndefined();
+		expect(parseApiTypeFromEndpoint('https://api.deepseek.com./v1/tools/search', 'POST')).toBeUndefined();
+	});
+
+	it('does not let the Jina target-URL template claim a general proxy path without Jina context', () => {
+		const path = '/https://api.openai.com/v1/chat/completions';
+		const proxied = `https://proxy.test${path}`;
+		expect(parseApiTypeFromEndpoint(proxied, 'POST')).toBe(ApiType.OpenAIChatCompletions);
+		expect(parseApiTypeFromEndpoint(proxied, 'POST', { apiType: ApiType.OpenAIChatCompletions })).toBe(
+			ApiType.OpenAIChatCompletions,
+		);
+		expect(parseApiTypeFromEndpoint(proxied, 'GET', { family: ApiFamily.Jina })).toBe(ApiType.JinaReader);
+		expect(parseApiTypeFromEndpoint(proxied, 'POST', { apiType: ApiType.JinaReader })).toBeUndefined();
+		expect(parseApiTypeFromEndpoint(`https://r.jina.ai${path}`, 'GET')).toBe(ApiType.JinaReader);
+		expect(parseApiTypeFromEndpoint(`https://r.jina.ai${path}`, 'POST')).toBeUndefined();
+	});
 });
