@@ -1,11 +1,15 @@
 import { z } from 'zod';
 
-export const KlingVideoSettingsSchema = z.looseObject({
+const sharedSettings = z.looseObject({
 	resolution: z.enum(['720p', '1080p', '4k']).optional(),
 	dynamic_range: z.enum(['sdr', 'hdr']).optional(),
-	aspect_ratio: z.enum(['21:9', '16:9', '9:16', '1:1', '4:3', '3:4']).optional(),
 	duration: z.number().int().min(3).max(30).optional(),
 });
+export const KlingTextToVideoSettingsSchema = sharedSettings.extend({
+	aspect_ratio: z.enum(['21:9', '16:9', '9:16', '1:1', '4:3', '3:4']).optional(),
+});
+export const KlingImageToVideoSettingsSchema = sharedSettings.extend({ aspect_ratio: z.never().optional() });
+export const KlingVideoSettingsSchema = KlingTextToVideoSettingsSchema;
 const options = z.looseObject({
 	callback_url: z.string().optional(),
 	external_task_id: z.string().optional(),
@@ -13,7 +17,7 @@ const options = z.looseObject({
 });
 export const KlingTextToVideoRequestSchema = z.looseObject({
 	prompt: z.string().min(1),
-	settings: KlingVideoSettingsSchema.optional(),
+	settings: KlingTextToVideoSettingsSchema.optional(),
 	options: options.optional(),
 });
 export const KlingImageToVideoContentSchema = z.discriminatedUnion('type', [
@@ -22,7 +26,7 @@ export const KlingImageToVideoContentSchema = z.discriminatedUnion('type', [
 ]);
 export const KlingImageToVideoRequestSchema = z.looseObject({
 	contents: z.array(KlingImageToVideoContentSchema).min(1),
-	settings: KlingVideoSettingsSchema.optional(),
+	settings: KlingImageToVideoSettingsSchema.optional(),
 	options: options.optional(),
 });
 

@@ -1,4 +1,4 @@
-import { type VideoTask, type VideoTaskBinding, type VideoTaskRef, VideoTaskRefSchema } from '@wener/client/api/generate-video/schema';
+import { type VideoTask, type VideoTaskBinding, type VideoTaskRef, VideoTaskRefSchema, VideoTaskSchema } from '@wener/client/api/generate-video/schema';
 
 export const VideoDefaultWaitMs = 300_000;
 export const VideoMaxWaitMs = 900_000;
@@ -56,22 +56,38 @@ export async function waitForVideoTask(
 	if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > VideoMaxWaitMs ||
 		!Number.isSafeInteger(pollMs) || pollMs < 1 || pollMs > VideoMaxPollMs) throw new TypeError('Invalid video wait limits');
 	const deadline = new AbortController();
-	const timer = setTimeout(() => deadline.abort(new VideoWaitInterrupted(ref, 'timeout')), timeoutMs);
+	const expiresAt = performance.now() + timeoutMs;
+	const expire = () => deadline.abort(new VideoWaitInterrupted(ref, 'timeout'));
+	const timer = setTimeout(expire, timeoutMs);
 	const signal = options.signal ? AbortSignal.any([options.signal, deadline.signal]) : deadline.signal;
+	const assertActive = () => {
+		signal.throwIfAborted();
+		// Promise microtasks can run before the timer after a synchronous, blocking query.
+		if (performance.now() >= expiresAt) expire();
+		signal.throwIfAborted();
+	};
 	try {
 		while (true) {
-			const task = await interruptible(() => getTask(ref, { signal }), signal);
-			signal.throwIfAborted();
-			const returned = VideoTaskRefSchema.parse(task.ref);
+			assertActive();
+			const value = await interruptible(() => {
+				assertActive();
+				return getTask(ref, { signal });
+			}, signal);
+			assertActive();
+			const task = VideoTaskSchema.parse(value);
+			const returned = task.ref;
 			if (returned.service !== ref.service || returned.apiType !== ref.apiType || returned.taskId !== ref.taskId ||
 				(Object.keys(ref.binding) as Array<keyof VideoTaskBinding>).some((key) => returned.binding[key] !== ref.binding[key])) {
 				throw new Error('Video wait received a different task ref');
 			}
+			assertActive();
 			if (isTerminalVideoTask(task)) return task;
-			await sleep(pollMs, signal);
+			await sleep(Math.min(pollMs, expiresAt - performance.now()), signal);
 		}
 	} catch (error) {
-		if (signal.aborted) throw new VideoWaitInterrupted(ref, options.signal?.aborted ? 'aborted' : 'timeout');
+		if (signal.aborted || performance.now() >= expiresAt) {
+			throw new VideoWaitInterrupted(ref, options.signal?.aborted ? 'aborted' : 'timeout');
+		}
 		throw error;
 	} finally {
 		clearTimeout(timer);

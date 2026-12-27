@@ -1004,6 +1004,7 @@ export function createCli(host: CliHost) {
 					{ name: 'as', description: 'Select the execution identity when the service declares identities' },
 				],
 				async run({ args, options }, context) {
+					if (args[1] === 'generate-video') throw new CliUsageError('Use video gen to capture the video task receipt');
 					const source = text(options, 'input') ?? '{}';
 					const deferred = source.startsWith('@') || source === '-';
 					const parse = async () => {
@@ -1371,6 +1372,9 @@ export function createCli(host: CliHost) {
 							return runtime.getSchema(input, callOptions);
 						},
 						async call(input, callOptions) {
+							if (input.body.toolName === 'generate-video' && videoReceipt?.service !== input.params.service) {
+								throw new CliUsageError('Use video gen to capture the video task receipt');
+							}
 							const config = selected(input.params.service);
 							if (input.body.toolName === 'generate-video' || input.body.toolName === 'video-task') {
 								const userServices = userContext.configuredServices ?? userContext.services;

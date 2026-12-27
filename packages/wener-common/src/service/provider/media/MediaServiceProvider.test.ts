@@ -7,6 +7,8 @@ const taskId = 'task-123';
 const asset = 'https://cdn.example.test/result';
 const frame = (role: 'first-frame' | 'middle-frame' | 'last-frame'): MediaInput => ({ kind: 'image', role, source: { url: `${asset}/${role}` } });
 const conn = { service: 'studio', taskScope: 'project-one', apiKey: 'fictional-test-key' };
+const seedance = { model: 'fixture', modelProfile: 'seedance-2.0' } as const;
+const seedream = { model: 'fixture', modelProfile: 'seedream-4.0' } as const;
 const profiles = [
 	{
 		name: 'Kling text', path: '/text-to-video/kling-4.0', query: `/tasks?task_ids=${taskId}`,
@@ -24,7 +26,7 @@ const profiles = [
 	},
 	{
 		name: 'Ark ModelArk', path: '/api/v3/contents/generations/tasks', query: `/api/v3/contents/generations/tasks/${taskId}`,
-		create: (fetch: typeof globalThis.fetch, patch = {}) => createArkVideoService({ ...conn, profile: 'modelark-ap-southeast', ...patch, fetch }),
+		create: (fetch: typeof globalThis.fetch, patch = {}) => createArkVideoService({ ...conn, ...seedance, profile: 'modelark-ap-southeast', ...patch, fetch }),
 		request: { model: 'fixture', prompt: 'Sky', durationSeconds: 5, seed: 0, generateAudio: false, returnLastFrame: false, watermark: false },
 		accepted: { id: taskId },
 		task: { id: taskId, status: 'succeeded', content: { video_url: asset }, duration: 5 },
@@ -35,9 +37,9 @@ describe('image service SDK transport', () => {
 	it('routes OpenAI image generation and Seedream to separate paths and retains artifacts/errors', async () => {
 		const fetch = vi.fn<typeof globalThis.fetch>(async (input) => str(input).includes('openai')
 			? Response.json({ created: 1, data: [{ b64_json: 'AQID' }, { url: asset }], output_format: 'png' })
-			: Response.json({ data: [{ url: asset }, { b64_json: 'BAUG' }, { error: { code: 'fixture', message: 'Item failed' } }] }));
+			: Response.json({ data: [{ url: asset }, { b64_json: 'BAUG' }, { error: { code: 'fixture', message: 'Item failed' } }], usage: { generated_images: 2 } }));
 		const openai = createOpenAIImageService({ apiKey: conn.apiKey, model: 'fixture', fetch });
-		const ark = createArkImageService({ apiKey: conn.apiKey, model: 'fixture', profile: 'ark-cn-beijing', fetch });
+		const ark = createArkImageService({ apiKey: conn.apiKey, ...seedream, profile: 'ark-cn-beijing', fetch });
 		const a = await openai.generate({ prompt: 'Sky', count: 2, stream: false, compression: 0 });
 		const b = await ark.generate({ prompt: 'Sky', maxGroupImages: 3, watermark: false, stream: false });
 		expect(a.artifacts).toHaveLength(2);
@@ -49,6 +51,51 @@ describe('image service SDK transport', () => {
 			}],
 		]);
 	});
+
+	it('fails an invalid Ark image profile or nonmatching endpoint before authentication or transport', () => {
+		const emit = vi.fn<typeof globalThis.fetch>();
+		const connection = { ...seedream, fetch: emit, headers: { 'invalid:header': 'fixture' } };
+		for (const profile of ['kling-4.0', 'bad', '__proto__']) {
+			expect(() => createArkImageService({ ...connection, profile: profile as never })).toThrow('Invalid Ark regional profile');
+		}
+		expect(() => createArkImageService({ ...connection, profile: 'ark-cn-beijing', baseUrl: 'https://api-singapore.klingai.com/' })).toThrow(/regional profile/u);
+		expect(emit).not.toHaveBeenCalled();
+	});
+
+	it('reports only the fixed redacted configuration error for header construction failures', () => {
+		const emit = vi.fn<typeof globalThis.fetch>();
+		const invalid: Array<{ apiKey?: string; headers?: HeadersInit }> = [
+			{ apiKey: 'private-synthetic\r\nheader' },
+			{ headers: { 'x-private': 'private-synthetic\r\nheader' } },
+			{ apiKey: 'fixture', headers: { 'private-synthetic invalid': 'fixture' } },
+		];
+		for (const options of invalid) {
+			for (const make of [
+				() => createOpenAIImageService({ fetch: emit, ...options }),
+				() => createArkImageService({ fetch: emit, ...options, ...seedream, profile: 'ark-cn-beijing' }),
+				() => createKlingVideoService({ ...conn, fetch: emit, ...options, apiType: ApiType.KlingTextToVideo }),
+			]) {
+				let failure: unknown;
+				try { make(); } catch (error) { failure = error; }
+				expect(failure).toBeInstanceOf(TypeError);
+				expect(failure).toHaveProperty('message', 'Invalid media service authentication or headers');
+				expect(failure).not.toHaveProperty('cause');
+			}
+		}
+		expect(emit).not.toHaveBeenCalled();
+	});
+
+	it('requires an explicit Ark model binding and rejects differing request models without sending', async () => {
+		const fetch = vi.fn<typeof globalThis.fetch>();
+		const connection = { profile: 'modelark-ap-southeast' as const, fetch, ...conn };
+		expect(() => createArkImageService({ ...connection, model: 'fixture', modelProfile: 'new-unknown' as never })).toThrow(/capability profile/u);
+		expect(() => createArkVideoService({ ...connection, model: 'fixture', modelProfile: undefined as never })).toThrow(/capability profile/u);
+		const image = createArkImageService({ ...connection, ...seedream });
+		const video = createArkVideoService({ ...connection, ...seedance });
+		await expect(image.generate({ prompt: 'sky', model: 'override' })).rejects.toThrow(/^model:/u);
+		await expect(video.generate({ prompt: 'sky', model: 'override' })).rejects.toThrow(/^model:/u);
+		expect(fetch).not.toHaveBeenCalled();
+	});
 });
 
 function str(input: RequestInfo | URL) { return String(input); }
@@ -58,7 +105,9 @@ describe.each(profiles)('$name SDK video service', (profile) => {
 		const fetch = vi.fn<typeof globalThis.fetch>(async (url, init) => {
 			const target = new URL(str(url));
 			expect(target.pathname + target.search).toBe(init?.method === 'POST' ? profile.path : profile.query);
-			return Response.json(init?.method === 'POST' ? profile.accepted : profile.task);
+			return Response.json(init?.method === 'POST' ? profile.accepted : profile.task, {
+				headers: { 'x-request-id': 'fixture-header-request-id' },
+			});
 		});
 		const service = profile.create(fetch);
 		const receipt = await service.generate(profile.request);
@@ -71,7 +120,7 @@ describe.each(profiles)('$name SDK video service', (profile) => {
 		expect(fetch).toHaveBeenCalledOnce();
 		const rotated = profile.create(fetch, { apiKey: 'rotated-fixture', readOnly: true });
 		const task = await rotated.getTask(restored);
-		expect(task).toMatchObject({ ref: restored, status: 'succeeded', artifacts: [{ kind: 'video', source: { url: asset } }] });
+		expect(task).toMatchObject({ ref: restored, requestId: 'fixture-header-request-id', status: 'succeeded', artifacts: [{ kind: 'video', source: { url: asset } }] });
 		expect(new Headers(fetch.mock.lastCall![1]?.headers).get('authorization')).toBe('Bearer rotated-fixture');
 		await expect(rotated.generate(profile.request)).rejects.toThrow(/read-only/u);
 		expect(fetch.mock.calls.map(([, init]) => init?.method)).toEqual(['POST', 'GET']);
@@ -93,15 +142,26 @@ describe.each(profiles)('$name SDK video service', (profile) => {
 		await expect(profile.create(lost).generate(profile.request)).rejects.toBeInstanceOf(VideoSubmissionUnknown);
 		expect(lost).toHaveBeenCalledOnce();
 	});
+
+	it('preflights the local ref before creating, and accepts valid configured service names without a 128-character cap', async () => {
+		const emit = vi.fn<typeof globalThis.fetch>(async () => Response.json(profile.accepted));
+		for (const service of ['studio:bad', 'bad name', '.hidden']) {
+			await expect(profile.create(emit, { service }).generate(profile.request)).rejects.toThrow(/reference context/u);
+		}
+		expect(emit).not.toHaveBeenCalled();
+		const service = 's'.repeat(160);
+		await expect(profile.create(emit, { service }).generate(profile.request)).resolves.toMatchObject({ ref: { service } });
+		expect(emit).toHaveBeenCalledOnce();
+	});
 });
 
 it('rejects Ark region switches before query and bounds waits even when a supplied query ignores cancellation', async () => {
 	const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ id: taskId }));
-	const asia = createArkVideoService({ ...conn, profile: 'modelark-ap-southeast', model: 'fixture', fetch });
+	const asia = createArkVideoService({ ...conn, ...seedance, profile: 'modelark-ap-southeast', fetch });
 	const receipt = await asia.generate({ prompt: 'sky' });
-	const china = createArkVideoService({ ...conn, profile: 'ark-cn-beijing', model: 'fixture', fetch });
+	const china = createArkVideoService({ ...conn, ...seedance, profile: 'ark-cn-beijing', fetch });
 	await expect(china.getTask(receipt.ref)).rejects.toThrow(/does not match/u);
-	await expect(createArkVideoService({ ...conn, taskScope: undefined, profile: 'ark-cn-beijing', model: 'fixture', fetch })
+	await expect(createArkVideoService({ ...conn, ...seedance, taskScope: undefined, profile: 'ark-cn-beijing', fetch })
 		.generate({ prompt: 'sky' })).rejects.toThrow(/taskScope/u);
 	expect(fetch).toHaveBeenCalledOnce();
 	const hanging = vi.fn(() => new Promise<VideoTask>(() => {}));
@@ -109,11 +169,21 @@ it('rejects Ark region switches before query and bounds waits even when a suppli
 		reason: 'timeout', ref: receipt.ref,
 	});
 	expect(hanging).toHaveBeenCalledOnce();
+	const blocking = vi.fn(async () => {
+		const until = performance.now() + 35;
+		while (performance.now() < until) { /* verify deadline even when the timer cannot run yet */ }
+		return { ...receipt, status: 'succeeded' as const };
+	});
+	await expect(waitForVideoTask(blocking, receipt.ref, { timeoutMs: 15 })).rejects.toMatchObject({ reason: 'timeout', ref: receipt.ref });
+	expect(blocking).toHaveBeenCalledOnce();
+	const invalid = vi.fn(async () => ({ ...receipt, status: 'not-a-status' as never }));
+	await expect(waitForVideoTask(invalid, receipt.ref)).rejects.toThrow(/status/u);
+	expect(invalid).toHaveBeenCalledOnce();
 });
 
 it('does not change the auth, permission or task scope when the caller mutates its original SDK options', async () => {
 	const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ id: taskId }));
-	const options = { ...conn, profile: 'modelark-ap-southeast' as const, model: 'fixture', readOnly: false, fetch };
+	const options = { ...conn, ...seedance, profile: 'modelark-ap-southeast' as const, readOnly: false, fetch };
 	const sdk = createArkVideoService(options);
 	options.taskScope = 'changed-domain';
 	options.apiKey = 'changed-key';

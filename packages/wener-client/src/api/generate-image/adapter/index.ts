@@ -82,15 +82,37 @@ export function decodeImageGeneration(profile: ImageWireProfile, data: unknown):
 		return ImageGenerationResultSchema.parse({ ...result, ...defined({ model: reply.model, usage: reply.usage }) });
 	}
 	const reply = ArkImageGenerationResponseSchema.parse(data);
-	if (reply.error || !reply.data?.length) throw new Error('Seedream request did not produce an image result');
-	const errors = [];
-	for (const [index, item] of reply.data.entries()) {
-		if (item.error) errors.push({ index, code: item.error.code, message: item.error.message });
-		else result.artifacts.push(artifact('image', item, { index }));
+	if (reply.error) throw new Error('Seedream request did not produce an image result');
+	for (const [index, item] of (reply.data ?? []).entries()) {
+		if (item.error) (result.errors ??= []).push({ index, code: item.error.code, message: item.error.message });
+		else addSeedreamArtifact(result, item, index);
 	}
-	return ImageGenerationResultSchema.parse({
-		...result, ...defined({ model: reply.model, usage: reply.usage, errors: errors.length ? errors : undefined }),
-	});
+	return finishSeedream({ ...result, ...defined({ model: reply.model, usage: reply.usage }) });
+}
+
+function addSeedreamArtifact(result: ImageGenerationResult, item: Parameters<typeof artifact>[1], index: number): void {
+	try {
+		result.artifacts.push(artifact('image', item, { index }));
+	} catch {
+		result.incomplete = true;
+		(result.errors ??= []).push({ index, code: 'invalid-image-artifact', message: 'Seedream result did not contain a usable artifact' });
+	}
+}
+
+function finishSeedream(result: ImageGenerationResult): ImageGenerationResult {
+	const usage = result.usage;
+	const successes = result.artifacts.filter(({ kind }) => kind === 'image').length;
+	let output = result;
+	if (usage && Object.hasOwn(usage, 'generated_images') && usage.generated_images !== successes) {
+		output = {
+			...result, incomplete: true,
+			errors: [...(result.errors ?? []), {
+				code: 'generated-image-count-mismatch', message: 'Seedream success count does not match the usable final artifacts',
+			}],
+		};
+	}
+	if (!output.artifacts.length && !output.errors?.length) throw new Error('Seedream did not return a usable image result');
+	return ImageGenerationResultSchema.parse(output);
 }
 
 /** Events are already decoded as JSON. A Seedream partial_succeeded event is a finished group item, not a preview. */
@@ -122,15 +144,16 @@ export function createImageEventDecoder(profile: ImageWireProfile) {
 			if (finalIndices.has(event.image_index)) throw new Error('Duplicate Seedream result index');
 			finalIndices.add(event.image_index);
 			if (event.type === 'image_generation.partial_succeeded') {
-				result.artifacts.push(artifact('image', event, { index: event.image_index }));
+				addSeedreamArtifact(result, event, event.image_index);
 			} else {
 				(result.errors ??= []).push({ index: event.image_index, code: event.error.code, message: event.error.message });
 			}
 		},
 		finish(): ImageGenerationResult {
-			if (!complete || (!result.artifacts.some(({ kind }) => kind === 'image') && !result.errors?.length)) {
+			if (!complete) {
 				throw new Error('The image stream ended without a completed result');
 			}
+			if (profile === 'seedream-4.0') return finishSeedream(result);
 			return ImageGenerationResultSchema.parse(result);
 		},
 	};

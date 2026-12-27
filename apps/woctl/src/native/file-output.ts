@@ -121,6 +121,10 @@ async function realFolder(path: string): Promise<string> {
  * caught; the files themselves are still only created exclusively or replaced by rename.
  */
 export function createNativePaths(cwd: string): ServiceCliPaths {
+	const file = async (path: string) => {
+		const target = resolve(cwd, path);
+		return join(await realFolder(dirname(target)), basename(target));
+	};
 	return {
 		resolve: (path) => resolve(cwd, path),
 		join: (folder, name) => join(folder, name),
@@ -136,9 +140,16 @@ export function createNativePaths(cwd: string): ServiceCliPaths {
 			if (!(await stat(real)).isDirectory()) throw new CliUsageError('Path is not a folder');
 			return real;
 		},
-		async file(path) {
-			const target = resolve(cwd, path);
-			return join(await realFolder(dirname(target)), basename(target));
+		file,
+		async newFile(path) {
+			const target = await file(path);
+			try {
+				await lstat(target);
+			} catch (error) {
+				if ((error as { code?: string }).code === 'ENOENT') return target;
+				throw error;
+			}
+			throw new CliUsageError(EXISTS);
 		},
 	};
 }

@@ -127,6 +127,8 @@ export interface ServiceCliPaths {
 	 * is never followed, so a link there stays a link.
 	 */
 	file(path: string): Promise<string>;
+	/** Resolve as `file`, but require the final entry to be absent, including links. This does not reserve it. */
+	newFile?(path: string): Promise<string>;
 	/** An absolute, normalized path for one given by the user (relative to the working directory). */
 	resolve(path: string): string;
 	/** A relative `name` (one or more `/`-separated segments) inside `folder`. */

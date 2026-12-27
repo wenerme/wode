@@ -1,4 +1,4 @@
-import { type CliOption, type CliOptions, CliUsageError } from '@wener/common/cli';
+import { type CliOption, type CliOptions, CliUsageError, getCliOutputOptions } from '@wener/common/cli';
 import { serviceCliConfirmWrite } from '@wener/common/service/cli';
 import { ImageGenerationRequestSchema, ImageGenerationResultSchema, type MediaArtifact } from '@wener/common/service/image';
 import type { ServiceRuntimeClient } from '@wener/common/service/runtime';
@@ -61,19 +61,47 @@ async function readJson(value: string, context: CliExecution): Promise<unknown> 
 	try { return JSON.parse(text); } catch { throw new CliUsageError('Expected valid JSON input'); }
 }
 
-function fileTargets(options: CliOptions, context: CliExecution): string[] {
-	const paths = optionStrings(options, 'output-file');
-	if (paths.some((path) => !path.trim() || path === '-') || new Set(paths).size !== paths.length) {
+async function fileTargets(options: CliOptions, context: CliExecution): Promise<string[]> {
+	const inputs = optionStrings(options, 'output-file');
+	if (inputs.some((path) => !path.trim() || path === '-')) {
 		throw new CliUsageError('Use distinct explicit --output-file paths');
 	}
-	if (paths.length && !context.host.writeBytes) throw new CliUsageError('Host does not support binary file output');
-	return paths;
+	if (!inputs.length) return [];
+	const paths = context.host.paths;
+	if (!paths?.newFile || !context.host.writeBytes || !context.host.writePolicies?.includes('refuse')) {
+		throw new CliUsageError('Host does not support exclusive media file output');
+	}
+	const targets: string[] = [];
+	const identities = new Set<string>();
+	// Reject case/Unicode aliases conservatively on hosts whose filesystem rules can differ by volume.
+	const identity = (path: string) => path.normalize('NFC').toLowerCase();
+	for (const input of inputs) {
+		context.signal.throwIfAborted();
+		const path = await paths.newFile(input);
+		if (identities.has(identity(path))) throw new CliUsageError('Use distinct explicit --output-file paths');
+		identities.add(identity(path));
+		targets.push(path);
+	}
+	for (const target of targets) {
+		let path = target;
+		for (let folder = paths.dirname(path); folder !== path; folder = paths.dirname(path)) {
+			if (identities.has(identity(folder))) throw new CliUsageError('A media output path cannot be a folder for another output');
+			path = folder;
+		}
+	}
+	context.signal.throwIfAborted();
+	return targets;
 }
 
 async function saveArtifacts(artifacts: readonly MediaArtifact[], paths: readonly string[], context: CliExecution) {
 	if (!paths.length) return undefined;
 	const files = artifacts.filter(({ kind }) => kind !== 'preview');
 	if (files.length !== paths.length) throw new CliUsageError('Specify one explicit --output-file for each final artifact');
+	// Recheck all entries before downloading or creating even the first one. The exclusive write also guards races.
+	for (const path of paths) {
+		context.signal.throwIfAborted();
+		if (await context.host.paths!.newFile!(path) !== path) throw new CliUsageError('A media output path changed after preflight');
+	}
 	for (const [index, { source }] of files.entries()) {
 		context.signal.throwIfAborted();
 		let bytes: Uint8Array;
@@ -90,14 +118,16 @@ async function saveArtifacts(artifacts: readonly MediaArtifact[], paths: readonl
 			bytes = new Uint8Array(await response.arrayBuffer());
 		}
 		context.signal.throwIfAborted();
-		await context.host.writeBytes!(paths[index], bytes, { signal: context.signal });
+		await context.host.writeBytes!(paths[index], bytes, { signal: context.signal, existing: 'refuse' });
 	}
 	return paths;
 }
 
-function jsonOutput(value: unknown, options: CliOptions, context: CliExecution) {
+function mediaOutputOptions(options: CliOptions, context: CliExecution): CliOptions {
 	const explicit = options.json !== undefined || options.output !== undefined || options.format !== undefined;
-	writeCommandOutput(value, explicit ? options : { ...options, json: true }, context);
+	const prepared = explicit ? options : { ...options, json: true };
+	getCliOutputOptions(context, prepared);
+	return prepared;
 }
 
 function videoTask(runtime: ServiceRuntimeClient, ref: VideoTaskRef, signal: AbortSignal) {
@@ -135,8 +165,9 @@ export function createImageCommand(): WoctlCommand {
 			],
 			async run({ args, options }, context) {
 				if (options['list-services']) return listCapabilityServices(context, options, 'image');
+				const output = mediaOutputOptions(options, context);
 				const service = selection(options, context, 'image');
-				const paths = fileTargets(options, context);
+				const paths = await fileTargets(options, context);
 				const refs = optionStrings(options, 'reference-image');
 				const value = await inputObject(optionString(options, 'input'), {
 					prompt: args.length ? args.join(' ') : undefined, model: optionString(options, 'model'),
@@ -148,17 +179,26 @@ export function createImageCommand(): WoctlCommand {
 				}, context);
 				const input = ImageGenerationRequestSchema.safeParse(value);
 				if (!input.success) throw new CliUsageError('Invalid image generation request');
+				if (paths.length && ((input.data.count !== undefined && paths.length !== input.data.count) ||
+					(input.data.maxGroupImages !== undefined && paths.length > input.data.maxGroupImages))) {
+					throw new CliUsageError('Output file count does not match the requested image count or group limit');
+				}
 				return context.withServices(options, async (runtime) => {
 					const result = ImageGenerationResultSchema.parse(await runtime.call(
 						{ params: { service }, body: { toolName: 'generate-image', input: input.data } }, { signal: context.signal },
 					));
+					if (result.incomplete) {
+						context.stderr?.('Image results are incomplete; none were saved');
+						writeCommandOutput(result, output, context);
+						return { exitCode: 1 };
+					}
 					if (paths.length && result.artifacts.filter(({ kind }) => kind === 'image').length !== paths.length) {
 						context.stderr?.('Specify one explicit --output-file for each final artifact; none were saved');
-						jsonOutput(result, options, context);
+						writeCommandOutput(result, output, context);
 						return { exitCode: 1 };
 					}
 					const files = await saveArtifacts(result.artifacts, paths, context);
-					jsonOutput(files ? { ...result, files } : result, options, context);
+					writeCommandOutput(files ? { ...result, files } : result, output, context);
 					return { exitCode: result.artifacts.some(({ kind }) => kind === 'image') ? 0 : 1 };
 				});
 			},
@@ -168,12 +208,13 @@ export function createImageCommand(): WoctlCommand {
 
 async function generateVideo(args: readonly string[], options: CliOptions, context: CliExecution) {
 	if (options['list-services']) return listCapabilityServices(context, options, 'video');
+	const output = mediaOutputOptions(options, context);
 	const service = selection(options, context, 'video');
-	const paths = fileTargets(options, context);
 	const noWait = options.wait === false;
-	if (noWait && (paths.length || options['wait-timeout-ms'] !== undefined || options['poll-ms'] !== undefined)) {
+	if (noWait && (options['output-file'] !== undefined || options['wait-timeout-ms'] !== undefined || options['poll-ms'] !== undefined)) {
 		throw new CliUsageError('--no-wait cannot be combined with file output or wait options');
 	}
+	const paths = await fileTargets(options, context);
 	const limits = waitLimits(options);
 	const value = await inputObject(optionString(options, 'input'), {
 		prompt: args.length ? args.join(' ') : undefined, model: optionString(options, 'model'),
@@ -197,7 +238,7 @@ async function generateVideo(args: readonly string[], options: CliOptions, conte
 				(ref, { signal }) => videoTask(runtime, ref, signal), created.ref, { ...limits, signal: context.signal },
 			);
 			const files = task.status === 'succeeded' ? await saveArtifacts(task.artifacts, paths, context) : undefined;
-			jsonOutput(files ? { ...task, files } : task, options, context);
+			writeCommandOutput(files ? { ...task, files } : task, output, context);
 			published = true;
 			return { exitCode: failureCode(task) };
 		}, undefined, { service, accept: (task) => { receipt = task; } });
@@ -210,8 +251,9 @@ async function generateVideo(args: readonly string[], options: CliOptions, conte
 async function resumeVideo(wait: boolean, args: readonly string[], options: CliOptions, context: CliExecution) {
 	const explicit = optionString(options, 'ref');
 	if (args.length + Number(explicit !== undefined) !== 1) throw new CliUsageError('Provide one task ref as JSON, @file or -');
+	const output = mediaOutputOptions(options, context);
 	const limits = waitLimits(options);
-	const paths = fileTargets(options, context);
+	const paths = await fileTargets(options, context);
 	const value = await readJson(explicit ?? args[0], context);
 	const input = VideoTaskRefSchema.safeParse(value && typeof value === 'object' && 'ref' in value ? value.ref : value);
 	if (!input.success) throw new CliUsageError('Invalid video task ref');
@@ -224,7 +266,7 @@ async function resumeVideo(wait: boolean, args: readonly string[], options: CliO
 			const task = wait ? await waitForVideoTask((current, { signal }) => videoTask(runtime, current, signal), ref, { ...limits, signal: context.signal })
 				: await videoTask(runtime, ref, context.signal);
 			const files = task.status === 'succeeded' ? await saveArtifacts(task.artifacts, paths, context) : undefined;
-			jsonOutput(files ? { ...task, files } : task, options, context);
+			writeCommandOutput(files ? { ...task, files } : task, output, context);
 			return { exitCode: failureCode(task) };
 		});
 	} catch (error) {

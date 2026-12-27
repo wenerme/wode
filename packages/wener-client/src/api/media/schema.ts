@@ -10,8 +10,20 @@ export const MediaHttpUrlSchema = z.string().refine((value) => {
 	}
 }).meta({ type: 'string', format: 'uri' });
 
-// Nonempty RFC 4648 base64, without guessing a MIME type or stripping data URL prefixes.
-export const MediaBase64Schema = z.string().regex(/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u).min(4);
+// Nonempty RFC 4648 base64; use constant stack even for multi-megabyte native image responses.
+function isBase64(value: string): boolean {
+	const length = value.length;
+	if (length < 4 || length % 4 !== 0) return false;
+	const end = length - (value.endsWith('==') ? 2 : value.endsWith('=') ? 1 : 0);
+	for (let i = 0; i < end; i++) {
+		const code = value.charCodeAt(i);
+		if (!(code === 43 || code === 47 || (code >= 48 && code <= 57) ||
+			(code >= 65 && code <= 90) || (code >= 97 && code <= 122))) return false;
+	}
+	return true;
+}
+
+export const MediaBase64Schema = z.string().refine(isBase64, 'Expected nonempty, padded base64');
 const meaningful = z.string().regex(/\S/u);
 const source = z.xor([
 	z.strictObject({ url: MediaHttpUrlSchema, mimeType: z.string().optional() }),
@@ -42,6 +54,7 @@ export function unambiguousMediaPrompt(input: { prompt?: string; inputs?: MediaI
 
 export const MediaArtifactSchema = z.strictObject({
 	kind: z.enum(['image', 'video', 'preview', 'last-frame']),
+	variant: z.enum(['original', 'watermarked']).optional(),
 	source,
 	index: z.number().int().nonnegative().optional(),
 	width: z.number().int().positive().optional(),

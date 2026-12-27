@@ -8,16 +8,22 @@ import type { ServiceProviderDefinition } from '../../registry';
 import {
 	type VideoCreateApiType, VideoOperations, type VideoReceiptObserver, VideoReceiptPort, type VideoService,
 	VideoServiceCapability, VideoSubmissionUnknown, type VideoTaskBinding, VideoTaskBindingSchema,
-	type VideoTaskRef, VideoTaskRefSchema,
+	VideoTaskContextSchema, type VideoTaskRef, VideoTaskRefSchema,
 } from '../../video';
 import { type MediaConnection, MediaHttpError, mediaTransport, normalizeMediaBase } from './transport';
 
-const origin = {
+const arkOrigins = {
 	'ark-cn-beijing': 'https://ark.cn-beijing.volces.com/',
 	'modelark-ap-southeast': 'https://ark.ap-southeast.bytepluses.com/',
-	'kling-4.0': 'https://api-singapore.klingai.com/',
-};
-const region = { 'ark-cn-beijing': 'cn-beijing', 'modelark-ap-southeast': 'ap-southeast', 'kling-4.0': 'singapore' };
+} as const;
+const arkRegions = { 'ark-cn-beijing': 'cn-beijing', 'modelark-ap-southeast': 'ap-southeast' } as const;
+const klingOrigin = 'https://api-singapore.klingai.com/';
+
+function assertArkProfile(value: unknown): asserts value is ArkMediaProfile {
+	if (typeof value !== 'string' || !Object.hasOwn(arkOrigins, value)) {
+		throw new TypeError('Invalid Ark regional profile');
+	}
+}
 
 function endpoint(apiType: ApiType, method: 'POST' | 'GET'): string {
 	const endpoints = getApiEndpointDefs(apiType).filter((it) => it.methods?.includes(method));
@@ -25,10 +31,19 @@ function endpoint(apiType: ApiType, method: 'POST' | 'GET'): string {
 	return endpoints[0].path.replace('{version}', 'v1');
 }
 
-function nativeBase(profile: VideoWireProfile, baseUrl?: string): string {
-	const base = normalizeMediaBase(baseUrl ?? origin[profile]);
-	if (base !== origin[profile]) throw new TypeError('Media endpoint does not match the configured regional profile');
+function boundBase(origin: string, baseUrl?: string): string {
+	const base = normalizeMediaBase(baseUrl ?? origin);
+	if (base !== origin) throw new TypeError('Media endpoint does not match the configured regional profile');
 	return base;
+}
+
+function arkBase(profile: ArkMediaProfile, baseUrl?: string): string {
+	assertArkProfile(profile);
+	return boundBase(arkOrigins[profile], baseUrl);
+}
+
+function videoBase(profile: VideoWireProfile, baseUrl?: string): string {
+	return profile === 'kling-4.0' ? boundBase(klingOrigin, baseUrl) : arkBase(profile, baseUrl);
 }
 
 const sharedOptions = {
@@ -39,14 +54,37 @@ const configuredModel = z.string().regex(/\S/u);
 const taskScope = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u)
 	.describe('Required public account/project/tenant identifier for task binding. Do not use a credential or reference.');
 
+interface FixedArkModel<P extends 'seedream-4.0' | 'seedance-2.0'> {
+	model: string;
+	modelProfile: P;
+}
+
+function verifyArkModel(options: { model?: string; modelProfile?: string }, expected: 'seedream-4.0' | 'seedance-2.0'): void {
+	if (options.modelProfile !== expected || !configuredModel.safeParse(options.model).success) {
+		throw new TypeError(`Configure a model explicitly bound to the ${expected} capability profile`);
+	}
+}
+
+function fixedRequestModel(requested: string | undefined, configured: string | undefined): string | undefined {
+	if (requested !== undefined && requested !== configured) {
+		throw new TypeError('model: The request cannot override the configured Ark profile model');
+	}
+	return configured;
+}
+
 export const OpenAIImageServiceOptionsSchema = z.strictObject({ ...sharedOptions, model: configuredModel.optional() });
 export const ArkMediaServiceOptionsSchema = z.strictObject({
 	...sharedOptions,
 	profile: z.enum(['ark-cn-beijing', 'modelark-ap-southeast']),
 	imageModel: configuredModel.optional().describe('Seedream 4.0 model or endpoint.'),
+	imageModelProfile: z.literal('seedream-4.0').optional(),
 	videoModel: configuredModel.optional().describe('Seedance 2.0 model or endpoint.'),
+	videoModelProfile: z.literal('seedance-2.0').optional(),
 	taskScope: taskScope.optional(),
-});
+}).refine(({ imageModel, imageModelProfile, videoModel, videoModelProfile }) => (
+	(imageModel === undefined) === (imageModelProfile === undefined) &&
+	(videoModel === undefined) === (videoModelProfile === undefined)
+));
 export const KlingVideoServiceOptionsSchema = z.strictObject({
 	...sharedOptions,
 	apiType: z.enum([ApiType.KlingTextToVideo, ApiType.KlingImageToVideo]),
@@ -71,7 +109,8 @@ function createImageService(
 		readOnly: options.readOnly === true,
 		async generate(request, call) {
 			assertWrite(options, call?.signal);
-			const body = encodeImageGeneration(profile, { ...request, model: request.model ?? options.model });
+			const model = profile === 'seedream-4.0' ? fixedRequestModel(request.model, options.model) : request.model ?? options.model;
+			const body = encodeImageGeneration(profile, { ...request, model });
 			try {
 				const response = await send(path, 'POST', { body, signal: call?.signal, stream: body.stream === true });
 				const responseId = response.headers.get('x-request-id') ?? undefined;
@@ -98,8 +137,10 @@ export function createOpenAIImageService(options: MediaConnection & { model?: st
 	return createImageService('openai-image', 'openai-image', ApiType.OpenAIImageGenerations, base, options);
 }
 
-export function createArkImageService(options: MediaConnection & { profile: ArkMediaProfile; model?: string }) {
-	const base = nativeBase(options.profile, options.baseUrl);
+export function createArkImageService(options: MediaConnection & { profile: ArkMediaProfile } & FixedArkModel<'seedream-4.0'>) {
+	assertArkProfile(options.profile);
+	verifyArkModel(options, 'seedream-4.0');
+	const base = arkBase(options.profile, options.baseUrl);
 	return createImageService('ark', 'seedream-4.0', ApiType.ArkImageGeneration, base, options);
 }
 
@@ -114,7 +155,8 @@ function videoBinding(provider: string, profile: VideoWireProfile, connection: V
 	const scope = taskScope.safeParse(connection.taskScope);
 	if (!scope.success) throw new TypeError('A non-secret taskScope is required for resumable video tasks');
 	return VideoTaskBindingSchema.parse({
-		provider, profile, region: region[profile], endpoint: nativeBase(profile, connection.baseUrl), taskScope: scope.data,
+		provider, profile, region: profile === 'kling-4.0' ? 'singapore' : arkRegions[profile],
+		endpoint: videoBase(profile, connection.baseUrl), taskScope: scope.data,
 	});
 }
 
@@ -130,7 +172,7 @@ function createVideoService(
 ): VideoService {
 	// Bind the transport, write permission and task scope to one configuration snapshot.
 	const options = { ...connection };
-	const base = nativeBase(profile, options.baseUrl);
+	const base = videoBase(profile, options.baseUrl);
 	const send = mediaTransport({ ...options, timeout: options.timeout ?? 30_000 }, base);
 	const createPath = endpoint(apiType, 'POST');
 	const queryPath = endpoint(profile === 'kling-4.0' ? ApiType.KlingTasks : ApiType.ArkVideoTask, 'GET');
@@ -141,13 +183,16 @@ function createVideoService(
 		async generate(request, call) {
 			assertWrite(options, call?.signal);
 			const binding = videoBinding(provider, profile, options);
-			const body = encodeVideoGeneration(apiType, profile, { ...request, model: request.model ?? options.model });
+			const refContext = VideoTaskContextSchema.safeParse({ service: name, apiType, binding });
+			if (!refContext.success) throw new TypeError('Invalid configured video task reference context');
+			const model = provider === 'ark' ? fixedRequestModel(request.model, options.model) : request.model ?? options.model;
+			const body = encodeVideoGeneration(apiType, profile, { ...request, model });
 			call?.signal?.throwIfAborted();
 			let receipt;
 			try {
 				const response = await send(createPath, 'POST', { body, signal: call?.signal });
 				// Decode even if cancellation arrived after the server response was made available.
-				receipt = decodeVideoAcceptance({ service: name, apiType, binding }, await response.json());
+				receipt = decodeVideoAcceptance(refContext.data, await response.json());
 				const requestId = receipt.requestId ?? response.headers.get('x-request-id') ?? undefined;
 				if (requestId !== undefined) receipt = { ...receipt, requestId };
 			} catch (error) {
@@ -168,7 +213,10 @@ function createVideoService(
 				const response = await send(query, 'GET', { signal: call?.signal });
 				const data: unknown = await response.json();
 				call?.signal?.throwIfAborted();
-				return decodeVideoTask(ref, data);
+				const task = decodeVideoTask(ref, data);
+				const requestId = task.requestId ?? response.headers.get('x-request-id') ?? undefined;
+				call?.signal?.throwIfAborted();
+				return requestId === undefined ? task : { ...task, requestId };
 			} catch (error) {
 				call?.signal?.throwIfAborted();
 				if (error instanceof MediaHttpError) throw error;
@@ -182,7 +230,9 @@ export function createKlingVideoService(options: VideoConnection & { apiType: ty
 	return createVideoService('kling', 'kling-4.0', options.apiType, options);
 }
 
-export function createArkVideoService(options: VideoConnection & { profile: ArkMediaProfile }) {
+export function createArkVideoService(options: VideoConnection & { profile: ArkMediaProfile } & FixedArkModel<'seedance-2.0'>) {
+	assertArkProfile(options.profile);
+	verifyArkModel(options, 'seedance-2.0');
 	return createVideoService('ark', options.profile, ApiType.ArkVideoGeneration, options);
 }
 
@@ -217,7 +267,7 @@ export const KlingVideoServiceProvider: ServiceProviderDefinition<VideoService> 
 	optionsSchema: KlingVideoServiceOptionsSchema,
 	checkConfig(config) {
 		optionData(KlingVideoServiceOptionsSchema, config);
-		nativeBase('kling-4.0', config.baseUrl);
+		boundBase(klingOrigin, config.baseUrl);
 	},
 	operations: VideoOperations,
 	create({ name, config, fetch, hostPorts }) {
@@ -235,15 +285,36 @@ export const ArkMediaServiceProvider: ServiceProviderDefinition<ImageService | V
 	optionsSchema: ArkMediaServiceOptionsSchema,
 	checkConfig(config) {
 		const { profile } = optionData(ArkMediaServiceOptionsSchema, config);
-		nativeBase(profile, config.baseUrl);
+		arkBase(profile, config.baseUrl);
 	},
 	operations: { ...ImageOperations, ...VideoOperations },
 	create({ name, config, fetch, hostPorts }) {
-		const { imageModel, videoModel, ...settings } = optionData(ArkMediaServiceOptionsSchema, config);
+		const { imageModel, imageModelProfile, videoModel, videoModelProfile, ...settings } = optionData(ArkMediaServiceOptionsSchema, config);
 		const conn = { ...configConnection(config, fetch), ...settings };
+		let image: ImageService | undefined;
+		let video: VideoService | undefined;
+		const readOnly = conn.readOnly !== false;
+		const configuredImage = () => {
+			if (!imageModel || !imageModelProfile) throw new TypeError('Configure an Ark imageModel and imageModelProfile');
+			return image ??= createArkImageService({ ...conn, model: imageModel, modelProfile: imageModelProfile });
+		};
+		const configuredVideo = () => {
+			if (!videoModel || !videoModelProfile) throw new TypeError('Configure an Ark videoModel and videoModelProfile');
+			return video ??= createArkVideoService({
+				...conn, service: name, model: videoModel, modelProfile: videoModelProfile,
+				onAccepted: observer(hostPorts?.[VideoReceiptPort]),
+			});
+		};
 		return {
-			image: createArkImageService({ ...conn, model: imageModel }),
-			video: createArkVideoService({ ...conn, service: name, model: videoModel, onAccepted: observer(hostPorts?.[VideoReceiptPort]) }),
+			image: {
+				type: 'ark', readOnly,
+				async generate(...args: Parameters<ImageService['generate']>) { return configuredImage().generate(...args); },
+			},
+			video: {
+				type: 'ark', readOnly,
+				async generate(...args: Parameters<VideoService['generate']>) { return configuredVideo().generate(...args); },
+				async getTask(...args: Parameters<VideoService['getTask']>) { return configuredVideo().getTask(...args); },
+			},
 		};
 	},
 };

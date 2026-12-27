@@ -20,6 +20,8 @@ export const ImageGenerationRequestSchema = z.strictObject({
 
 export const ImageGenerationResultSchema = z.strictObject({
 	artifacts: z.array(MediaArtifactSchema),
+	/** The provider reported successful items that cannot all be accounted for in this response. */
+	incomplete: z.literal(true).optional(),
 	errors: z.array(MediaItemErrorSchema).optional(),
 	usage: z.record(z.string(), z.unknown()).optional(),
 	requestId: z.string().optional(),

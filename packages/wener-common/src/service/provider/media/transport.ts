@@ -13,6 +13,19 @@ export class MediaHttpError extends Error {
 	}
 }
 
+function mediaHeaders(source?: HeadersInit, apiKey?: string, accept?: string): Headers {
+	try {
+		const headers = new Headers(source);
+		if (apiKey !== undefined) headers.set('authorization', `Bearer ${apiKey}`);
+		if (!/^Bearer [^\s]+$/iu.test(headers.get('authorization') ?? '')) throw new Error();
+		headers.set('content-type', 'application/json');
+		if (accept) headers.set('accept', accept);
+		return headers;
+	} catch {
+		throw new TypeError('Invalid media service authentication or headers');
+	}
+}
+
 export function normalizeMediaBase(value: string): string {
 	try {
 		if (!/^https:\/\/[^/?#\\\s]+/i.test(value) || /[\\?#\s]/u.test(value)) throw new Error();
@@ -26,10 +39,7 @@ export function normalizeMediaBase(value: string): string {
 
 export function mediaTransport(options: MediaConnection, base: string) {
 	const emit = options.fetch ?? globalThis.fetch;
-	const headers = new Headers(options.headers);
-	if (options.apiKey !== undefined) headers.set('authorization', `Bearer ${options.apiKey}`);
-	if (!/^Bearer [^\s]+$/iu.test(headers.get('authorization') ?? '')) throw new TypeError('Media service requires a bearer credential');
-	headers.set('content-type', 'application/json');
+	const headers = mediaHeaders(options.headers, options.apiKey);
 	const timeout = options.timeout;
 	if (timeout !== undefined && (!Number.isSafeInteger(timeout) || timeout < 1 || timeout > 2_147_483_647)) throw new TypeError('Invalid media service request timeout');
 	return async (name: string, method: 'POST' | 'GET', options: { body?: object; signal?: AbortSignal; stream?: boolean }) => {
@@ -37,8 +47,7 @@ export function mediaTransport(options: MediaConnection, base: string) {
 		const deadline = timeout === undefined ? undefined : AbortSignal.timeout(timeout);
 		const signal = options.signal && deadline ? AbortSignal.any([options.signal, deadline]) : (options.signal ?? deadline);
 		const target = new URL(name.slice(1), base);
-		const requestHeaders = new Headers(headers);
-		requestHeaders.set('accept', options.stream ? 'text/event-stream' : 'application/json');
+		const requestHeaders = mediaHeaders(headers, undefined, options.stream ? 'text/event-stream' : 'application/json');
 		const response = await emit(target.href, {
 			method, headers: requestHeaders, body: options.body && JSON.stringify(options.body), signal, redirect: 'error',
 		});

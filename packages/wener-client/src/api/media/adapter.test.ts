@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { createImageEventDecoder, decodeImageGeneration, encodeImageGeneration } from '../generate-image/adapter';
 import { decodeVideoAcceptance, decodeVideoTask, encodeVideoGeneration } from '../generate-video/adapter';
 import type { MediaInput, VideoTaskRef } from '../generate-video/schema';
+import { KlingImageToVideoRequestSchema } from '../kling';
 import { ApiType } from '../schema';
+import { MediaBase64Schema } from './schema';
 
 const url = 'https://media.example.test/result';
 const frames = (['first-frame', 'middle-frame', 'last-frame'] as const).map((role): MediaInput => ({
@@ -10,6 +12,17 @@ const frames = (['first-frame', 'middle-frame', 'last-frame'] as const).map((rol
 }));
 
 describe('portable image adapters', () => {
+	it('validates large base64 artifacts in linear time without dropping other outputs', () => {
+		const large = 'QUJD'.repeat(525_000) + 'YQ==';
+		const decoded = decodeImageGeneration('openai-image', {
+			created: 1, data: [{ b64_json: large }, { b64_json: 'AQID' }],
+		});
+		expect(decoded.artifacts.map(({ source }) => 'base64' in source ? source.base64.length : 0)).toEqual([large.length, 4]);
+		for (const invalid of ['A===', 'AA=A', 'a$', `${large.slice(0, -4)}-Q==`]) {
+			expect(MediaBase64Schema.safeParse(invalid).success).toBe(false);
+		}
+	});
+
 	it('maps OpenAI counts, formats, and explicit zero/false compression or streaming switches', () => {
 		const request = { model: 'fixture', prompt: 'A clear sky', count: 2, responseFormat: 'base64', compression: 0, stream: false } as const;
 		expect(encodeImageGeneration('openai-image', request)).toStrictEqual({
@@ -54,6 +67,22 @@ describe('portable image adapters', () => {
 		openai.push({ ...shared, type: 'image_generation.completed', usage: { input_tokens: 0, output_tokens: 2, total_tokens: 2, input_tokens_details: { image_tokens: 0, text_tokens: 0 } } });
 		expect(openai.finish().artifacts.map(({ kind }) => kind)).toEqual(['preview', 'image']);
 	});
+
+	it('reconciles Seedream sync and SSE counters with preserved successes, never the group limit', () => {
+		const usage = { generated_images: 2, output_tokens: 900 };
+		const image = { url };
+		const sync = decodeImageGeneration('seedream-4.0', {
+			data: [image, { error: { code: 'fixture', message: 'One failed' } }], usage,
+		});
+		expect(sync).toMatchObject({ incomplete: true, artifacts: [{ kind: 'image', source: { url } }], usage, errors: [
+			{ index: 1, code: 'fixture' }, { code: 'generated-image-count-mismatch' },
+		] });
+		const stream = createImageEventDecoder('seedream-4.0');
+		stream.push({ type: 'image_generation.partial_succeeded', image_index: 0, ...image });
+		stream.push({ type: 'image_generation.completed', usage });
+		expect(stream.finish()).toMatchObject({ incomplete: true, artifacts: [{ kind: 'image' }], errors: [{ code: 'generated-image-count-mismatch' }] });
+		expect(decodeImageGeneration('seedream-4.0', { data: [image], usage: { generated_images: 1 } })).not.toHaveProperty('incomplete');
+	});
 });
 
 describe('portable video adapters', () => {
@@ -68,7 +97,22 @@ describe('portable video adapters', () => {
 			})),
 		]);
 		expect(() => encodeVideoGeneration(ApiType.KlingImageToVideo, 'kling-4.0', { inputs: frames.toReversed() })).toThrow(/^inputs:/u);
+		expect(() => encodeVideoGeneration(ApiType.KlingImageToVideo, 'kling-4.0', { inputs: frames, aspectRatio: '16:9' })).toThrow(/^aspectRatio:/u);
+		expect(KlingImageToVideoRequestSchema.safeParse({ ...body, settings: { aspect_ratio: '16:9' } }).success).toBe(false);
+		expect(encodeVideoGeneration(ApiType.KlingTextToVideo, 'kling-4.0', { prompt: 'Sky', aspectRatio: '16:9' })).toMatchObject({ settings: { aspect_ratio: '16:9' } });
 		expect(() => encodeVideoGeneration(ApiType.KlingTextToVideo, 'kling-4.0', { prompt: '雨'.repeat(11_001) })).toThrow(/^prompt:/u);
+	});
+
+	it('retains labelled Kling original and watermarked artifacts instead of truncating the reply', () => {
+		const ref: VideoTaskRef = { service: 'studio', apiType: ApiType.KlingTextToVideo, taskId: 'kling-task', binding: {
+			provider: 'kling', endpoint: 'https://api-singapore.klingai.com/', profile: 'kling-4.0', region: 'singapore', taskScope: 'fixture',
+		} };
+		const watermark = `${url}/watermark`;
+		const task = decodeVideoTask(ref, { code: 0, data: [{ id: ref.taskId, status: 'succeeded', outputs: [{ type: 'video', url, watermark_url: watermark }] }] });
+		expect(task.artifacts).toEqual([
+			{ kind: 'video', variant: 'original', source: { url } },
+			{ kind: 'video', variant: 'watermarked', source: { url: watermark } },
+		]);
 	});
 
 	it('preserves Ark ordered native contents, false and seed zero without substituting a middle frame', () => {

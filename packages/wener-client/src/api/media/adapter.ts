@@ -44,7 +44,7 @@ export function imageMime(format?: string): string | undefined {
 export function artifact(
 	kind: MediaArtifact['kind'],
 	data: { url?: string; b64_json?: string; size?: string; output_format?: string; revised_prompt?: string },
-	options: { index?: number; durationSeconds?: number } = {},
+	options: { index?: number; durationSeconds?: number; variant?: MediaArtifact['variant'] } = {},
 ): MediaArtifact {
 	const mimeType = imageMime(data.output_format);
 	const source = data.b64_json === undefined ? { url: data.url } : { base64: data.b64_json };

@@ -27,11 +27,13 @@ export const VideoTaskBindingSchema = z.strictObject({
 	taskScope: label,
 });
 export const VideoTaskRefSchema = z.strictObject({
-	service: label,
+	// Same name contract as configured service instances; do not use the task-scope label's length/colon rules.
+	service: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/u),
 	apiType: VideoCreateApiTypeSchema,
 	taskId: VideoTaskIdSchema,
 	binding: VideoTaskBindingSchema,
 });
+export const VideoTaskContextSchema = VideoTaskRefSchema.omit({ taskId: true });
 export const VideoTaskStatusSchema = z.enum(['accepted', 'queued', 'running', 'succeeded', 'failed', 'cancelled', 'expired']);
 export const VideoTaskSchema = z.strictObject({
 	ref: VideoTaskRefSchema,
@@ -46,6 +48,7 @@ export const VideoTaskSchema = z.strictObject({
 
 export type VideoGenerationRequest = z.input<typeof VideoGenerationRequestSchema>;
 export type VideoTaskRef = z.infer<typeof VideoTaskRefSchema>;
+export type VideoTaskContext = z.infer<typeof VideoTaskContextSchema>;
 export type VideoTaskBinding = z.infer<typeof VideoTaskBindingSchema>;
 export type VideoTask = z.infer<typeof VideoTaskSchema>;
 export type VideoCreateApiType = z.infer<typeof VideoCreateApiTypeSchema>;

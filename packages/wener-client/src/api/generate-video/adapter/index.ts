@@ -109,20 +109,23 @@ export function encodeVideoGeneration(apiType: VideoCreateApiType, profile: Vide
 		if (request.dynamicRange === 'hdr' && request.resolution !== undefined && !['1080p', '4k'].includes(request.resolution)) {
 			reject('dynamicRange', 'Kling HDR requires 1080p or 4k');
 		}
-		const settings = defined({
-			resolution: request.resolution, aspect_ratio: request.aspectRatio, dynamic_range: request.dynamicRange, duration: request.durationSeconds,
-		});
-		const config = defined({
-			settings: Object.keys(settings).length ? settings : undefined,
-			options: request.watermark === undefined ? undefined : { watermark_info: { enabled: request.watermark } },
-		});
-		if (apiType === ApiType.KlingImageToVideo) return admit(KlingImageToVideoRequestSchema, { ...config, contents: klingContent(request) });
+		const settings = defined({ resolution: request.resolution, dynamic_range: request.dynamicRange, duration: request.durationSeconds });
+		const options = request.watermark === undefined ? undefined : { watermark_info: { enabled: request.watermark } };
+		if (apiType === ApiType.KlingImageToVideo) {
+			if (request.aspectRatio !== undefined) reject('aspectRatio', 'Kling 4.0 aspect_ratio is a text-to-video setting');
+			return admit(KlingImageToVideoRequestSchema, defined({
+				contents: klingContent(request), settings: Object.keys(settings).length ? settings : undefined, options,
+			}));
+		}
 		if (apiType !== ApiType.KlingTextToVideo) reject('apiType', 'The selected endpoint is not Kling');
 		const [only] = request.inputs ?? [];
 		if (only && (only.kind !== 'text' || request.inputs?.length !== 1)) reject('inputs', 'Kling text-to-video accepts a single text prompt');
 		const prompt = request.prompt ?? (only?.kind === 'text' ? only.text : undefined);
 		if (prompt === undefined) reject('prompt', 'Kling text-to-video requires a prompt');
-		return admit(KlingTextToVideoRequestSchema, { ...config, prompt: klingPrompt(prompt) });
+		const textSettings = { ...settings, ...defined({ aspect_ratio: request.aspectRatio }) };
+		return admit(KlingTextToVideoRequestSchema, defined({
+			prompt: klingPrompt(prompt), settings: Object.keys(textSettings).length ? textSettings : undefined, options,
+		}));
 	}
 	if (apiType !== ApiType.ArkVideoGeneration) reject('apiType', 'The selected endpoint is not Ark video creation');
 	if (!request.model) reject('model', 'Select a Seedance model or configure a service model');
@@ -185,9 +188,15 @@ export function decodeVideoTask(context: VideoTaskRef, data: unknown): VideoTask
 	const reply = KlingTasksResponseSchema.parse(data);
 	if (reply.code !== 0 || reply.data?.length !== 1 || reply.data[0].id !== ref.taskId) throw new Error('Kling did not return the requested task');
 	const task = reply.data[0];
-	const artifacts = task.status === 'succeeded'
-		? (task.outputs ?? []).filter((item) => item.type === 'video').map((item) => artifact('video', item, { durationSeconds: duration(item.duration) }))
-		: [];
+	const artifacts = [];
+	if (task.status === 'succeeded') {
+		for (const item of task.outputs ?? []) {
+			if (item.type !== 'video') continue;
+			const durationSeconds = duration(item.duration);
+			if (item.url) artifacts.push(artifact('video', { url: item.url }, { durationSeconds, variant: 'original' }));
+			if (item.watermark_url) artifacts.push(artifact('video', { url: item.watermark_url }, { durationSeconds, variant: 'watermarked' }));
+		}
+	}
 	if (task.status === 'succeeded' && !artifacts.length) throw new Error('Kling did not return a completed video');
 	return VideoTaskSchema.parse({
 		ref, status: klingStatus[task.status], nativeStatus: task.status, artifacts,
