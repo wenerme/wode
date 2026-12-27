@@ -295,12 +295,13 @@ export class DuckDuckGoClient {
 		request.signal?.throwIfAborted();
 		const count = request.count && request.count > 0 ? request.count : 10;
 		const offset = request.offset && request.offset > 0 ? request.offset : 0;
+		const range = request.range === '' ? undefined : request.range;
 		const callOptions = { signal: request.signal };
-		if (offset > 0 || request.range !== undefined)
-			return this.htmlSearch(request.query, count, request.range, offset, callOptions);
+		if (offset > 0 || range !== undefined)
+			return this.htmlSearch(request.query, count, range, offset, callOptions);
 		const instant = await this.instantAnswer(request.query, count, callOptions);
 		if (instant.results.length > 0) return instant;
-		return this.htmlSearch(request.query, count, request.range, 0, callOptions);
+		return this.htmlSearch(request.query, count, range, 0, callOptions);
 	}
 
 	async instantAnswer(
@@ -330,12 +331,13 @@ export class DuckDuckGoClient {
 		offset = 0,
 		options: { signal?: AbortSignal } = {},
 	): Promise<DuckDuckGoSearchResponse> {
-		if (range !== undefined && !isDuckDuckGoSearchRange(range)) {
+		const filter = range === '' ? undefined : range;
+		if (filter !== undefined && !isDuckDuckGoSearchRange(filter)) {
 			throw new TypeError('range: DuckDuckGo HTML search accepts d, w, m or y');
 		}
 		const url = resolveUrl(this.options.htmlBaseUrl);
 		url.searchParams.set('q', query);
-		if (range !== undefined) url.searchParams.set('df', range);
+		if (filter !== undefined) url.searchParams.set('df', filter);
 		if (offset > 0) url.searchParams.set('s', String(offset));
 		const data = await this.request<unknown>(url.toString(), options);
 		const html = typeof data === 'string' ? data : '';

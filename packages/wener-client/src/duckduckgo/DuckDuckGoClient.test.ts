@@ -137,11 +137,31 @@ describe('DuckDuckGoClient', () => {
 	it('does not fall back to an unfiltered request when an explicit range is unknown', async () => {
 		const fetch = vi.fn<FetchLike>();
 		const client = new DuckDuckGoClient({ fetch });
-		for (const range of ['past-year', '', 'W']) {
+		for (const range of ['past-year', 'W']) {
 			await expect(client.search({ query: 'example', range })).rejects.toThrow(/^range:/u);
 			await expect(client.htmlSearch('example', 1, range)).rejects.toThrow(/^range:/u);
 		}
 		expect(fetch).not.toHaveBeenCalled();
+	});
+
+	it('keeps the native empty-range sentinel on the unfiltered Instant Answer path', async () => {
+		const fetch = vi.fn<FetchLike>(async () => Response.json({ Heading: 'Fixture', AbstractURL: 'https://example.test/' }));
+		const client = new DuckDuckGoClient({ fetch });
+		await expect(client.search({ query: 'example', range: '' })).resolves.toMatchObject({ source: 'instant-answer' });
+		expect(fetch).toHaveBeenCalledOnce();
+		const target = new URL(String(fetch.mock.calls[0][0]));
+		expect(target.hostname).toBe('api.duckduckgo.com');
+		expect(target.searchParams.has('df')).toBe(false);
+	});
+
+	it('omits df for the native empty sentinel in a direct HTML search', async () => {
+		const fetch = vi.fn<FetchLike>(async () => new Response('', { headers: { 'content-type': 'text/html' } }));
+		const client = new DuckDuckGoClient({ fetch });
+		await expect(client.htmlSearch('example', 1, '', 0)).resolves.toMatchObject({ source: 'html' });
+		expect(fetch).toHaveBeenCalledOnce();
+		const target = new URL(String(fetch.mock.calls[0][0]));
+		expect(target.hostname).toBe('html.duckduckgo.com');
+		expect(target.searchParams.has('df')).toBe(false);
 	});
 
 	it('deduplicates html results by canonical URL', async () => {
