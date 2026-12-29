@@ -24,6 +24,8 @@ import {
 } from './converters';
 
 const log = consola.withTag('chat');
+const MAX_MODEL_PAGES = 8; // Per configured upstream, including the initial request.
+const MAX_MODEL_REQUESTS = 32; // Shared by all upstreams for one incoming request.
 
 export interface ChatHandlerOptions {
 	config?: ChatConfig;
@@ -1173,8 +1175,13 @@ export function createChatHandler(options: ChatHandlerOptions = {}) {
 			max_output_tokens?: number;
 		}> = [];
 
-		// Add configured models
-		for (const m of config.models || []) {
+		const models = config.models || [];
+		// Reserve even later configured names so discovery cannot shadow local metadata.
+		const ids = new Set(models.map((m) => m.name));
+		let remaining = MAX_MODEL_REQUESTS;
+		const signal = fetchUpstream ? AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(10_000)]) : undefined;
+
+		for (const m of models) {
 			allModels.push({
 				id: m.name,
 				object: 'model',
@@ -1186,7 +1193,7 @@ export function createChatHandler(options: ChatHandlerOptions = {}) {
 			});
 
 			// Fetch upstream models if enabled
-			if (fetchUpstream && m.fetchUpstreamModels && m.baseUrl) {
+			if (signal && m.fetchUpstreamModels && m.baseUrl) {
 				try {
 					const headers: Record<string, string> = {
 						'Content-Type': 'application/json',
@@ -1196,28 +1203,45 @@ export function createChatHandler(options: ChatHandlerOptions = {}) {
 					}
 					Object.assign(headers, m.headers || {});
 
-					const normalizedUrl = normalizeBaseUrl(m.baseUrl);
-					const upstreamUrl = `${normalizedUrl}/v1/models`;
-
-					const res = await fetch(upstreamUrl, { headers });
-					if (res.ok) {
-						const data = await res.json();
-						if (data.data && Array.isArray(data.data)) {
-							for (const model of data.data) {
-								// Avoid duplicates
-								if (!allModels.some((existing) => existing.id === model.id)) {
-									allModels.push({
-										id: model.id,
-										object: model.object || 'model',
-										created: model.created || Math.floor(Date.now() / 1000),
-										owned_by: model.owned_by || m.name.split('/')[0] || 'upstream',
-									});
-								}
-							}
+					const upstreamUrl = `${normalizeBaseUrl(m.baseUrl)}/v1/models`;
+					const cursors = new Set<string>();
+					let url = upstreamUrl;
+					for (let page = 0; ; page++) {
+						if (page >= MAX_MODEL_PAGES || remaining === 0 || signal.aborted) {
+							log.warn(`Model discovery budget exhausted for ${m.name}`);
+							break;
 						}
+						remaining--;
+						const res = await fetch(url, { headers, signal });
+						if (!res.ok) {
+							await res.body?.cancel();
+							throw new Error(`HTTP ${res.status}`);
+						}
+						const data = await res.json();
+						if (!Array.isArray(data?.data) || !data.data.length) break;
+						for (const model of data.data) {
+							if (typeof model?.id !== 'string' || !model.id.trim() || ids.has(model.id)) continue;
+							ids.add(model.id);
+							allModels.push({
+								id: model.id,
+								object: model.object || 'model',
+								created: model.created || Math.floor(Date.now() / 1000),
+								owned_by: model.owned_by || m.name.split('/')[0] || 'upstream',
+							});
+						}
+
+						// Leave limit/order at their defaults on every page, including legacy providers.
+						if (data.has_more !== true) break;
+						const cursor = data.last_id;
+						if (typeof cursor !== 'string' || !cursor.trim() || cursors.has(cursor)) {
+							log.warn(`Invalid model pagination cursor for ${m.name}`);
+							break;
+						}
+						cursors.add(cursor);
+						url = `${upstreamUrl}?${new URLSearchParams({ after: cursor })}`;
 					}
 				} catch (e) {
-					log.warn(`Failed to fetch upstream models from ${m.baseUrl}: ${e}`);
+					log.warn(`Failed to fetch upstream models for ${m.name}: ${e}`);
 				}
 			}
 		}
