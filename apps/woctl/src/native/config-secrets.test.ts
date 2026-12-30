@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { ISecretService } from '@wener/common/secret';
+import { type ISecretService, SecretOperationUnsupportedError } from '@wener/common/secret';
 import type { ConfigSecretLookup } from '@wener/common/service/config';
 import { expect, it, vi } from 'vitest';
 import { createCli, type CliHost } from '../createCli';
@@ -15,7 +15,7 @@ const url = 'https://linear.example.test/graphql';
 const createNativeConfigSecretLookup = (...args: Parameters<typeof createNativeConfigSecrets>) => createNativeConfigSecrets(...args)?.get;
 
 it('uses the woctl namespace in the chosen backend without falling back on a missing item', async () => {
-	const store = { get: vi.fn(async () => null), create: vi.fn(), delete: vi.fn() } satisfies ISecretService;
+	const store = { get: vi.fn(async () => null), list: vi.fn(), create: vi.fn(), delete: vi.fn() } satisfies ISecretService;
 	const bun = { get: vi.fn(async () => privateValue) };
 	const get = createNativeConfigSecretLookup(store, bun)!;
 	await expect(get('LINEAR_KEY', { signal })).resolves.toBeNull();
@@ -44,7 +44,7 @@ it('does not open a backend in Bun unless launch-time dotenv is explicitly disab
 });
 
 it('does not open a local credential backend with TLS validation disabled', () => {
-	const store = { get: vi.fn(), create: vi.fn(), delete: vi.fn() } satisfies ISecretService;
+	const store = { get: vi.fn(), list: vi.fn(), create: vi.fn(), delete: vi.fn() } satisfies ISecretService;
 	vi.stubEnv('NODE_TLS_REJECT_UNAUTHORIZED', '0');
 	try { expect(createNativeConfigSecretLookup(store)).toBeUndefined(); }
 	finally { vi.unstubAllEnvs(); }
@@ -106,7 +106,7 @@ it('allows compiled Bun binaries built without dotenv autoloading while still re
 });
 
 it('prefers Bun.secrets over the native store in compiled Bun mode while keeping store precedence otherwise', async () => {
-	const store = { get: vi.fn(async () => 'from-store'), create: vi.fn(), delete: vi.fn() } satisfies ISecretService;
+	const store = { get: vi.fn(async () => 'from-store'), list: vi.fn(), create: vi.fn(), delete: vi.fn() } satisfies ISecretService;
 	const runtimeBun = { get: vi.fn(async (): Promise<string | null> => 'from-bun-runtime') };
 	const explicitBun = { get: vi.fn(async () => 'from-bun-arg') };
 	const saved = process.execArgv;
@@ -144,7 +144,7 @@ it('prefers Bun.secrets over the native store in compiled Bun mode while keeping
 });
 
 it('does not cross stores for writes, pass empty values to Bun, or dispatch after trust changes', async () => {
-	const store = { get: vi.fn(), set: vi.fn(), delete: vi.fn() };
+	const store = { get: vi.fn(), list: vi.fn(), set: vi.fn(), delete: vi.fn() };
 	const reader = { get: vi.fn(async () => null) };
 	const saved = process.execArgv;
 	try {
@@ -178,6 +178,35 @@ it('does not cross stores for writes, pass empty values to Bun, or dispatch afte
 		process.execArgv = saved;
 		vi.unstubAllGlobals();
 		vi.unstubAllEnvs();
+	}
+});
+
+it('lists only through the selected backend, preserving namespace, trust, cancellation and unsupported errors', async () => {
+	const store = { get: vi.fn(async () => null), list: vi.fn(async () => ['FIXTURE_NAME']) };
+	const bun = { get: vi.fn(async () => null) };
+	const access = createNativeConfigSecrets(store, bun)!;
+	await expect(access.list({ signal })).resolves.toEqual(['FIXTURE_NAME']);
+	expect(store.list).toHaveBeenCalledExactlyOnceWith('woctl', { signal });
+	const aborted = AbortSignal.abort(new Error('fixture cancelled'));
+	await expect(access.list({ signal: aborted })).rejects.toBe(aborted.reason);
+	vi.stubEnv('NODE_TLS_REJECT_UNAUTHORIZED', '0');
+	try { await expect(access.list()).rejects.toThrow(/trusted credential runtime/u); }
+	finally { vi.unstubAllEnvs(); }
+	expect(store.list).toHaveBeenCalledTimes(1);
+	expect(store.get).not.toHaveBeenCalled();
+	const saved = process.execArgv;
+	try {
+		vi.stubGlobal('Bun', { secrets: bun });
+		vi.stubGlobal('__WOCTL_COMPILED__', true);
+		vi.stubGlobal('__WOCTL_COMPILED_NO_DOTENV__', true);
+		process.execArgv = [];
+		await expect(createNativeConfigSecrets(store, bun)!.list({ signal })).rejects.toBeInstanceOf(SecretOperationUnsupportedError);
+		await expect(createNativeConfigSecrets(undefined, bun)!.list({ signal })).rejects.toBeInstanceOf(SecretOperationUnsupportedError);
+		expect(store.list).toHaveBeenCalledTimes(1);
+		expect(bun.get).not.toHaveBeenCalled();
+	} finally {
+		process.execArgv = saved;
+		vi.unstubAllGlobals();
 	}
 });
 

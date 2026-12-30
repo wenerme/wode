@@ -8,7 +8,6 @@ import {
 	type CliOptions,
 	type CliOutputDefaults,
 	CliOutputOptions,
-	CliUsageError,
 	resolveCliOutput,
 } from './CliCommand';
 import type { CliIO } from './CliIO';
@@ -167,6 +166,7 @@ export class Cli<C extends CliContext = CliContext> {
 		const parsed = parseCliArgs(
 			definitions.some((option) => option.variadic) ? expandCliVariadicOptions(argv, definitions) : argv,
 			definitions,
+			{ redactUnknownOptions: command?.redactUnknownOptions },
 		);
 		const args = parsed.args.slice(path.length);
 		if ((!command || (command.commands?.length && !(command.run && command.arguments))) && args.length) {
@@ -275,6 +275,7 @@ function mergeCommand<C>(base: CliCommand<C>, incoming: CliCommand<C>): CliComma
 		raw: base.raw ?? incoming.raw,
 		run: base.run ?? incoming.run,
 		runRaw: base.runRaw ?? incoming.runRaw,
+		redactUnknownOptions: base.redactUnknownOptions || incoming.redactUnknownOptions,
 		ownOptions: base.ownOptions ?? incoming.ownOptions,
 	});
 }

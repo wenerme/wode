@@ -62,7 +62,7 @@ async function main(signal: AbortSignal): Promise<number> {
 		return executeNativeRender(input.argv, io);
 	}
 	const { executeNativeCli } = await import('../native/full-cli');
-	return executeNativeCli(input, io);
+	return executeNativeCli({ ...input, secretStdoutOwner: { interrupt: abort, stopOnAbort: () => process.exit(130) } }, io);
 }
 
 const controller = new AbortController();

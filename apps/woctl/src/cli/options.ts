@@ -40,7 +40,7 @@ export function createCliLogger(
 		(options.verbose === true ? 'verbose' : (env?.[ENV.logLevel] ?? env?.[LEGACY_ENV.logLevel]));
 	const configured = value === undefined || value === '' ? 'error' : value;
 	const rank = LogLevels.indexOf(configured as LogLevel);
-	if (rank < 0) throw new CliUsageError(`Invalid --log-level: ${value}`);
+	if (rank < 0) throw new CliUsageError(`Invalid --log-level; use one of: ${LogLevels.join(', ')}`);
 	return (level: LogLevel, message: string) => {
 		if (stderr && LogLevels.indexOf(level) >= rank)
 			stderr(`[${level}] ${message.replace(/[\u0000-\u001f\u007f]/gu, ' ').slice(0, 240)}`);

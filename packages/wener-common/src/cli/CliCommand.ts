@@ -63,6 +63,8 @@ export type CliCommandHandler<C> = (
 export interface CliCommand<C> extends Omit<CliCommandDefinition, 'commands'> {
 	commands?: readonly CliCommand<C>[];
 	run?: CliCommandHandler<C>;
+	/** A dash-prefixed positional value may be private; do not repeat unknown option tokens for this command. */
+	redactUnknownOptions?: boolean;
 	/**
 	 * Its options apply to itself only, never to its subcommands: for a command that runs with arguments and also holds
 	 * subcommands of its own. By default a subcommand also parses every ancestor's options.

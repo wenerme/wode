@@ -5,6 +5,7 @@ type Ref = bigint | null;
 
 export interface MacosKeychain {
 	get(key: SecretKey): string | null;
+	list(service: string): string[];
 	create(key: SecretKey, value: string): void;
 	set(key: SecretKey, value: string): void;
 	delete(key: SecretKey): boolean;
@@ -12,6 +13,8 @@ export interface MacosKeychain {
 
 const notFound = -25300;
 const duplicate = -25299;
+const utf8 = 0x08000100; // kCFStringEncodingUTF8
+export const maxSecretKeyBytes = 256;
 export const maxSecretBytes = 16 * 1024;
 
 function check(status: number): void {
@@ -32,19 +35,28 @@ export function bindMacosKeychain(koffi: Koffi): MacosKeychain {
 	const symbol = (name: string): bigint => koffi.decode((name.startsWith('kCF') ? cf : sec).symbol(name), 'void *');
 	const keys = Object.fromEntries([
 		'kSecClass', 'kSecClassGenericPassword', 'kSecAttrService', 'kSecAttrAccount', 'kSecUseKeychain',
-		'kSecValueData', 'kSecMatchSearchList', 'kSecReturnData', 'kSecMatchLimit', 'kSecMatchLimitOne', 'kCFBooleanTrue',
+		'kSecValueData', 'kSecMatchSearchList', 'kSecReturnData', 'kSecReturnAttributes', 'kSecMatchLimit',
+		'kSecMatchLimitOne', 'kSecMatchLimitAll', 'kCFBooleanTrue',
 	].map((name) => [name, symbol(name)]));
 	const arrayCallbacks = cf.symbol('kCFTypeArrayCallBacks');
 	const keyCallbacks = cf.symbol('kCFTypeDictionaryKeyCallBacks');
 	const valueCallbacks = cf.symbol('kCFTypeDictionaryValueCallBacks');
 	const string = cf.func('void *CFStringCreateWithCString(void *alloc, const char *text, uint32_t encoding)');
+	const stringLength = cf.func('long CFStringGetLength(void *string)');
+	const stringBytes = cf.func('uint8_t CFStringGetCString(void *string, uint8_t *buffer, long size, uint32_t encoding)');
 	const data = cf.func('void *CFDataCreate(void *alloc, const uint8_t *bytes, long size)');
 	const size = cf.func('long CFDataGetLength(void *data)');
 	const bytes = cf.func('void *CFDataGetBytePtr(void *data)');
 	const typeOf = cf.func('unsigned long CFGetTypeID(void *value)');
 	const dataType = cf.func('unsigned long CFDataGetTypeID(void)')();
+	const stringType = cf.func('unsigned long CFStringGetTypeID(void)')();
+	const arrayType = cf.func('unsigned long CFArrayGetTypeID(void)')();
+	const dictType = cf.func('unsigned long CFDictionaryGetTypeID(void)')();
 	const array = cf.func('void *CFArrayCreate(void *alloc, void **values, long count, void *callbacks)');
+	const count = cf.func('long CFArrayGetCount(void *array)');
+	const at = cf.func('void *CFArrayGetValueAtIndex(void *array, long index)');
 	const dict = cf.func('void *CFDictionaryCreate(void *alloc, void **keys, void **values, long count, void *keyCallbacks, void *valueCallbacks)');
+	const attr = cf.func('void *CFDictionaryGetValue(void *dict, void *key)');
 	const release = cf.func('void CFRelease(void *value)');
 	const defaultKeychain = sec.func('int32_t SecKeychainCopyDefault(_Out_ void **keychain)');
 	const getInteraction = sec.func('int32_t SecKeychainGetUserInteractionAllowed(_Out_ uint8_t *allowed)');
@@ -55,10 +67,34 @@ export function bindMacosKeychain(koffi: Koffi): MacosKeychain {
 	const remove = sec.func('int32_t SecItemDelete(void *query)');
 	const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
+	function accountNames(result: bigint): string[] {
+		if (typeOf(result) !== arrayType) throw invalidData();
+		const length = Number(count(result));
+		if (!Number.isSafeInteger(length) || length < 0) throw invalidData();
+		const names: string[] = [];
+		const buffer = Buffer.alloc(maxSecretKeyBytes + 1);
+		for (let i = 0; i < length; i++) {
+			// Array entries and dictionary values are borrowed from the owned result.
+			const entry: Ref = at(result, i);
+			if (!entry || typeOf(entry) !== dictType) throw invalidData();
+			const account: Ref = attr(entry, keys.kSecAttrAccount);
+			if (!account || typeOf(account) !== stringType) continue;
+			const units = Number(stringLength(account));
+			if (units <= 0 || units > maxSecretKeyBytes || !stringBytes(account, buffer, buffer.length, utf8)) continue;
+			const end = buffer.indexOf(0);
+			if (end <= 0) continue;
+			const name = decoder.decode(buffer.subarray(0, end));
+			// A C string with an embedded NUL must not be mistaken for a valid prefix.
+			if (name.length === units) names.push(name);
+		}
+		return names;
+	}
+
 	function run(op: 'get', key: SecretKey): string | null;
+	function run(op: 'list', key: Pick<SecretKey, 'service'>): string[];
 	function run(op: 'create' | 'set', key: SecretKey, value: string): void;
 	function run(op: 'delete', key: SecretKey): boolean;
-	function run(op: 'get' | 'create' | 'set' | 'delete', key: SecretKey, value?: string): string | null | boolean | void {
+	function run(op: 'get' | 'list' | 'create' | 'set' | 'delete', key: { service: string; name?: string }, value?: string): string | string[] | null | boolean | void {
 		const refs: bigint[] = [];
 		const own = (ref: Ref): bigint => {
 			if (!ref) throw new Error('The default macOS Keychain is unavailable');
@@ -76,9 +112,9 @@ export function bindMacosKeychain(koffi: Koffi): MacosKeychain {
 			const handle = own(keychain[0]);
 			const fields = new Map<bigint, bigint>([
 				[keys.kSecClass, keys.kSecClassGenericPassword],
-				[keys.kSecAttrService, own(string(null, key.service, 0x08000100))], // kCFStringEncodingUTF8
-				[keys.kSecAttrAccount, own(string(null, key.name, 0x08000100))],
+				[keys.kSecAttrService, own(string(null, key.service, utf8))],
 			]);
+			if (op !== 'list') fields.set(keys.kSecAttrAccount, own(string(null, key.name!, utf8)));
 			const dictionary = (entries: Map<bigint, bigint>) =>
 				own(dict(null, [...entries.keys()], [...entries.values()], entries.size, keyCallbacks, valueCallbacks));
 			if (op === 'create' || op === 'set') {
@@ -100,6 +136,9 @@ export function bindMacosKeychain(koffi: Koffi): MacosKeychain {
 			if (op === 'get') {
 				fields.set(keys.kSecReturnData, keys.kCFBooleanTrue);
 				fields.set(keys.kSecMatchLimit, keys.kSecMatchLimitOne);
+			} else if (op === 'list') {
+				fields.set(keys.kSecReturnAttributes, keys.kCFBooleanTrue);
+				fields.set(keys.kSecMatchLimit, keys.kSecMatchLimitAll);
 			}
 			const input = dictionary(fields);
 			if (op === 'delete') {
@@ -110,13 +149,16 @@ export function bindMacosKeychain(koffi: Koffi): MacosKeychain {
 			}
 			const result: Ref[] = [null];
 			const status = query(input, result);
-			if (status === notFound) return null;
+			if (status === notFound) return op === 'list' ? [] : null;
 			check(status);
-			if (!result[0] || typeOf(own(result[0])) !== dataType) throw invalidData();
-			const length = Number(size(result[0]));
+			if (!result[0]) throw invalidData();
+			const found = own(result[0]);
+			if (op === 'list') return accountNames(found);
+			if (typeOf(found) !== dataType) throw invalidData();
+			const length = Number(size(found));
 			if (!Number.isSafeInteger(length) || length < 0 || length > maxSecretBytes) throw invalidData();
 			if (!length) return '';
-			const pointer: Ref = bytes(result[0]);
+			const pointer: Ref = bytes(found);
 			if (!pointer) throw invalidData();
 			try {
 				return decoder.decode(koffi.view(pointer, length));
@@ -145,7 +187,7 @@ export function bindMacosKeychain(koffi: Koffi): MacosKeychain {
 		return result;
 	}
 	return {
-		get: (key) => run('get', key), create: (key, value) => run('create', key, value),
+		get: (key) => run('get', key), list: (service) => run('list', { service }), create: (key, value) => run('create', key, value),
 		set: (key, value) => run('set', key, value), delete: (key) => run('delete', key),
 	};
 }

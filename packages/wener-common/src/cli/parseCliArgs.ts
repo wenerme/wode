@@ -22,7 +22,11 @@ export function findCliCommandIndex(argv: readonly string[], definitions: readon
 }
 
 /** 按命令声明解析，不读取进程 argv，也不对字符串选项做数字/布尔转换。 */
-export function parseCliArgs(argv: readonly string[], definitions: readonly CliOption[]) {
+export function parseCliArgs(
+	argv: readonly string[],
+	definitions: readonly CliOption[],
+	{ redactUnknownOptions = false }: { redactUnknownOptions?: boolean } = {},
+) {
 	const args: string[] = [];
 	const options: Record<string, string | string[] | boolean | undefined> = {};
 	const dashValue = findDashValueOption(argv, definitions);
@@ -54,7 +58,7 @@ export function parseCliArgs(argv: readonly string[], definitions: readonly CliO
 			const flag = flags[flagIndex];
 			const option = findOption(definitions, `${long ? '--' : '-'}${flag}`);
 			if (!option) {
-				const label = safeCliToken(`${long ? '--' : '-'}${flag}`);
+				const label = redactUnknownOptions ? undefined : safeCliToken(`${long ? '--' : '-'}${flag}`);
 				throw new CliUsageError(
 					label
 						? `Unknown option: ${label}; run the command with --help`

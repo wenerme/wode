@@ -13,7 +13,7 @@ import { optionString, writeCommandOutput } from '../command-utils';
 import type { CliExecution, WoctlCommand } from '../createCli';
 
 export interface TelegramMtprotoAuthPorts {
-	secrets: ISecretService;
+	secrets: Pick<ISecretService, 'get' | 'create' | 'delete'>;
 	client: {
 		login(
 			input: Parameters<typeof loginTelegramMtproto>[0] & { signal: AbortSignal },

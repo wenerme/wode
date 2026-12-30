@@ -69,4 +69,21 @@ describe('command option scopes', () => {
 			options: { context: 'dev', verbose: true, service: 'one', interactive: true },
 		});
 	});
+	it('omits unknown option text only on the leaf that marks it as private', async () => {
+		const cli = new Cli('test');
+		cli.add({
+			name: 'group',
+			description: 'group',
+			commands: [
+				{ name: 'set', description: 'set', redactUnknownOptions: true },
+				{ name: 'other', description: 'other' },
+			],
+		});
+		const option = '--alphabetic-fixture';
+		expect(() => cli.parse(['group', 'set', option])).toThrow(/^Invalid or unknown option;/u);
+		expect(() => cli.parse(['group', 'other', option])).toThrow(`Unknown option: ${option};`);
+		await expect(cli.execute(['group', 'set', option], {
+			signal: new AbortController().signal, stdout: vi.fn(),
+		})).rejects.toThrow(/^Invalid or unknown option;/u);
+	});
 });

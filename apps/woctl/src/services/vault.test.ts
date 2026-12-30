@@ -99,6 +99,8 @@ describe('Vault CLI', () => {
 		const { run, fetch, getEnv, authorize } = fixture();
 		await expect(run('vault', 'kv', 'get', 'apps', 'db', '--json')).rejects.toThrow(/--secret-out FILE/u);
 		await expect(run('vault', 'kv', 'get', 'apps', 'db', '--reveal')).rejects.toThrow(/does not allow/u);
+		await expect(run('vault', 'kv', 'get', 'apps', 'db', '--stdout')).rejects.toThrow(/Unknown option: --stdout/u);
+		await expect(run('vault', 'kv', 'get', 'apps', 'db', '--mask')).rejects.toThrow(/Unknown option: --mask/u);
 		await expect(run('svc', 'call', 'secrets', 'kvRead', '--input', '{"mount":"apps","path":"db"}')).rejects.toThrow();
 		expect(authorize).not.toHaveBeenCalled();
 		expect(getEnv).not.toHaveBeenCalled();

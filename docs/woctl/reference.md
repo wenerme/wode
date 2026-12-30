@@ -857,7 +857,8 @@ Version: 0.2.0. Catalog schema: 1.
 - ` render ` — Render Markdown, Word, PDF, spreadsheets, LaTeX math, images, JSON, YAML or text
 - ` markdown ` — Render Markdown with Mermaid diagrams and LaTeX math as terminal text
 - ` secret ` — Manage local woctl configuration secrets
-  - ` get ` — Read a local secret into an explicit, protected output
+  - ` list ` — List local secret names without reading their values
+  - ` get ` — Read a local secret using an explicit output mode
   - ` set ` — Create or replace a local secret
   - ` delete ` — Delete one local secret by name
 - ` pdf ` — PDF utilities: info, inspect, read, parse, render
@@ -19949,9 +19950,21 @@ Usage:
 woctl secret
 ```
 
+### ` secret list `
+
+List local secret names without reading their values
+
+Fails if the selected local credential backend cannot list names.
+
+Usage:
+
+```text
+woctl secret list
+```
+
 ### ` secret get `
 
-Read a local secret into an explicit, protected output
+Read a local secret using an explicit output mode
 
 Usage:
 
@@ -19964,16 +19977,21 @@ Options:
 | Option | Type | Description | Default |
 | --- | --- | --- | --- |
 | ` --secret-out ` | string | Create a new private file with the secret |  |
-| ` --reveal ` | boolean | Write secret JSON to stdout if permitted by the local host |  |
+| ` --mask ` | boolean | Show a masked preview with limited leading and trailing characters |  |
+| ` --reveal ` | boolean | Display the secret as text on a terminal, escaping control characters |  |
+| ` --stdout ` | boolean | Write exact UTF-8 bytes to non-terminal stdout without an added newline |  |
 
 ### ` secret set `
 
 Create or replace a local secret
 
+Prefer --input for sensitive values; positional values are visible in process arguments.
+For a value starting with a dash, use: woctl secret set NAME -- VALUE
+
 Usage:
 
 ```text
-woctl secret set <NAME>
+woctl secret set <NAME> [VALUE]
 ```
 
 Options:
@@ -19981,7 +19999,7 @@ Options:
 | Option | Type | Description | Default |
 | --- | --- | --- | --- |
 | ` --input ` | string | UTF-8 @file or - (pipe, not TTY), up to 16 KiB, including trailing newlines |  |
-| ` --yes ` | boolean | Confirm the write operation |  |
+| ` --yes ` | boolean | Optional for compatibility; --yes=false prevents the write |  |
 
 ### ` secret delete `
 

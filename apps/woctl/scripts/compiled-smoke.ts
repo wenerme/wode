@@ -67,15 +67,33 @@ export async function smokeCompiledCli(executable: string) {
 		assert.match(run(['--help']).stdout, /Usage: woctl/);
 		assert.match(run(['__woctl_compiled_smoke_unknown__'], 2).stderr, /Unknown command/);
 		const secretHelp = run(['secret', '--help']).stdout;
-		for (const command of ['get', 'set', 'delete']) assert.match(secretHelp, new RegExp(`^\\s+${command}\\s`, 'mu'));
+		for (const command of ['get', 'set', 'delete', 'list']) assert.match(secretHelp, new RegExp(`^\\s+${command}\\s`, 'mu'));
 		assert.doesNotMatch(secretHelp, /^\s+create\s/mu);
+		assert.match(run(['secret', 'list', '--help']).stdout, /Usage: woctl secret list/u);
+		const setHelp = run(['secret', 'set', '--help']).stdout;
+		assert.match(setHelp, /woctl secret set <NAME> \[VALUE\]/u);
+		assert.match(setHelp, /--input/u);
+		const getHelp = run(['secret', 'get', '--help']).stdout;
+		assert.match(getHelp, /--stdout/u);
+		assert.match(getHelp, /--mask/u);
 		// These invocations must stop before touching a platform credential store.
-		assert.equal(run(['secret', 'get', 'WOCTL_SMOKE_FIXTURE', '--reveal'], 2).stderr.trim(),
-			'woctl: Host does not allow Local secrets on stdout; use --secret-out FILE');
-		assert.equal(run(['secret', 'set', 'WOCTL_SMOKE_FIXTURE', '--input', '-'], 2).stderr.trim(),
-			'woctl: Local secret set requires --yes');
-		assert.equal(run(['secret', 'delete', 'WOCTL_SMOKE_FIXTURE'], 2).stderr.trim(),
-			'woctl: Local secret delete requires --yes');
+		for (const [command, args, message] of [
+			['get', ['--reveal'], 'Local secret --reveal requires a terminal; use --mask, --stdout, or --secret-out FILE'],
+			['get', ['--stdout', '--reveal'], 'Choose one of --mask, --reveal, --stdout, or --secret-out FILE'],
+			['get', ['--mask', '--reveal'], 'Choose one of --mask, --reveal, --stdout, or --secret-out FILE'],
+			['get', ['--mask', '--secret-out', 'unused'], 'Choose one of --mask, --reveal, --stdout, or --secret-out FILE'],
+			['get', ['--mask', '--json'], 'Local secret output does not support presentation flags'],
+			['get', ['--stdout', '--json'], 'Local secret output does not support presentation flags'],
+			['set', [], 'Expected a positional VALUE, --input @file or --input -'],
+			['set', ['synthetic positional value', '--input', '-'], 'Choose either a positional VALUE or --input, not both'],
+			['set', ['synthetic positional value', '--yes=false'], 'Local secret set declined (--yes=false)'],
+			['set', ['--synthetic-option-shaped-value'], 'Invalid or unknown option; run the command with --help'],
+			['delete', [], 'Local secret delete requires --yes'],
+		] as const) {
+			const result = run(['secret', command, 'WOCTL_SMOKE_FIXTURE', ...args], 2);
+			assert.equal(result.stdout, '');
+			assert.equal(result.stderr.trim(), `woctl: ${message}`);
+		}
 		assert.equal(run(['prompt', 'render', 'greet', '--var', 'name=World']).stdout.trim(), 'Hello World');
 		assert.equal(
 			run(['render', '-', '--input', 'markdown', '--format', 'md'], 0, { input: '# Local fixture\n' }).stdout,

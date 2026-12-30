@@ -136,13 +136,27 @@ services:
 可以把值存入本机系统凭据库，再在受信的用户配置（默认 `~/.wode`）中引用它。以下示例假定 `./private` 已存在且只允许当前用户写入：
 
 ```sh
-woctl secret set LINEAR_KEY --input @./private-token --yes
+woctl secret set USERNAME "$XYZ"
+woctl secret set LINEAR_KEY --input @./private-token
+woctl secret get LINEAR_KEY --mask
+woctl secret get USERNAME --reveal
 woctl secret get LINEAR_KEY --secret-out ./private/linear-token
 ```
 
-`set` 会新建或覆盖同名条目，`delete` 只删除指定名称；两者都要求 `--yes`。`--input -` 可从管道读取，不接受终端直接输入或命令行明文。输入必须是非空 UTF-8，最多 16 KiB，结尾换行原样保存。存储条目的 service 是 `woctl`，name 是这里的 `LINEAR_KEY`。
+`set` 直接新建或覆盖同名条目，不要求 `--yes`；旧脚本仍可传 `--yes`，显式 `--yes=false` 则拒绝写入。`set` 只接受一种输入：位置参数 `VALUE`、`--input @文件` 或 `--input -`（管道，不接受终端直接输入）。位置参数即使用 `"$XYZ"` 传递，也会暴露在进程参数里；真实密码或 token 用文件或管道，例如 `printf '%s' "$XYZ" | woctl secret set LINEAR_KEY --input -`。位置值以 `-` 开头时，把值放在 `--` 之后：`woctl secret set USERNAME -- "$XYZ"`。
 
-`get` 不默认显示值。`--secret-out FILE` 以 `0600` 独占创建文件，不覆盖已有路径，不添加换行；`--reveal` 仅允许在真实终端用 JSON 显示，不能用于管道。`--json` 不授权披露。当前不提供 `list` 或按是否存在决定写入的选项。
+输入必须是非空 UTF-8，最多 16 KiB，结尾换行原样保存。存储条目的 service 是 `woctl`，name 是命令中指定的名称。
+
+`get` 不默认显示值，必须选一个输出方式：
+
+- `--mask` 用于核对：只显示少量头尾，中间固定 `****`，例如 `wener` 显示 `w****r`。按长度最多显示头尾各 1–4 个 Unicode 码点；较短、隐藏部分字符变化少时减少，明显重复或纯数字格式全部隐藏。规则只是保守判断，不估算真实熵。控制字符转义，输出补一个显示用换行。可接管道，但仍可能含部分原值，不宜公开记录。找不到或无法读取时非零退出，不输出预览；这不验证 token 能否登录远端服务。
+- `--reveal` 在真实终端显示文本，不额外包引号；控制字符转义，最后加一个用于显示的换行。不能用于管道。
+- `--stdout` 把原值的 UTF-8 字节写到非终端 stdout，不补换行。可接管道或重定向；接收方和重定向文件的权限由调用者负责。原生 CLI 在等待管道写入时收到中断会退出 `130`，已交付的字节无法撤回。
+- `--secret-out FILE` 以 `0600` 独占创建文件，不覆盖、不补换行。
+
+这些模式不能和 `--json`、`--output`、`--format` 或 `--compact` 一起用。Vault 的终端 JSON 和数据库凭据的私有文件限制不变。当前不提供按是否存在决定写入的选项。
+
+`woctl secret list` 始终在命令帮助里；能否枚举由所选后端决定。macOS 的 Node 入口直接调用 Keychain：在默认钥匙串中按 `Service=woctl` 和通用密码类型查询，只列可用于 `get` 的 Account 名，不取密码值。交互默认每行一个完整名称；`woctl secret list --json` 返回 `[{"name":"USERNAME"}]`，无匹配才返回 `[]`。当前 `Bun.secrets` 没有枚举接口，选它的 AOT 版本明确报“不支持”，非零退出且不输出列表；不会为枚举切换后端。权限或后端错误也不冒充空列表。
 
 ```yaml
 services:
@@ -158,7 +172,7 @@ services:
 
 编译版 `woctl` 优先用 `Bun.secrets`；普通 macOS 原生宿主优先用本机 Keychain 端口。命令与配置引用选择同一个后端，访问失败不跨后端重试。实际可访问项取决于系统凭据库和访问权限。用 Bun 直接启动脚本时需要 `--no-env-file`，且不能同时指定 `--env-file`。宿主关闭 TLS 校验、不满足运行时信任条件或没有所需后端时，不能访问本机秘密。
 
-当所有配置都不再引用该值后，可用以下命令移除：
+当所有配置都不再引用该值后，可用以下命令移除。`delete` 仍要求 `--yes`：
 
 ```sh
 woctl secret delete LINEAR_KEY --yes

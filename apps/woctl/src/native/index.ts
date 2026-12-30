@@ -24,7 +24,7 @@ import { createNativeNatsConnection } from './nats';
 import { createPdfCommand } from './pdf';
 import { createNativeRedisDriver } from './redis';
 import { createNativeRenderHost } from './render-host';
-import { createNativeSecretOutput } from './secret-output';
+import { createNativeLocalSecretOutput, type NativeSecretStdoutOwner } from './secret-output';
 import { createNativeSecretService } from './secrets';
 import { createNativeSqlDriver } from './sql';
 import { createTelegramMtprotoTerminal } from './telegram-mtproto-terminal';
@@ -36,7 +36,13 @@ export { getNativeCommandOptions } from './command-options';
 export { createFileConfigStore } from './config';
 
 /** Node ports; importing this module does not install process signal handlers or execute a command. */
-export function createNativeHost(options: { config: string }): CliHost {
+export interface NativeHostOptions {
+	config: string;
+	/** Only an owning CLI process may terminate itself to interrupt a pending secret stdout write. */
+	secretStdoutOwner?: NativeSecretStdoutOwner;
+}
+
+export function createNativeHost(options: NativeHostOptions): CliHost {
 	const cwd = process.cwd();
 	const config = createFileConfigStore(options.config, { cwd, projectLookup: true });
 	const renderHost = createNativeRenderHost(cwd);
@@ -79,7 +85,7 @@ export function createNativeHost(options: { config: string }): CliHost {
 			}),
 		],
 		commands: [
-			createSecretCommand(configSecrets, createNativeSecretOutput('Local')),
+			createSecretCommand(configSecrets, createNativeLocalSecretOutput(options.secretStdoutOwner)),
 			createPdfCommand(),
 			createXlsxCommand(),
 			createTelegramMtprotoCommand(
