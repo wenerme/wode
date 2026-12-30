@@ -44,6 +44,15 @@ export function renderCliHelp(
 			{ columns },
 		).trimEnd()}`,
 	);
+	if (command?.examples?.length) {
+		const examples = command.examples.map(({ command: source, description }) => {
+			if (!description) return source;
+			const comments = description.split('\n').map((line) => (line ? `# ${line}` : '#')).join('\n');
+			// Leave shell examples unindented so multiline commands stay copyable.
+			return `${comments}\n${source}`;
+		});
+		sections.push(`Examples:\n${examples.join('\n\n')}`);
+	}
 	if (!path.length && helpFooter) sections.push(helpFooter.trimEnd());
 	return `${sections.join('\n\n')}\n`;
 }

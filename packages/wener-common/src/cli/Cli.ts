@@ -39,6 +39,12 @@ export interface CliParsedInput {
 	options: CliOptions;
 }
 
+/** A host may suppress hints for names and flags not known visible during preflight. */
+export interface CliSuggestionVisibility {
+	command?(path: readonly string[], command: CliCommandDefinition): boolean;
+	option?(path: readonly string[], option: CliOption): boolean;
+}
+
 export class Cli<C extends CliContext = CliContext> {
 	readonly #commands: CliCommand<C>[] = [];
 	readonly #globals: readonly CliOption[];
@@ -102,7 +108,10 @@ export class Cli<C extends CliContext = CliContext> {
 	}
 
 	/** Parse the selected branch without running handlers or requiring complete positional arguments. */
-	parse(argv: readonly string[]): CliParsedInput {
+	parse(
+		argv: readonly string[],
+		{ suggestionVisibility }: { suggestionVisibility?: CliSuggestionVisibility } = {},
+	): CliParsedInput {
 		const raw = this.#resolveRaw(argv);
 		if (raw) {
 			const parsed = parseCliArgs(raw.prefix, this.#globals);
@@ -112,7 +121,7 @@ export class Cli<C extends CliContext = CliContext> {
 				options: resolveCliOptions(this.#globals, parsed.options),
 			};
 		}
-		const { path, args, options } = this.#parseCommand(argv);
+		const { path, args, options } = this.#parseCommand(argv, suggestionVisibility);
 		return { path: path.map((command) => command.name), args, options };
 	}
 
@@ -145,7 +154,7 @@ export class Cli<C extends CliContext = CliContext> {
 		return undefined;
 	}
 
-	#parseCommand(argv: readonly string[]) {
+	#parseCommand(argv: readonly string[], suggestionVisibility?: CliSuggestionVisibility) {
 		const path: CliCommand<C>[] = [];
 		let commands: readonly CliCommand<C>[] = this.#commands;
 		let cursor = 0;
@@ -163,14 +172,26 @@ export class Cli<C extends CliContext = CliContext> {
 		}
 		const command = path.at(-1);
 		const definitions = mergeOptions([...this.#globals, ...pathOptions(path)]);
+		const names = path.map((entry) => entry.name);
 		const parsed = parseCliArgs(
 			definitions.some((option) => option.variadic) ? expandCliVariadicOptions(argv, definitions) : argv,
 			definitions,
-			{ redactUnknownOptions: command?.redactUnknownOptions },
+			{
+				redactUnknownOptions: command?.redactUnknownOptions,
+				suggestionOptions: () => definitions.filter((option) =>
+					(!path.length || option.helpScope !== 'root') && suggestionVisibility?.option?.(names, option) !== false,
+				),
+			},
 		);
 		const args = parsed.args.slice(path.length);
 		if ((!command || (command.commands?.length && !(command.run && command.arguments))) && args.length) {
-			throw unknownCliCommandError(args[0], path.map((entry) => entry.name).join(' '));
+			throw unknownCliCommandError(args[0], names.join(' '), () =>
+				commands.flatMap((entry) =>
+					entry.hidden || suggestionVisibility?.command?.(names, entry) === false
+						? []
+						: [entry.name, ...(entry.aliases ?? [])],
+				),
+			);
 		}
 		const options = resolveCliOptions(definitions, parsed.options);
 		return { path, command, definitions, args, options };
@@ -240,12 +261,16 @@ function snapshotCommand<C>(command: CliCommand<C>): CliCommand<C> {
 function mergeCommand<C>(base: CliCommand<C>, incoming: CliCommand<C>): CliCommand<C> {
 	const children = [...(base.commands ?? [])];
 	for (const child of incoming.commands ?? []) {
-		const index = children.findIndex(
-			(existing) =>
-				existing.name === child.name ||
-				existing.aliases?.some((alias) => alias === child.name) ||
-				child.aliases?.some((alias) => alias === existing.name),
-		);
+		let index = -1;
+		for (const [candidate, existing] of children.entries()) {
+			if (
+				existing.name !== child.name &&
+				!existing.aliases?.includes(child.name) &&
+				!child.aliases?.includes(existing.name)
+			) continue;
+			if (index !== -1) throw new Error(`Ambiguous CLI command merge target: ${child.name}`);
+			index = candidate;
+		}
 		if (index < 0) children.push(child);
 		else {
 			const existing = children[index];
@@ -253,7 +278,10 @@ function mergeCommand<C>(base: CliCommand<C>, incoming: CliCommand<C>): CliComma
 			children[index] = mergeCommand(existing, child);
 		}
 	}
-	const aliases = [...new Set([...(base.aliases ?? []), ...(incoming.aliases ?? [])])];
+	checkSiblings(children);
+	const aliases = new Set([...(base.aliases ?? []), ...(incoming.aliases ?? [])]);
+	// An incoming alias can explicitly select the canonical target; do not retain it as a duplicate of the name.
+	if (incoming.name !== base.name) aliases.delete(base.name);
 	const options = [...(base.options ?? [])];
 	for (const option of incoming.options ?? []) {
 		const index = options.findIndex((existing) => existing.name === option.name);
@@ -263,7 +291,7 @@ function mergeCommand<C>(base: CliCommand<C>, incoming: CliCommand<C>): CliComma
 	return Object.freeze({
 		...base,
 		output: base.run ? base.output : (incoming.output ?? base.output),
-		aliases: Object.freeze(aliases),
+		aliases: Object.freeze([...aliases]),
 		description: base.description || incoming.description,
 		hidden: base.hidden ?? incoming.hidden,
 		summary: base.summary || incoming.summary,

@@ -29,9 +29,12 @@ it('rejects unknown root commands without the full CLI chunk and preserves parse
 		const unknown = 'Unknown command: status; run the command with --help';
 		for (const [args, message] of [
 			[['status'], unknown],
+			[['verison'], "Unknown command: verison; run the command with --help. Did you mean 'version'?"],
+			[['vualt'], 'Unknown command: vualt; run the command with --help'],
 			[['-cfixture', '--help', 'status'], unknown],
 			[['--', 'status'], unknown],
 			[['status', '--bogus'], 'Unknown option: --bogus; run the command with --help'],
+			[['verison', '--josn=synthetic-value-123'], "Unknown option: --josn; run the command with --help. Did you mean '--json'?"],
 			[['status', '--json=maybe'], '--json requires a boolean'],
 			[['status', '--output'], '--output requires one value'],
 			[['status', '--config'], '--config requires a file path'],
@@ -44,6 +47,10 @@ it('rejects unknown root commands without the full CLI chunk and preserves parse
 		const full = join(cwd, 'dist/cli.js');
 		expect((await exec(process.execPath, [full, 'svc', '--help'], { cwd: directory, env })).stdout)
 			.toMatch(/Usage: woctl service/u);
+		await expect(exec(process.execPath, [full, 'svc', 'lsit'], { cwd: directory, env }))
+			.rejects.toMatchObject({ code: 2, stdout: '', stderr: expect.stringContaining("Did you mean 'service list'?") });
+		await expect(exec(process.execPath, [full, 'secret', 'set', 'FIXTURE', '--ipnut=synthetic-value-123'], { cwd: directory, env }))
+			.rejects.toMatchObject({ code: 2, stdout: '', stderr: 'woctl: Invalid or unknown option; run the command with --help\n' });
 		await expect(exec(process.execPath, [full, 'status', '--config', 'fixture.txt'], { cwd: directory, env }))
 			.rejects.toMatchObject({ code: 2, stderr: 'woctl: Unsupported configuration extension; use .yaml or .yml\n' });
 	} finally {

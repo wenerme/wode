@@ -1,3 +1,4 @@
+import { CliUsageError } from '@wener/common/cli';
 import type { ServiceProvider } from '@wener/common/service';
 import { CliConfigError, type CliConfigStore, createMemoryCliConfigStore } from 'common/context';
 import { describe, expect, it, vi } from 'vitest';
@@ -70,6 +71,78 @@ function recordProvider(): ServiceProvider {
 }
 
 describe('configured command snapshots', () => {
+	it('suggests known-visible spellings during preflight without loading configuration', async () => {
+		const config = { load: vi.fn(), save: vi.fn() };
+		const host = offline();
+		const cli = createWebCli({
+			...host,
+			config,
+			providers: [recordProvider()],
+			commands: [{
+				name: 'workspace', description: 'Workspace', commands: [
+					{ name: 'inspect', description: 'Inspect' },
+					recordsCommand(),
+					{ name: 'internal', aliases: ['concealed'], description: 'Hidden', hidden: true },
+				],
+			}],
+		});
+		const { io, lines } = output();
+		await expect(cli.executeLine('verison', io)).rejects.toThrow("Did you mean 'version'?");
+		await expect(cli.executeLine('workspace insepct', io)).rejects.toThrow("Did you mean 'workspace inspect'?");
+		for (const line of ['sysetm', 'workspace recrods', 'workspace conceaeld']) {
+			await expect(cli.executeLine(line, io)).rejects.toThrow(/^Unknown command: .*; run the command with --help$/u);
+		}
+		await expect(cli.executeLine('prompt --moedl=x', io)).rejects.toThrow(/^Unknown option: --moedl; run the command with --help$/u);
+		expect(lines).toEqual([]);
+		expect(config.load).not.toHaveBeenCalled();
+		expect(config.save).not.toHaveBeenCalled();
+		expect(host.fetch).not.toHaveBeenCalled();
+		expect(host.getEnv).not.toHaveBeenCalled();
+	});
+
+	it('does not replay conditional merges or let suggestion assembly replace the original usage error', async () => {
+		const config = createMemoryCliConfigStore({ services: [{ name: 'finder', type: 'ddg' }] });
+		const load = vi.spyOn(config, 'load');
+		const cli = createWebCli({
+			config,
+			hostExtensions: [{ name: 'test-alias-merge', commands: () => [
+				{ name: 'workbench', aliases: ['bench', 'workarea'], description: 'Configured workbench', serviceCapability: 'search' },
+				{ name: 'bench', description: 'Extension by alias' },
+				{ name: 'workarea', description: 'Extension by another alias' },
+				{ name: 'bench', aliases: ['workarea'], description: 'Same target' },
+			] }],
+		});
+		const { io, lines } = output();
+		await expect(cli.executeLine('verison', io)).rejects.toThrow(CliUsageError);
+		await expect(cli.executeLine('verison', io)).rejects.toThrow("Did you mean 'version'?");
+		const manifest = cli.rootCommandManifest();
+		expect(manifest.registered).toEqual(expect.arrayContaining(['workbench', 'bench', 'workarea']));
+		expect(manifest.visible).not.toContain('bench');
+		expect(load).not.toHaveBeenCalled();
+		expect(lines).toEqual([]);
+		expect((await cli.describe()).find(({ name }) => name === 'workbench')?.aliases).toEqual(['bench', 'workarea']);
+	});
+
+	it('does not suggest aliases or options of commands that a conditional merge can hide', async () => {
+		const config = createMemoryCliConfigStore({ services: [{ name: 'finder', type: 'ddg' }] });
+		const load = vi.spyOn(config, 'load');
+		const cli = createWebCli({
+			config,
+			hostExtensions: [{ name: 'test-hidden-merge', commands: () => [
+				{ name: 'workbench', aliases: ['bench'], description: 'Workbench', options: [{ name: 'profile', description: 'Profile' }] },
+				{ name: 'workbench', hidden: false, description: 'Extra when fetch is available', serviceCapability: 'fetch' },
+				{ name: 'workbench', hidden: true, description: 'Hidden when only search is available', serviceCapability: 'search' },
+			] }],
+		});
+		const { io } = output();
+		expect(cli.catalog().commands.find(({ name }) => name === 'workbench')?.hidden).not.toBe(true);
+		expect(cli.rootCommandManifest().visible).not.toContain('workbench');
+		await expect(cli.executeLine('bnech', io)).rejects.toThrow(/^Unknown command: bnech; run the command with --help$/u);
+		await expect(cli.executeLine('workbench --prfoile', io)).rejects.toThrow(/^Unknown option: --prfoile; run the command with --help$/u);
+		expect(load).not.toHaveBeenCalled();
+		expect((await cli.describe()).find(({ name }) => name === 'workbench')?.hidden).toBe(true);
+	});
+
 	it('exposes capability commands only for enabled matching providers without I/O', async () => {
 		const host = offline();
 		const cli = createWebCli({ ...host, config: createMemoryCliConfigStore({ currentContext: 'empty', contexts: {

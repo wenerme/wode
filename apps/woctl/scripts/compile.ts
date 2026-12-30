@@ -45,8 +45,9 @@ const output =
 const outdir = dirname(output);
 
 const { createNativeCli } = await import('../src/native/full-cli');
-const { commands } = createNativeCli(fileURLToPath(new URL('./unused-catalog.yaml', import.meta.url))).catalog();
-const nativeRoots = JSON.stringify(commands.flatMap(({ name: root, aliases }) => [root, ...(aliases ?? [])]));
+const nativeRoots = JSON.stringify(
+	createNativeCli(fileURLToPath(new URL('./unused-catalog.yaml', import.meta.url))).rootCommandManifest(),
+);
 
 // Preserve the same runtime package boundary as the npm CLI (including WASM,
 // worker and native addon resources). Do not claim a self-contained distribution.

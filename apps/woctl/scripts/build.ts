@@ -15,8 +15,9 @@ if (web) await rm(chunkDir, { recursive: true, force: true });
 const define: Record<string, string> = {};
 if (!web) {
 	const { createNativeCli } = await import('../src/native/full-cli');
-	const { commands } = createNativeCli(fileURLToPath(new URL('./unused-catalog.yaml', import.meta.url))).catalog();
-	define.__WOCTL_NATIVE_ROOTS__ = JSON.stringify(commands.flatMap(({ name, aliases }) => [name, ...(aliases ?? [])]));
+	define.__WOCTL_NATIVE_ROOTS__ = JSON.stringify(
+		createNativeCli(fileURLToPath(new URL('./unused-catalog.yaml', import.meta.url))).rootCommandManifest(),
+	);
 	define.__WOCTL_BUILT_NATS_WORKER__ = 'true';
 }
 const { metafile } = await build({

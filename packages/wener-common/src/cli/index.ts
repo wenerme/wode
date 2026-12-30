@@ -1,4 +1,4 @@
-export { Cli, type CliContext } from './Cli';
+export { Cli, type CliContext, type CliSuggestionVisibility } from './Cli';
 export {
 	applyCliOutputDefaults,
 	type CliCommand,

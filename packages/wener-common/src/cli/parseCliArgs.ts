@@ -1,4 +1,7 @@
 import { type CliOption, type CliOptions, CliUsageError } from './CliCommand';
+import { safeCliToken, suggestCliToken } from './cliSpelling';
+
+export { safeCliToken } from './cliSpelling';
 
 /** Locate the next command token without a command registry. Full validation still uses parseCliArgs. */
 export function findCliCommandIndex(argv: readonly string[], definitions: readonly CliOption[], start = 0): number {
@@ -25,7 +28,10 @@ export function findCliCommandIndex(argv: readonly string[], definitions: readon
 export function parseCliArgs(
 	argv: readonly string[],
 	definitions: readonly CliOption[],
-	{ redactUnknownOptions = false }: { redactUnknownOptions?: boolean } = {},
+	{
+		redactUnknownOptions = false,
+		suggestionOptions = () => definitions,
+	}: { redactUnknownOptions?: boolean; suggestionOptions?: () => readonly CliOption[] } = {},
 ) {
 	const args: string[] = [];
 	const options: Record<string, string | string[] | boolean | undefined> = {};
@@ -59,9 +65,11 @@ export function parseCliArgs(
 			const option = findOption(definitions, `${long ? '--' : '-'}${flag}`);
 			if (!option) {
 				const label = redactUnknownOptions ? undefined : safeCliToken(`${long ? '--' : '-'}${flag}`);
+				// Never give the spelling matcher raw argv or a value, including the rest of a short flag cluster.
+				const suggestion = label && suggestCliToken(label, optionTokens(suggestionOptions()));
 				throw new CliUsageError(
 					label
-						? `Unknown option: ${label}; run the command with --help`
+						? withSpellingHint(`Unknown option: ${label}; run the command with --help`, suggestion)
 						: 'Invalid or unknown option; run the command with --help',
 				);
 			}
@@ -84,19 +92,30 @@ export function parseCliArgs(
 	return { args, options };
 }
 
-/** 仅回显像命令/选项名的 token。 */
-export function safeCliToken(token: string): string | undefined {
-	return /^-{0,2}[A-Za-z][A-Za-z-]{0,31}$/u.test(token) ? token : undefined;
+function optionTokens(options: readonly CliOption[]): string[] {
+	return options.flatMap((option) => [
+		`--${option.name}`,
+		...(option.aliases ?? []).map((alias) => `${alias.length === 1 ? '-' : '--'}${alias}`),
+		...(option.type === 'boolean' && option.negatable ? [`--no-${option.name}`] : []),
+	]);
 }
 
 /** Match diagnostics in the CLI tree and in registry-free entry points. */
-export function unknownCliCommandError(token: string, scope = ''): CliUsageError {
+export function unknownCliCommandError(token: string, scope = '', candidates?: () => Iterable<string>): CliUsageError {
 	const name = safeCliToken(token);
+	const suggestion = name && candidates && suggestCliToken(name, candidates());
 	return new CliUsageError(
 		name
-			? `Unknown command: ${[scope, name].filter(Boolean).join(' ')}; run the command with --help`
+			? withSpellingHint(
+					`Unknown command: ${[scope, name].filter(Boolean).join(' ')}; run the command with --help`,
+					suggestion && [scope, suggestion].filter(Boolean).join(' '),
+				)
 			: 'Unknown command; run the command with --help',
 	);
+}
+
+function withSpellingHint(message: string, suggestion: string | undefined): string {
+	return suggestion ? `${message}. Did you mean '${suggestion}'?` : message;
 }
 
 function findOption(definitions: readonly CliOption[], token: string): CliOption | undefined {

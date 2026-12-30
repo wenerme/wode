@@ -5,19 +5,23 @@ import { APP_NAME } from '../const';
 import { getNativeCommandOptions, hasConfigFileExtension } from '../native/command-options';
 import { GlobalCliOptions, isRenderCommand } from './options';
 
-// Injected from the complete native registrations, not a separately maintained command list.
+// Injected from the native registry. Dispatch includes hidden and configured roots; spelling hints do not.
 // Running this TS file directly has no manifest and uses the normal registry.
-declare const __WOCTL_NATIVE_ROOTS__: readonly string[];
+declare const __WOCTL_NATIVE_ROOTS__: { registered: readonly string[]; visible: readonly string[] };
 
 async function main(signal: AbortSignal): Promise<number> {
 	const input = getNativeCommandOptions(process.argv.slice(2));
 	const globalOptions = [CliHelpOption, ...GlobalCliOptions];
 	const command = input.argv[findCliCommandIndex(input.argv, globalOptions)];
 	const supportedConfig = hasConfigFileExtension(input.config);
-	if (supportedConfig && typeof __WOCTL_NATIVE_ROOTS__ !== 'undefined' && !__WOCTL_NATIVE_ROOTS__.includes(command ?? '')) {
+	if (
+		supportedConfig &&
+		typeof __WOCTL_NATIVE_ROOTS__ !== 'undefined' &&
+		!__WOCTL_NATIVE_ROOTS__.registered.includes(command ?? '')
+	) {
 		// No root matched, so only global options apply. Keep the full parser's error order and token redaction.
 		const { args } = parseCliArgs(input.argv, globalOptions);
-		if (args.length) throw unknownCliCommandError(args[0]);
+		if (args.length) throw unknownCliCommandError(args[0], '', () => __WOCTL_NATIVE_ROOTS__.visible);
 	}
 	const io: CliContext = {
 		signal,

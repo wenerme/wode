@@ -7,9 +7,11 @@ import type { EdgeTtsSocketFactory } from '@wener/client/tts';
 import {
 	Cli,
 	type CliCommand,
+	type CliCommandDefinition,
 	type CliContext,
 	type CliOptions,
 	type CliOutputDefaults,
+	type CliSuggestionVisibility,
 	type CliTable,
 	type CliTerminalInfo,
 	CliUsageError,
@@ -1125,10 +1127,24 @@ export function createCli(host: CliHost) {
 		});
 	}
 
+	let preflightRoots: readonly CliCommandDefinition[] | undefined;
+	const diagnosticRoots = () => (preflightRoots ??= cli.describe());
+	function preflightSuggestions() {
+		return createPreflightSuggestionVisibility(diagnosticRoots(), registrations, new Set(host.capabilities ?? []));
+	}
+
 	async function prepare(input: WocliDescribeOptions, signal?: AbortSignal, stderr?: (text: string) => void) {
 		signal?.throwIfAborted();
 		const argv = normalizeArgv(input.argv ?? []);
-		const parsed = cli.parse(argv);
+		// Parser errors precede config I/O. Only suggest entries whose visibility is already known.
+		let visibility: Required<CliSuggestionVisibility> | undefined;
+		const suggestions = () => (visibility ??= preflightSuggestions());
+		const parsed = cli.parse(argv, {
+			suggestionVisibility: {
+				command: (path, command) => suggestions().command(path, command),
+				option: (path, option) => suggestions().option(path, option),
+			},
+		});
 		const staticCatalog = parsed.path[0] === 'catalog';
 		const offline = isOfflinePath(parsed.path);
 		const log = createCliLogger(parsed.options, staticCatalog ? undefined : host.env, stderr);
@@ -1264,6 +1280,16 @@ export function createCli(host: CliHost) {
 
 	return {
 		catalog,
+		/** Native bootstrap needs all dispatch names, but may suggest only config-independent visible roots. */
+		rootCommandManifest() {
+			const roots = diagnosticRoots();
+			const visibility = preflightSuggestions();
+			const registered = roots.flatMap(({ name, aliases }) => [name, ...(aliases ?? [])]);
+			const visible = roots.flatMap((command) =>
+				command.hidden || !visibility.command([], command) ? [] : [command.name, ...(command.aliases ?? [])],
+			);
+			return { registered, visible };
+		},
 		async serviceCatalog({ context, signal }: { context?: string; signal?: AbortSignal } = {}): Promise<IServiceCatalog> {
 			return (await prepare({ context }, signal)).getServiceCatalog().catalog;
 		},
@@ -1496,6 +1522,49 @@ function snapshotCommand(command: WoctlCommand): WoctlCommand {
 	});
 }
 
+const LocalPromptOptionNames = new Set(['output', 'json', 'var', 'input']);
+
+function createPreflightSuggestionVisibility(
+	roots: readonly CliCommandDefinition[],
+	registrations: readonly { command: WoctlCommand }[],
+	hostCapabilities: ReadonlySet<string>,
+): Required<CliSuggestionVisibility> {
+	const conditionalPaths = new Set<string>();
+	const promptAiOptions = new Set(
+		roots.find(({ name }) => name === 'prompt')?.options?.filter((option) => !LocalPromptOptionNames.has(option.name)),
+	);
+	function knownRetained(fragment: WoctlCommand): boolean {
+		if (
+			fragment.serviceProvider ||
+			fragment.serviceCapability ||
+			(fragment.hostCapability && !hostCapabilities.has(fragment.hostCapability))
+		) return false;
+		return !fragment.commands?.length || Boolean(fragment.run || fragment.runRaw) || fragment.commands.some(knownRetained);
+	}
+	function visit(fragment: WoctlCommand, siblings: readonly CliCommandDefinition[], parent: string): void {
+		// Classify the already assembled tree. Replaying filtered registrations can bind an alias to a different target.
+		for (const command of siblings) {
+			if (
+				command.name !== fragment.name &&
+				!command.aliases?.includes(fragment.name) &&
+				!(parent && fragment.aliases?.includes(command.name))
+			) continue;
+			const path = parent ? `${parent} ${command.name}` : command.name;
+			// Even a visible base can inherit a conditional fragment's hidden flag or help scope.
+			if (!knownRetained(fragment)) conditionalPaths.add(path);
+			else for (const child of fragment.commands ?? []) visit(child, command.commands ?? [], path);
+		}
+	}
+	for (const { command } of registrations) visit(command, roots, '');
+	function knownPath(path: readonly string[]): boolean {
+		return path.every((_, index) => !conditionalPaths.has(path.slice(0, index + 1).join(' ')));
+	}
+	return {
+		command: (path, command) => knownPath([...path, command.name]),
+		option: (path, option) => knownPath(path) && !promptAiOptions.has(option),
+	};
+}
+
 function filterCommand(
 	command: WoctlCommand,
 	available: ReadonlySet<string>,
@@ -1521,7 +1590,7 @@ function filterCommand(
 			arguments: undefined,
 			usage: undefined,
 			description: 'Manage and render local prompt presets',
-			options: command.options?.filter((option) => ['output', 'json', 'var', 'input'].includes(option.name)),
+			options: command.options?.filter((option) => LocalPromptOptionNames.has(option.name)),
 		};
 	return { ...command, commands };
 }
