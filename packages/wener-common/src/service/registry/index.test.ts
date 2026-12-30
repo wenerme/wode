@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { normalizeCliServices } from '../config';
+import { CliConfigError, normalizeCliServices } from '../config';
 import type { ISearchService } from '../search';
 import { SearchServiceCapability } from '../search/ISearchService';
 import type { ServiceProviderDefinition } from './index';
@@ -108,6 +108,26 @@ describe('ServiceRegistry', () => {
 		expect(create).toHaveBeenCalledTimes(1);
 		await expect(registry.load('search')).resolves.toBeDefined();
 		expect(create).toHaveBeenCalledTimes(2);
+	});
+
+	it('awaits configuration admission before resolving env or creating a capability', async () => {
+		const create = vi.fn(() => ({ search: service() }));
+		const getEnv = vi.fn(() => 'example.test');
+		const registry = new ServiceRegistry({
+			context: context([{ name: 'web', type: 'sp', baseUrl: 'https://${env.HOST}/' }]),
+			getEnv,
+		});
+		registry.register({
+			...searchProvider(create),
+			async checkConfig(config) {
+				expect(config.baseUrl).toBe('https://${env.HOST}/');
+				throw new CliConfigError('Fixture configuration rejected');
+			},
+		});
+		await expect(registry.load('search')).rejects.toThrow(/^Fixture configuration rejected$/u);
+		expect(create).not.toHaveBeenCalled();
+		expect(getEnv).not.toHaveBeenCalled();
+		await registry.close();
 	});
 
 	it('waits for pending creation, closes shared instances once, and rejects late loads', async () => {

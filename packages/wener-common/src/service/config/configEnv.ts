@@ -32,25 +32,44 @@ function parseTokens(value: string): Token[] {
 	return tokens;
 }
 
+function urlAuthority(value: string, start: number) {
+	const authority = /^[^/?#]*/u.exec(value.slice(start))![0];
+	const at = authority.lastIndexOf('@');
+	const siteStart = start + at + 1;
+	const site = authority.slice(at + 1);
+	if (!site) throw new CliConfigError('URL templates require a host');
+	const bracketed = site.startsWith('[');
+	// A colon is a port delimiter only outside a bracketed IP literal.
+	const separator = bracketed ? site.indexOf(']') + 1 : site.indexOf(':');
+	const portStart = site[separator] === ':' ? siteStart + separator + 1 : undefined;
+	return { siteStart, authorityEnd: start + authority.length, bracketed, portStart };
+}
+
 function urlShape(value: string, tokens: readonly Token[]) {
 	const prefix = urlPrefix.exec(value)?.[0];
 	if (!prefix || value.includes('\\')) throw new CliConfigError('URL templates require a literal scheme');
 	// Tokens do not contain URL delimiters. Determine the structure from literal characters only.
-	const rest = value.slice(prefix.length);
-	const authority = /^[^/?#]*/u.exec(rest)![0];
-	const at = authority.lastIndexOf('@');
-	const siteStart = prefix.length + at + 1;
-	const site = authority.slice(at + 1);
-	const authorityEnd = prefix.length + authority.length;
-	if (!site) throw new CliConfigError('URL templates require a host');
-	const portStart = site.startsWith('[') ? site.indexOf(']') + 1 : site.indexOf(':');
-	const portAt = portStart >= 0 && site[portStart] === ':' ? siteStart + portStart : authorityEnd;
+	const { siteStart, authorityEnd, bracketed, portStart } = urlAuthority(value, prefix.length);
 	const kinds = tokens.map((token) => {
 		if (token.from < siteStart || token.from >= authorityEnd) return 'component';
-		if (token.escaped || (site.startsWith('[') && token.from <= portAt)) throw new CliConfigError('Unsupported URL authority reference');
-		return token.from <= portAt ? 'hostname' : 'port';
+		if (token.escaped) throw new CliConfigError('Unsupported URL authority reference');
+		if (portStart !== undefined && token.from >= portStart) return 'port';
+		if (bracketed) throw new CliConfigError('Unsupported URL authority reference');
+		return 'hostname';
 	});
 	return { prefix, kinds } as const;
+}
+
+function assertUrlPort(port: string) {
+	if (!/^[1-9][0-9]{0,4}$/u.test(port) || Number(port) > 65535)
+		throw new CliConfigError('Invalid URL port reference');
+}
+
+function assertExpandedUrlPort(value: string, shape: ReturnType<typeof urlShape>) {
+	if (!shape.kinds.includes('port')) return;
+	const { portStart, authorityEnd } = urlAuthority(value, shape.prefix.length);
+	// Literal digits and multiple references can make the full port invalid even if each substitution fits.
+	assertUrlPort(portStart === undefined ? '' : value.slice(portStart, authorityEnd));
 }
 
 /** Public URL validators can see literals and URL shape without reading any environment variables. */
@@ -59,7 +78,9 @@ export function previewConfigUrl(value: string): string | undefined {
 	if (!hasConfigEnvTemplate(value)) return value;
 	const tokens = parseTokens(value);
 	const shape = value.includes('://') ? urlShape(value, tokens) : undefined;
-	return interpolate(value, tokens, (_token, index) => shape?.kinds[index] === 'hostname' ? 'env' : '1');
+	const output = interpolate(value, tokens, (_token, index) => shape?.kinds[index] === 'hostname' ? 'env' : '1');
+	if (shape) assertExpandedUrlPort(output, shape);
+	return output;
 }
 
 function interpolate(value: string, tokens: readonly Token[], replace: (token: Token, index: number) => string) {
@@ -112,13 +133,13 @@ export function resolveConfigEnvString(value: string, getEnv?: ConfigEnvLookup, 
 			return resolved;
 		}
 		if (kind === 'port') {
-			if (!/^[1-9]\d{0,4}$/u.test(resolved) || Number(resolved) > 65535)
-				throw new CliConfigError('Invalid URL port reference');
+			assertUrlPort(resolved);
 			return resolved;
 		}
 		return encodeUrlValue(resolved);
 	});
 	if (shape) {
+		assertExpandedUrlPort(output, shape);
 		const path = /^[^/?#]*(\/[^?#]*)?/u.exec(output.slice(shape.prefix.length))?.[1];
 		if (path?.split('/').some((segment) => /^(?:\.|%2e){1,2}$/iu.test(segment)))
 			throw new CliConfigError('URL templates cannot contain dot path segments');

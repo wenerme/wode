@@ -1,5 +1,5 @@
 import { createVaultClient, validateVaultOrigin, VaultError } from '@wener/client/vault';
-import { type CliServiceConfig, resolveConfigCredential, resolveConfigEnvString } from '../config';
+import { CliConfigError, type CliServiceConfig, resolveConfigCredential, resolveConfigEnvString } from '../config';
 import { parseVaultServiceOptions } from './config';
 import type { IVaultService, VaultServiceHostPort } from './IVaultService';
 import {
@@ -14,6 +14,24 @@ interface VaultServiceOptions {
 	fetch?: typeof globalThis.fetch;
 }
 
+const denied = 'Vault connection not authorized';
+const denialReasons = new Map([
+	['runtime', 'untrusted credential runtime'],
+	['source', 'untrusted or changed configuration source'],
+	['target', 'invalid HTTPS origin or namespace'],
+	['scope', 'origin or namespace mismatch'],
+] as const);
+// Preserve only our fixed diagnostic, never a host exception's mutable message, cause or properties.
+const diagnostics = new WeakMap<object, string>();
+
+export function vaultAuthorizationError(reason: 'runtime' | 'source' | 'target' | 'scope') {
+	const detail = denialReasons.get(reason);
+	const message = detail ? `${denied}: ${detail}` : denied;
+	const error = new Error(message);
+	diagnostics.set(error, message);
+	return error;
+}
+
 async function connect({ name, config, host, fetch = globalThis.fetch }: VaultServiceOptions) {
 	// Parse the same snapshot presented for authorization, never the caller's mutable config after an await.
 	const snapshot = structuredClone(config);
@@ -26,15 +44,15 @@ async function connect({ name, config, host, fetch = globalThis.fetch }: VaultSe
 		const allowHttpLoopback = scope.allowHttpLoopback === true;
 		const getEnv = scope.getEnv?.bind(scope);
 		const origin = validateVaultOrigin(resolveConfigEnvString(baseUrl, getEnv, { url: true }), { allowHttpLoopback });
-		if (scope.authorizeOrigin(origin, namespace) !== true) throw new Error();
+		if (scope.authorizeOrigin(origin, namespace) !== true) throw vaultAuthorizationError('scope');
 		const getSecret = scope.getSecret?.bind(scope);
 		const client = createVaultClient({
 			baseUrl: origin, namespace, allowHttpLoopback, fetch,
 			getToken: auth && (({ signal }) => resolveConfigCredential(auth.token, { getEnv, getSecret, signal })),
 		});
 		return { client, mounts, readOnly };
-	} catch {
-		throw new Error('Vault connection not authorized');
+	} catch (error) {
+		throw new CliConfigError(typeof error === 'object' && error !== null ? diagnostics.get(error) ?? denied : denied);
 	}
 }
 

@@ -186,15 +186,26 @@ describe.skipIf(!process.getuid)('native Vault host', () => {
 		expect(stdout.mock.calls.flat().join('')).not.toContain(credentials.password);
 	});
 
-	it('rejects a project namespace override before reading a local token or connecting', async () => {
-		const entry = { ...service, options: { namespace: 'team/dev', auth: { method: 'token', token: '${secrets.FIXTURE_VAULT_TOKEN}' } } };
+	it.each([
+		{ baseUrl: origin, reason: 'untrusted or changed configuration source' },
+		{ baseUrl: 'http://127.0.0.1:8200', reason: 'invalid HTTPS origin or namespace' },
+	])('reports $reason on Vault and local svc calls before token lookup or fetch', async ({ baseUrl, reason }) => {
+		const entry = { ...service, baseUrl, options: { namespace: 'team/dev', auth: { method: 'token', token: '${secrets.FIXTURE_VAULT_TOKEN}' } } };
 		await writeFile(base, document(entry));
-		await writeFile(join(cwd, 'service.yaml'), document({ ...entry, options: { ...entry.options, namespace: 'team/prod' } }));
+		if (baseUrl === origin) {
+			await writeFile(join(cwd, 'service.yaml'), document({ ...entry, options: { ...entry.options, namespace: 'team/prod' } }));
+		}
 		const getSecret = vi.fn(async () => 'fixture-token');
 		const { store, host } = fixture(base, {}, getSecret);
 		const fetch = vi.fn<typeof globalThis.fetch>();
-		const cli = createCli({ config: store, vault: host, fetch });
-		await expect(cli.execute(['vault', 'whoami', '--service', 'team'], { signal, stdout: vi.fn() })).rejects.toThrow('Vault connection not authorized');
+		const cli = createCli({ config: store, vault: host, fetch,
+			hostExtensions: [{ name: 'vault', providerPorts: ({ config }) => config ? { vault: host.connection(config) } : undefined }],
+		});
+		const stdout = vi.fn();
+		for (const args of [['vault', 'whoami', '--service', 'team'], ['svc', 'call', 'team', 'whoami', '--json']]) {
+			await expect(cli.execute(args, { signal, stdout })).rejects.toMatchObject({ message: `Vault connection not authorized: ${reason}` });
+		}
+		expect(stdout).not.toHaveBeenCalled();
 		expect(getSecret).not.toHaveBeenCalled();
 		expect(fetch).not.toHaveBeenCalled();
 	});
@@ -217,7 +228,9 @@ describe.skipIf(!process.getuid)('native Vault host', () => {
 				await writeFile(base, document({ ...service, baseUrl: token.startsWith('${secrets.') ? origin : '${env.FIXTURE_ORIGIN}',
 					options: { auth: { method: 'token', token } },
 				}));
-				await expect(cli.execute(['vault', 'whoami', '--service', 'team'], { signal, stdout: vi.fn() })).rejects.toThrow('Vault connection not authorized');
+				await expect(cli.execute(['vault', 'whoami', '--service', 'team'], { signal, stdout: vi.fn() })).rejects.toMatchObject({
+					message: 'Vault connection not authorized: untrusted credential runtime',
+				});
 			}
 			expect(getEnv).not.toHaveBeenCalled();
 			expect(getSecret).not.toHaveBeenCalled();

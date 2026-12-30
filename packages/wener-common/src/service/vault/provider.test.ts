@@ -1,11 +1,11 @@
 import { expect, it, vi } from 'vitest';
-import { type CliServiceConfig, type ConfigSecretLookup, normalizeCliServices } from '../config';
+import { CliConfigError, type CliServiceConfig, type ConfigSecretLookup, normalizeCliServices } from '../config';
 import { createServiceProviderAdapter } from '../runtime/createServiceProviderAdapter';
 import { createServiceRuntime } from '../runtime/createServiceRuntime';
 import { ServiceProviderRegistry } from '../runtime/ServiceProviderRegistry';
 import {
 	createVaultService, getVaultWriteRisk, parseVaultServiceOptions, preflightVaultDatabaseRole, preflightVaultOperation,
-	type VaultOperation, VaultServiceContract, type VaultServiceHostPort, VaultServiceProvider,
+	vaultAuthorizationError, type VaultOperation, VaultServiceContract, type VaultServiceHostPort, VaultServiceProvider,
 } from './index';
 
 const origin = 'https://vault.example.test';
@@ -92,6 +92,23 @@ it('never dispatches for missing or unresponsive local credentials', async () =>
 	expect(f.fetch).not.toHaveBeenCalled();
 });
 
+it('rebuilds only fixed diagnostics without forwarding host messages or causes', async () => {
+	const f = fixture();
+	const denied = 'Vault connection not authorized';
+	for (const [error, message] of [
+		[new CliConfigError(`${denied}: fixture-token`), denied],
+		[vaultAuthorizationError('runtime'), `${denied}: untrusted credential runtime`],
+	] as const) {
+		f.authorize.mockRejectedValueOnce(Object.assign(error, { message: `${denied}: fixture-token`, cause: origin }));
+		const failure = await f.create().catch((cause: unknown) => cause);
+		expect(failure).toBeInstanceOf(CliConfigError);
+		expect(failure).toMatchObject({ message });
+		expect(failure).not.toHaveProperty('cause');
+	}
+	expect(f.lookup).not.toHaveBeenCalled();
+	expect(f.fetch).not.toHaveBeenCalled();
+});
+
 it('authorizes the source before resolving the origin, then checks namespace before token lookup', async () => {
 	const f = fixture();
 	f.authorize.mockImplementationOnce(async () => { throw new Error('Untrusted source'); });
@@ -99,7 +116,7 @@ it('authorizes the source before resolving the origin, then checks namespace bef
 	expect(f.lookup).not.toHaveBeenCalled();
 	expect(f.authorizeOrigin).not.toHaveBeenCalled();
 	f.authorizeOrigin.mockReturnValueOnce(false);
-	await expect(f.create()).rejects.toThrow();
+	await expect(f.create()).rejects.toMatchObject({ message: 'Vault connection not authorized: origin or namespace mismatch' });
 	expect(f.authorizeOrigin).toHaveBeenCalledWith(origin, 'org/team');
 	expect(f.lookup.mock.calls).toEqual([['ADDRESS']]);
 	expect(f.fetch).not.toHaveBeenCalled();

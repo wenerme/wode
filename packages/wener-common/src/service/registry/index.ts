@@ -1,5 +1,6 @@
 import type { CliServiceConfig } from '../config';
-import { assertServiceSecretReferences, CliConfigError, isCliServiceEnabled, normalizeCliServices, resolveCliServiceConfigEnv } from '../config';
+import { CliConfigError, isCliServiceEnabled, normalizeCliServices, resolveCliServiceConfigEnv } from '../config';
+import { assertServiceProviderConfig, type ServiceConfigAdmission } from '../config/assertServiceProviderConfig';
 import type { RedisAdapterFactory } from '../redis/IRedisService';
 import type { EdgeTtsSocketFactory } from '@wener/client/tts';
 import type {
@@ -23,7 +24,7 @@ export * from './ServiceCapability';
  * provider uses a union (`ISearchService | IFetchService`). The default `unknown` accepts any provider.
  * `create` returns one service instance per declared capability key.
  */
-export interface ServiceProviderDefinition<S = unknown> extends ServiceProviderMetadata {
+export interface ServiceProviderDefinition<S = unknown> extends ServiceProviderMetadata, ServiceConfigAdmission {
 	name: string;
 	aliases?: readonly string[];
 	selectAlias?: SelectServiceProviderAlias;
@@ -33,12 +34,8 @@ export interface ServiceProviderDefinition<S = unknown> extends ServiceProviderM
 	/** The provider enforces a requested principal before sending any request. */
 	principalBinding?: boolean;
 	optionsSchema?: ServiceOptionsSchema;
-	/** Configuration admission that needs neither environment values nor a client. */
-	checkConfig?(config: Readonly<CliServiceConfig>): void;
 	/** This provider resolves raw connection fields through its own authorized host port, not the registry environment. */
 	configResolution?: 'provider';
-	/** With references in these exact fields, give the provider raw config; only its authorized host can resolve it. */
-	secretFields?: readonly (readonly string[])[];
 	/** Do not dispatch CLI tool calls for this provider to an injected runtime with an independent tool surface. */
 	localRuntimeOnly?: boolean;
 	/** Selection-dependent option values; the provider uses the common resolver only for the chosen branch. */
@@ -288,9 +285,8 @@ export class ServiceRegistry {
 		const existing = this.#entries.get(service.name);
 		if (existing) return existing.promise as Promise<Record<PropertyKey, unknown>>;
 		const promise = Promise.resolve()
-			.then(() => {
-				const localSecret = assertServiceSecretReferences(service.config, provider.secretFields);
-				provider.checkConfig?.(service.config);
+			.then(async () => {
+				const localSecret = await assertServiceProviderConfig(service.config, provider);
 				const providerResolution = provider.configResolution === 'provider' || localSecret;
 				return provider.create({
 					name: service.name,

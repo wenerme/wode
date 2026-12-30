@@ -1,4 +1,5 @@
 import type { CliServiceConfig } from '../config';
+import type { ServiceConfigAdmission } from '../config/assertServiceProviderConfig';
 import type { SqlAdapterFactory } from '../sql/types';
 import type { RedisAdapterFactory } from '../redis';
 import type { EdgeTtsSocketFactory } from '@wener/client/tts';
@@ -144,7 +145,7 @@ export function mergeServiceCallValue(label: 'identity' | 'principal', base?: st
 
 /** Creates a filesystem confined to `root`; supplied by hosts with local disk access. */
 export type LocalFileSystemFactory = (options: { root: string }) => IFileSystem | Promise<IFileSystem>;
-export interface ServiceProvider extends ServiceProviderMetadata {
+export interface ServiceProvider extends ServiceProviderMetadata, ServiceConfigAdmission {
 	name: string;
 	/** Typed adapters resolve references when loading a capability, after schema discovery. */
 	deferConfigResolution?: boolean;

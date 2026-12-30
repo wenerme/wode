@@ -37,6 +37,8 @@ export function createServiceProviderAdapter(definition: ServiceProviderDefiniti
 		documentationUrl: definition.documentationUrl,
 		examples: definition.examples === undefined ? undefined : structuredClone(definition.examples),
 		deferConfigResolution: true,
+		checkConfig: definition.checkConfig,
+		secretFields: definition.secretFields,
 		...(definition.localRuntimeOnly ? { localRuntimeOnly: true } : {}),
 		aliases: definition.aliases,
 		selectAlias: definition.selectAlias,

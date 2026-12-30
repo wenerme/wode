@@ -5,7 +5,7 @@ import { homedir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { validateVaultOrigin } from '@wener/client/vault';
 import { type ConfigSecretLookup, resolveConfigEnvString } from '@wener/common/service/config';
-import { parseVaultServiceOptions } from '@wener/common/service/vault';
+import { parseVaultServiceOptions, vaultAuthorizationError } from '@wener/common/service/vault';
 import { DEFAULT_CONFIG_DIRECTORY } from '../const';
 import type { CliVaultHost } from '../services/vault';
 import { hasTrustedNativeCredentialRuntime } from './config-secrets';
@@ -48,16 +48,21 @@ export function createNativeVaultHost(store: FileCliConfigStore, env: NodeJS.Pro
 		connection: (snapshot) => ({
 			async authorize({ name, config }) {
 				if (!hasTrustedNativeCredentialRuntime()) {
-					throw new Error('Vault connection not authorized: untrusted credential runtime');
+					throw vaultAuthorizationError('runtime');
 				}
-				const trusted = await store.assertTrustedVault(snapshot, name, config);
+				let trusted;
+				try {
+					trusted = await store.assertTrustedVault(snapshot, name, config);
+				} catch {
+					throw vaultAuthorizationError('source');
+				}
 				try {
 					if (!trusted.baseUrl) throw new Error();
 					const { namespace } = parseVaultServiceOptions(trusted);
 					const allowed = validateVaultOrigin(resolveConfigEnvString(trusted.baseUrl, getEnv, { url: true }));
 					return { getEnv, getSecret, authorizeOrigin: (origin, targetNamespace) => origin === allowed && targetNamespace === namespace };
 				} catch {
-					throw new Error('Vault connection not authorized: invalid HTTPS origin or namespace');
+					throw vaultAuthorizationError('target');
 				}
 			},
 		}),

@@ -89,6 +89,31 @@ describe('service configuration environment references', () => {
 		expect(() => resolveConfigEnvString('${env.A}', getEnv)).toThrow(/^Unable to read environment variable A$/u);
 	});
 
+	it('interpolates ports after literal IPv6 addresses while keeping host references disallowed', () => {
+		const template = 'https://${env.USER}@[::ffff:192.0.2.1]:${env.PORT}/';
+		const resolve = (port: string) => resolveConfigEnvString(template, (name) => name === 'PORT' ? port : 'fixture@user', { url: true });
+		expect(previewConfigUrl(template)).toBe('https://1@[::ffff:192.0.2.1]:1/');
+		for (const port of ['1', '65535']) expect(resolve(port)).toBe(`https://fixture%40user@[::ffff:192.0.2.1]:${port}/`);
+		for (const port of ['0', '01', '65536', '999999', '+2', '1.5', ' 80', '80\n', '１２', '443@elsewhere.test']) {
+			expect(() => resolve(port)).toThrow(/^Invalid URL port reference$/u);
+		}
+		const getEnv = vi.fn();
+		expect(() => resolveConfigEnvString('https://[2001:${env.HOST}]:${env.PORT}/', getEnv, { url: true }))
+			.toThrow('Unsupported URL authority reference');
+		expect(getEnv).not.toHaveBeenCalled();
+	});
+
+	it('validates the complete interpolated port, not just each substituted value', () => {
+		const template = 'https://example.test:65${env.MIDDLE}${env.END}/';
+		expect(previewConfigUrl(template)).toBe('https://example.test:6511/');
+		const resolve = (end: string) => resolveConfigEnvString(template, (name) => name === 'END' ? end : '53', { url: true });
+		expect(resolve('5')).toBe('https://example.test:65535/');
+		expect(() => resolve('6')).toThrow(/^Invalid URL port reference$/u);
+		const padded = 'https://[::1]:0${env.PORT}/';
+		expect(() => previewConfigUrl(padded)).toThrow(/^Invalid URL port reference$/u);
+		expect(() => resolveConfigEnvString(padded, () => '80', { url: true })).toThrow(/^Invalid URL port reference$/u);
+	});
+
 	it('maps legacy keys across provider aliases, ignores nats, and preserves explicitly deferred options', () => {
 		const source = normalizeCliServices([{ name: 'dav', type: 'dav', options: {
 			usernameEnv: 'OLD_USER', password: '${env.PASS}', data: { apiKeyEnv: 'not-a-provider-option' },

@@ -58,10 +58,32 @@ describe('memory service catalog', () => {
 		await expect(catalog.listService({ ...next, query: 'other' })).rejects.toThrow('cursor');
 		await expect(catalog.listServiceSchema(next)).rejects.toThrow('cursor');
 		await expect(createMemoryServiceCatalog(seed).catalog.listService(next)).rejects.toThrow('cursor');
-		await expect(catalog.listService({ limit: 0 })).rejects.toThrow('page size');
-		await expect(catalog.listService({ limit: 501 })).rejects.toThrow('page size');
 		registerService(entry('p-4'));
 		await expect(catalog.listService(next)).rejects.toThrow('stale');
+	});
+
+	it.each(['listService', 'listServiceSchema'] as const)('%s defaults to 50 and paginates at the 500-item limit', async (method) => {
+		const types = Array.from({ length: 502 }, (_, i) => `type-${i}`);
+		const { catalog } = createMemoryServiceCatalog({
+			services: types.map((type) => entry(type, type, type)),
+			schemas: types.map((type) => ({ type })),
+		});
+		const defaultPage = await catalog[method]();
+		expect(defaultPage.items.map(({ type }) => type)).toEqual(types.slice(0, 50));
+		expect(defaultPage.nextCursor).toBeDefined();
+
+		const first = await catalog[method]({ limit: 500 });
+		expect(first.items.map(({ type }) => type)).toEqual(types.slice(0, 500));
+		expect(first.nextCursor).toBeDefined();
+		const last = await catalog[method]({ limit: 500, cursor: first.nextCursor });
+		expect(last.items.map(({ type }) => type)).toEqual(types.slice(500));
+		expect(last.nextCursor).toBeUndefined();
+	});
+
+	it.each([0, -1, 1.5, 501, NaN, Infinity])('rejects page size %s in both list methods', async (limit) => {
+		const { catalog } = createMemoryServiceCatalog();
+		await expect(catalog.listService({ limit })).rejects.toThrow('page size');
+		await expect(catalog.listServiceSchema({ limit })).rejects.toThrow('page size');
 	});
 
 	it('honors cancellation for all reads', async () => {

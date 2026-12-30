@@ -1,7 +1,8 @@
 import type { SqlAdapterFactory } from '../sql/types';
 import type { RedisAdapterFactory } from '../redis';
 import type { EdgeTtsSocketFactory } from '@wener/client/tts';
-import { assertServiceSecretReferences, resolveCliServiceConfigEnv } from '../config';
+import { resolveCliServiceConfigEnv } from '../config';
+import { assertServiceProviderConfig } from '../config/assertServiceProviderConfig';
 import { getEnabledService } from './getEnabledService';
 import { assertDryRunSupported, isDryRunBypass } from './dryRun';
 import type { ServiceProviderRegistry } from './ServiceProviderRegistry';
@@ -41,11 +42,12 @@ export function createServiceRuntime(options: {
 		let pending = clients.get(name);
 		if (!pending) {
 			const provider = options.providers.get(config.provider);
-			pending = Promise.resolve().then(() => {
-				if (!provider.deferConfigResolution) assertServiceSecretReferences(config);
+			pending = Promise.resolve().then(async () => {
+				const localSecret = await assertServiceProviderConfig(config, provider);
+				const providerResolution = provider.deferConfigResolution || localSecret;
 				return provider.create({
 					name,
-					config: provider.deferConfigResolution ? config : resolveCliServiceConfigEnv(config, options.getEnv, { provider: provider.name }),
+					config: providerResolution ? config : resolveCliServiceConfigEnv(config, options.getEnv, { provider: provider.name }),
 					context,
 					fetch: options.fetch ?? globalThis.fetch.bind(globalThis),
 					sqlDriver: options.sqlDriver,
@@ -53,7 +55,7 @@ export function createServiceRuntime(options: {
 					edgeTtsSocketFactory: options.edgeTtsSocketFactory,
 					createLocalFileSystem: options.createLocalFileSystem,
 					hostPorts: options.providerPorts?.[provider.name],
-					getEnv: options.getEnv,
+					getEnv: localSecret ? undefined : options.getEnv,
 				});
 			});
 			clients.set(name, pending);
